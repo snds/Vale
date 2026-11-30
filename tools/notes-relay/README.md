@@ -27,7 +27,7 @@ NOTES_RELAY_TOKEN=$(openssl rand -base64 24) pnpm --filter notes-relay start
 
 ## Put it online
 
-- **Use TLS.** Put the relay behind a proxy that handles TLS (Caddy, nginx, or a tunnel such as Tailscale Funnel or Cloudflare Tunnel). The app only connects over `wss://`, except to `localhost`.
+- **Use TLS.** Put the relay behind a proxy that handles TLS (Caddy, nginx, or a tunnel such as Tailscale Funnel or Cloudflare Tunnel). The app only connects over `wss://`, except to a relay on this device or your home network (by a `.local`, `.lan` or `.home.arpa` name).
 - **Connect each device.** In Notes, open **⋮ → Sync between devices…** and enter the address and token.
 - **Back it up.** To back up or move the relay, copy the data folder.
 

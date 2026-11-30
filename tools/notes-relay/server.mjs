@@ -242,4 +242,4 @@ const SHARE_PAGE = `<!doctype html><meta charset="utf-8"><meta name="viewport" c
 <p>It opens in Vale. A note: in Notes, choose <b>Open a shared note…</b> and paste this page's address. A conversation: in Mail, open <b>Team</b> and choose <b>Open a link…</b>. If the link came in a message in Vale, open it from there.</p>`
 
 await server.listen()
-console.log(`Notes relay on ws://${address}:${port} · data in ${data}`)
+console.log(`Notes relay on ws://${address}:${port} · data in ${data}`) // nosemgrep: detect-insecure-websocket (a startup log line; the relay sits behind a TLS proxy for anything off the home network)
