@@ -1,0 +1,7 @@
+# Findings checked by hand and found to be test or demo values, never real credentials.
+# Each group says why. A real secret is never listed here: it is revoked and rotated instead.
+
+# The browser demo: made-up booking-link tokens and a relay token for ws://localhost:1, which nothing answers (audit 2026-11-30).
+3794d4bf4ba2869cdf87a13e4977494ab1420461:apps/web/src/core/demo-scenarios/settings.ts:generic-api-key:175
+9a9cde9808793dd11b64dcf10b9661f94961e888:apps/web/src/core/demo-scenarios/calendar.ts:generic-api-key:113
+9a9cde9808793dd11b64dcf10b9661f94961e888:apps/web/src/core/demo-scenarios/calendar.ts:generic-api-key:117
