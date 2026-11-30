@@ -213,6 +213,9 @@ pub(crate) fn relay_sealed(state: &Shared) -> Res<bool> {
 pub fn set_notes_relay(state: &Shared, relay: Option<RelayConfig>) -> Res<()> {
     match relay {
         Some(r) => {
+            if !pim_core::relay_url_allowed(&r.url) {
+                return Err("Use a wss:// address. ws:// works only for a relay on this device or your home network.".into()); // nosemgrep: detect-insecure-websocket (an error message that names ws://)
+            }
             let key = r.key.as_deref().map(str::trim).filter(|k| !k.is_empty());
             if key.is_some_and(|k| k.len() != 43 || !k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')) {
                 return Err("That encryption key isn't complete. Copy it again from a device that has it.".into());

@@ -35,9 +35,40 @@ pub(crate) fn link_key(key: Option<&str>) -> Result<Option<String>> {
     }
 }
 
+/// Whether a relay address is one Vale will sync through (audit D2): `wss://` anywhere, and
+/// unencrypted `ws://` only to this device or the home network, where nobody on the internet // nosemgrep: detect-insecure-websocket (the D2 relay rule and its test cases name ws:// on purpose)
+/// can read the traffic. Home network: private and link-local addresses, and `.local`, `.lan`
+/// or `.home.arpa` names.
+pub fn relay_url_allowed(url: &str) -> bool {
+    let url = url.trim();
+    if let Some(rest) = url.strip_prefix("wss://") {
+        return !relay_host(rest).is_empty();
+    }
+    let Some(rest) = url.strip_prefix("ws://") else { return false }; // nosemgrep: detect-insecure-websocket (the D2 relay rule and its test cases name ws:// on purpose)
+    let host = relay_host(rest).to_ascii_lowercase();
+    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+        return match ip {
+            std::net::IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
+            // fc00::/7 (unique local) and fe80::/10 (link-local).
+            std::net::IpAddr::V6(v6) => v6.is_loopback() || (v6.segments()[0] & 0xfe00) == 0xfc00 || (v6.segments()[0] & 0xffc0) == 0xfe80,
+        };
+    }
+    host == "localhost" || [".localhost", ".local", ".lan", ".home.arpa"].iter().any(|end| host.ends_with(end) && host.len() > end.len())
+}
+
+/// The host of `host[:port][/path]`, without brackets around an IPv6 address.
+fn relay_host(rest: &str) -> &str {
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let authority = authority.rsplit('@').next().unwrap_or("");
+    match authority.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or(""),
+        None => authority.split(':').next().unwrap_or(""),
+    }
+}
+
 /// A share from someone's link, checked: a guest's, with somewhere to sync.
 pub(crate) fn guest_share(s: &NoteShare) -> Result<NoteShare> {
-    let relay = s.relay.as_deref().map(str::trim).filter(|r| r.starts_with("ws://") || r.starts_with("wss://"));
+    let relay = s.relay.as_deref().map(str::trim).filter(|r| relay_url_allowed(r));
     let token = s.token.as_deref().map(str::trim).filter(|t| !t.is_empty());
     match (valid_id(&s.id), relay, token) {
         (true, Some(relay), Some(token)) => Ok(NoteShare {
@@ -112,6 +143,23 @@ impl Store {
 mod tests {
     use super::*;
     use crate::NoteInput;
+
+    #[test]
+    fn plain_ws_relays_stay_on_this_device_or_the_home_network() {
+        for ok in [
+            "wss://notes.example.com", "wss://203.0.113.9:8443/sync", "ws://localhost:1234", "ws://127.0.0.1:1", // nosemgrep: detect-insecure-websocket (the D2 relay rule and its test cases name ws:// on purpose)
+            "ws://[::1]:9000", "ws://192.168.1.20:1234", "ws://10.0.0.5", "ws://172.20.1.1:80", "ws://169.254.3.4", // nosemgrep: detect-insecure-websocket (the D2 relay rule and its test cases name ws:// on purpose)
+            "ws://[fd12::5]:1", "ws://nas.local:1234", "ws://relay.lan", "ws://box.home.arpa/x", " ws://user@nas.local:1 ", // nosemgrep: detect-insecure-websocket (the D2 relay rule and its test cases name ws:// on purpose)
+        ] {
+            assert!(relay_url_allowed(ok), "{ok}");
+        }
+        for no in [
+            "ws://notes.example.com", "ws://203.0.113.9:1234", "ws://8.8.8.8", "ws://172.32.0.1", "ws://[2001:db8::1]:1", // nosemgrep: detect-insecure-websocket (the D2 relay rule and its test cases name ws:// on purpose)
+            "ws://local", "ws://evil.com/.local", "ws://nas.local.evil.com", "http://localhost", "wss://", "ws://", // nosemgrep: detect-insecure-websocket (the D2 relay rule and its test cases name ws:// on purpose)
+        ] {
+            assert!(!relay_url_allowed(no), "{no}");
+        }
+    }
 
     fn note(s: &Store, md: &str) -> String {
         s.create_note(&NoteInput { markdown: md.into(), ..Default::default() }).unwrap().summary.id

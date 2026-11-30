@@ -49,6 +49,7 @@ mod notes_store;
 mod note_folders;
 mod notes_lock;
 mod note_shares;
+pub use note_shares::relay_url_allowed;
 mod team_threads;
 mod inbox_team;
 pub use team_threads::{TeamLink, TeamThread};

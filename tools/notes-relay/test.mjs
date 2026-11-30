@@ -174,7 +174,7 @@ try {
   index.provider.destroy()
 
   // A link opened in a browser gets a page that explains it.
-  const page = await fetch(`http://127.0.0.1:${PORT}/share#v1.abc`).then((r) => r.text())
+  const page = await fetch(`http://127.0.0.1:${PORT}/share#v1.abc`).then((r) => r.text()) // nosemgrep: react-insecure-request (the test talks to its own relay on loopback)
   assert.match(page, /Open a shared note/)
   assert.match(page, /Open a link/)
   console.log("ok a share link in a browser explains itself")

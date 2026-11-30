@@ -1108,7 +1108,7 @@ export interface NotesLockSetting {
 }
 
 export interface RelayConfig {
-  /** wss://… (ws:// only on this device). */
+  /** wss://… (ws:// only on this device or the home network). */ // nosemgrep: detect-insecure-websocket (a doc comment)
   url: string
   token: string
   /** End-to-end encryption's key (ADR-0062). Without it, the relay can read what syncs. */

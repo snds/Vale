@@ -167,7 +167,7 @@ impl Store {
     pub fn join_team_thread(&self, link: &TeamLink) -> Result<TeamThread> {
         let relay = link.relay.trim();
         let token = link.token.trim();
-        if !valid_id(&link.id) || !(relay.starts_with("ws://") || relay.starts_with("wss://")) || token.is_empty() {
+        if !valid_id(&link.id) || !crate::note_shares::relay_url_allowed(relay) || token.is_empty() {
             return Err(Error::Invalid("that link isn't complete".into()));
         }
         let key = crate::note_shares::link_key(link.key.as_deref()).map_err(|_| Error::Invalid("that link isn't complete".into()))?;
