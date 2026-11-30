@@ -50,7 +50,9 @@ jobs:
       version: ${{ steps.meta.outputs.version }}
       digest: ${{ steps.push.outputs.digest }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Version
         id: meta
         run: |
@@ -103,7 +105,7 @@ jobs:
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "::notice::pushed $IMAGE:$VERSION ($digest)"
       - name: Build provenance for the image
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
         with:
           subject-name: ${{ steps.meta.outputs.image }}
           subject-digest: ${{ steps.push.outputs.digest }}
