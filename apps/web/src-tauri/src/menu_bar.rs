@@ -73,14 +73,13 @@ fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<TrayIcon<R>> {
     )?;
     // macOS draws a template icon in the menu bar's own ink, light or dark;
     // the other trays get the app icon, which holds up on any taskbar.
-    let icon = if cfg!(target_os = "macos") {
-        tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png"))?
+    let tray = TrayIconBuilder::with_id(TRAY);
+    let tray = if cfg!(target_os = "macos") {
+        tray.icon_templated(tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png"))?)
     } else {
-        tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))?
+        tray.icon(tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))?)
     };
-    TrayIconBuilder::with_id(TRAY)
-        .icon(icon)
-        .icon_as_template(cfg!(target_os = "macos"))
+    tray
         .menu(&menu)
         // A click opens the calendar; the menu is a right-click away.
         .show_menu_on_left_click(false)
