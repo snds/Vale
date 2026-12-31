@@ -23,15 +23,15 @@ import type { Booked, ManagedBooking, TimeSlot } from "@/core/types"
 import { useConfirm } from "@/lib/confirm"
 import { useCopy } from "@/lib/copy"
 
-import { clock, folio, fromSecs } from "../calendar/dates"
+import { clock, folio, fromSecs, hoursOf } from "../calendar/dates"
 
 /** The visitor's own zone, short, as the page names it: "PST". */
 const zoneName = (at = Date.now()) => new Intl.DateTimeFormat(undefined, { timeZoneName: "short" }).formatToParts(at).find((p) => p.type === "timeZoneName")?.value ?? Intl.DateTimeFormat().resolvedOptions().timeZone
 const LONG_DAY = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" })
-/** A time as a mono line writes it: `Fri 11.13 · 10:00 – 10:30`; the line sets the capitals. */
-const when = (start: number, end: number) => `${folio(fromSecs(start))} · ${clock(start)} – ${clock(end)}`
-/** The same in words, for a sentence and a screen reader: "Friday, November 13, 10:00 – 10:30". */
-const spoken = (start: number, end: number) => `${LONG_DAY.format(start * 1000)}, ${clock(start)} – ${clock(end)}`
+/** A time in a line of facts: `Fri, Nov 13 · 10:00 – 10:30 AM`. */
+const when = (start: number, end: number) => `${folio(fromSecs(start))} · ${hoursOf(start, end)}`
+/** The same in words, for a sentence and a screen reader: "Friday, November 13, 10:00 – 10:30 AM". */
+const spoken = (start: number, end: number) => `${LONG_DAY.format(start * 1000)}, ${hoursOf(start, end)}`
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const capital = (s: string) => s.replace(/^./, (c) => c.toUpperCase())
 /** The core's answer when someone else took the time first (ADR-0026). */

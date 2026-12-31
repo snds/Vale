@@ -7,6 +7,7 @@ import { gatewayMe, getCoreClient, isDesktopApp, isMember, signOutOfGateway } fr
 import { useAccounts, useCore } from "@/core/queries"
 import type { Account, AccountConfig, DavConfig, JmapConfig, OAuthIssuer, Provider, Security, ServerConfig } from "@/core/types"
 import { useConfirm } from "@/lib/confirm"
+import { fullTime } from "@/lib/when"
 
 import { OAuthSignIn } from "./oauth-sign-in"
 import { AccountFormEnd, AccountFormTop, AddPlaceProvider, FormFailed } from "./onboarding/add-form"
@@ -116,12 +117,12 @@ function accountState(a: Account): string | null {
   return null
 }
 
-/** "Synced Thu 09:16": the day and the clock, as the frames write a time; the date once it is a week old. */
+/** "Synced Thu 9:16 AM": the day and the clock; the date once it is a week old. */
 function synced(secs: number, now = new Date()) {
   const at = new Date(secs * 1000)
   if (now.getTime() - at.getTime() > 6 * 86_400_000) return `Synced ${at.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`
   const day = at.toLocaleDateString(undefined, { weekday: "short" })
-  return `Synced ${day} ${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`
+  return `Synced ${day} ${fullTime(at)}`
 }
 
 /** Signs an OAuth account in again, in the browser; SIGN IN shows its loading state meanwhile. */

@@ -202,19 +202,19 @@ export const scenes = [
       }
       ensure(!(await section(page, "Due").count()), "a Due section shows with no reminder passed")
       const cabin = await rowText(page, "Cabin packing list")
-      ensure(/Edited \d\d:\d\d · 4 items/.test(cabin), `the pinned row's detail reads “${cabin}”`)
+      ensure(/Edited \d+:\d\d · 4 items/.test(cabin), `the pinned row's detail reads “${cabin}”`)
       ensure(cabin.includes("Pinned"), "the pinned row has no PINNED tag")
       // The checklist's own words never show in a row: rows carry no snippet.
       ensure(!cabin.includes("Board games"), "the row shows its snippet")
       ensure(!(await notesList(page).locator('[data-slot="list-row-detail"]').count()), "a row has a snippet line")
       const review = await rowText(page, "Design review agenda")
-      ensure(/Edited \d\d:\d\d · 1 linked/.test(review) && review.includes("#work"), `the agenda's row reads “${review}”`)
+      ensure(/Edited \d+:\d\d · 1 linked/.test(review) && review.includes("#work"), `the agenda's row reads “${review}”`)
       // A note's color is its row's square, and never a tint behind the open note.
       ensure((await notesList(page).locator('[data-role="note-swatch"].bg-swatch-05').count()) === 1, "the green note has no green square")
       ensure(!(await page.locator('[style*="--c-note-card"]').count()), "a note's color still tints a surface")
       ensure(!(await page.locator('[data-slot="note-color-dot"]').count()), "the old round color dot is still drawn")
       // The status line says the relay's state (Desktop / 11's fact, brief N1).
-      if (app.size === "desktop") ensure(/Sync off · edited \d\d:\d\d/.test((await page.locator('[data-slot="app-frame-status-line"]').textContent()) ?? ""), "the status line does not say the relay's state")
+      if (app.size === "desktop") ensure(/Sync off · edited \d+:\d\d/.test((await page.locator('[data-slot="app-frame-status-line"]').textContent()) ?? ""), "the status line does not say the relay's state")
     },
   },
   {
@@ -418,7 +418,7 @@ export const scenes = [
     assert: async (app) => {
       const { page } = app
       const overline = (await page.locator('[data-role="note-overline"]').textContent()) ?? ""
-      ensure(/^Note · Edited \d\d:\d\d$/.test(overline), `the overline reads “${overline}”`)
+      ensure(/^Note · Edited \d+:\d\d$/.test(overline), `the overline reads “${overline}”`)
       ensure((await titleField(page).inputValue()) === "Cabin packing list", "the title is not its own field")
       const size = await titleField(page).evaluate((el) => getComputedStyle(el).fontSize)
       ensure(size === (app.phone ? "20px" : "48px"), `the title is ${size}, not the drawn size`)

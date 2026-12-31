@@ -2,6 +2,7 @@ import { useEffect, useRef, type CSSProperties } from "react"
 
 import { useNow } from "@/hooks/use-now"
 import type { Occurrence } from "@/core/types"
+import { hourLabel } from "@/lib/when"
 
 import { EventCard, WeekDayHead } from "./agenda"
 import { moveBetweenEvents, type CardContext } from "./card-context"
@@ -11,9 +12,7 @@ import { travelLabel } from "./reminders"
 import { deviceZone, useSecondZone, zoneAbbr, zoneCity } from "./zones"
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h)
-const pad = (n: number) => String(n).padStart(2, "0")
 /** An hour in a zone, by the clock as the frames write one: `09:00`, `14:30` for a half-hour zone. */
-const zoneClock = (zone: string, at: Date) => new Intl.DateTimeFormat(undefined, { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at)
 /** A length in hours of the grid, as CSS: the hour's height is a knob in `styles/calendar.css`. */
 const hours = (h: number) => `calc(var(--c-calendar-hour-height) * ${h})`
 
@@ -115,7 +114,7 @@ export function TimeGrid({
             <div className="time-grid-gutter" data-slot="second-zone" aria-label={`Hours in ${zoneCity(zone)}`}>
               {HOURS.slice(1).map((h) => (
                 <span key={h} className="time-grid-hour type-meta" data-zone="" style={{ top: hours(h) }}>
-                  {zoneClock(zone, hourAt(h))}
+                  {hourLabel(hourAt(h), zone)}
                 </span>
               ))}
             </div>
@@ -123,7 +122,7 @@ export function TimeGrid({
           <div className="time-grid-gutter" aria-hidden>
             {HOURS.slice(1).map((h) => (
               <span key={h} className="time-grid-hour type-meta" style={{ top: hours(h) }}>
-                {pad(h)}:00
+                {hourLabel(new Date(2026, 0, 1, h))}
               </span>
             ))}
           </div>

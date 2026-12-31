@@ -4,15 +4,15 @@ import { Highlight } from "@unicron/ui"
 import { CalendarEvent, type CalendarEventProps } from "@/components/calendar-event"
 import type { Occurrence } from "@/core/types"
 
-import { clock, folio, fromSecs } from "./dates"
+import { folio, fromSecs, hoursOf, shortClock } from "./dates"
 
 /**
- * When an occurrence is, as the frames write it: `16:30 – 17:15`, or "All day"; with `date`, the day
+ * When an occurrence is, as the frames write it: `4:30 – 5:15 PM`, or "All day"; with `date`, the day
  * first. Compact, the start alone after the title, and nothing for an all-day event, so the title keeps the room.
  */
 function occurrenceTime(o: Pick<Occurrence, "start" | "end" | "allDay">, date = false, compact = false) {
-  if (compact) return o.allDay ? "" : clock(o.start)
-  const hours = o.allDay ? "All day" : `${clock(o.start)} – ${clock(o.end)}`
+  if (compact) return o.allDay ? "" : shortClock(o.start)
+  const hours = o.allDay ? "All day" : hoursOf(o.start, o.end)
   return date ? `${folio(fromSecs(o.start))} · ${hours}` : hours
 }
 

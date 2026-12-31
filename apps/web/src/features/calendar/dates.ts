@@ -1,4 +1,5 @@
 import { create } from "zustand"
+import { clockTime, dateRange, dayDate, fullTime, shortDate, timeRange } from "@/lib/when"
 
 // Calendar date math on the device clock. The core speaks seconds since the
 // epoch; views think in local days.
@@ -131,25 +132,23 @@ export function rangeLabel(start: number, end: number, allDay: boolean) {
   return `${fmt.monthDay(a)} ${fmt.time(start)} – ${fmt.monthDay(b)} ${fmt.time(end)}`
 }
 
-const two = (n: number) => String(n).padStart(2, "0")
+/** A time to act on: `4:30 PM`. */
+export const clock = (s: number) => fullTime(fromSecs(s))
 
-/** A time by the clock, as the frames write one: `16:30`. */
-export const clock = (s: number) => {
-  const d = fromSecs(s)
-  return `${two(d.getHours())}:${two(d.getMinutes())}`
-}
+/** A time where its day and its hours are already plain, a week's block or a month's cell: `4:30`. */
+export const shortClock = (s: number) => clockTime(fromSecs(s))
 
-/** A day as the frames write one in a mono line: `Wed 11.18` (the line sets the capitals). */
-export const folio = (d: Date) => `${d.toLocaleDateString(undefined, { weekday: "short" })} ${two(d.getMonth() + 1)}.${two(d.getDate())}`
+/** An event's hours: `4:30 – 5:15 PM`. */
+export const hoursOf = (start: number, end: number) => timeRange(fromSecs(start), fromSecs(end))
 
-/** The month and day as Mobile / 08 writes them beside the weekday: `11.12`. */
-export const monthDay = (d: Date) => `${two(d.getMonth() + 1)}.${two(d.getDate())}`
+/** A day in a line of facts: `Wed, Nov 18`. */
+export const folio = (d: Date) => dayDate(d)
 
-/** A range for the status line: `Nov 09 – Nov 15` (the line sets the capitals). */
-export function rangeFact(from: Date, last: Date) {
-  const one = (d: Date) => `${d.toLocaleDateString(undefined, { month: "short" })} ${two(d.getDate())}`
-  return sameDay(from, last) ? one(from) : `${one(from)} – ${one(last)}`
-}
+/** The month and day beside the weekday: `Nov 12`. */
+export const monthDay = (d: Date) => shortDate(d)
+
+/** A range of days: `Nov 9 – 15`, `Nov 30 – Dec 6`. */
+export const rangeFact = (from: Date, last: Date) => (sameDay(from, last) ? shortDate(from) : dateRange(from, last))
 
 /** The ISO week of the week that holds `d`, counted by its Thursday, whichever day the locale starts on: "Week 46". */
 export function weekNumber(weekStart: Date) {

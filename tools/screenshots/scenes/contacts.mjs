@@ -726,7 +726,7 @@ export const scenes = [
       ensure(await pane.isVisible(), "the Recently deleted pane is not showing")
       const rows = pane.getByRole("listitem")
       ensure((await rows.count()) === 2, `Recently deleted lists ${await rows.count()} cards, not 2`)
-      ensure(/Deleted Thu 11\.12/.test(await rows.first().innerText()), "a row does not say the day it was deleted")
+      ensure(/Deleted Thu, Nov 12/.test(await rows.first().innerText()), "a row does not say the day it was deleted")
       ensure(await pane.getByRole("button", { name: "Restore Sam Okafor", exact: true }).isVisible(), "a row has no RESTORE")
       ensure((await oneCurrent(await groups(app), "Contacts' groups")) === "Recently deleted", "Recently deleted is not the current place")
       if (await switcherLayer(page).count()) await leaveLayer(app)

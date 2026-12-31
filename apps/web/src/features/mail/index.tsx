@@ -11,6 +11,7 @@ import { vertical } from "@/app/verticals"
 import { Icon, Button, EmptyState, NeedsYou, formatListCount, type PageHeadSwipe } from "@unicron/ui"
 import { LoadState } from "@/components/load-state"
 import { leaveThen } from "@/lib/leave-guard"
+import { dayDate } from "@/lib/when"
 import { MasterDetail } from "@/components/master-detail"
 import { ScreenHead } from "@/components/page"
 import { VirtualList } from "@/components/virtual-list"
@@ -357,9 +358,8 @@ export function MailView() {
   )
 }
 
-/** The date as the frames write it beside a title: `THU 11.12`. */
-const folioDate = (d: Date) =>
-  `${d.toLocaleDateString(undefined, { weekday: "short" }).toUpperCase()} ${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`
+/** The date beside a title: `Thu, Nov 12`. */
+const folioDate = (d: Date) => dayDate(d)
 
 /** When the accounts shown last finished a sync: the oldest of them, so the line never claims more than is true. */
 function syncedAt(accounts: { lastSync: number | null }[]) {

@@ -37,11 +37,12 @@ import type { Collection, EditScope, EventDetail as Detail, Repeat } from "@/cor
 import { useConfirm } from "@/lib/confirm"
 import { mapLink } from "@/lib/maps"
 import { calendarSwatches, swatchSquare } from "@/lib/swatches"
+import { timeRange } from "@/lib/when"
 
 import { displayName, initials } from "../mail/format"
 import { LinkedNotes } from "../notes/linked-notes"
 import { useQuickContext } from "../notes/use-quick-context"
-import { addDays, clock, folio, fromSecs, sameDay } from "./dates"
+import { addDays, clock, folio, fromSecs, hoursOf, sameDay } from "./dates"
 import { MeetingPanel } from "./meeting-panel"
 import { placeLabel, useJoin } from "./meeting"
 import { inputFromDetail } from "./quick-add"
@@ -75,10 +76,7 @@ function mappable(e: Pick<Detail, "location" | "meetingUrl">) {
   return place
 }
 
-/** A clock time in another zone, by its own clock: `09:00`. */
-const theirClock = (secs: number, zone: string) => fromSecs(secs).toLocaleTimeString("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-
-/** WHEN, as the frames write it: `16:30 – 17:15`, `All day`, or the days a span covers. */
+/** WHEN, as the frames write it: `4:30 – 5:15 PM`, `All day`, or the days a span covers. */
 function whenText(e: Pick<Detail, "start" | "end" | "allDay">) {
   const a = fromSecs(e.start)
   const b = fromSecs(e.end)
@@ -87,7 +85,7 @@ function whenText(e: Pick<Detail, "start" | "end" | "allDay">) {
     return sameDay(a, last) || last < a ? "All day" : `${folio(a)} – ${folio(last)}`
   }
   if (e.end === e.start) return clock(e.start)
-  return sameDay(a, b) ? `${clock(e.start)} – ${clock(e.end)}` : `${folio(a)} ${clock(e.start)} – ${folio(b)} ${clock(e.end)}`
+  return sameDay(a, b) ? hoursOf(e.start, e.end) : `${folio(a)} ${clock(e.start)} – ${folio(b)} ${clock(e.end)}`
 }
 
 /** What the event's own rows need around it: its calendar, that calendar's account and swatch, and the people. */
@@ -263,7 +261,7 @@ function EventBody({ e, facts, join }: { e: Detail; facts: NonNullable<ReturnTyp
         ) : null}
         {zone && (
           <FieldRow size={size} label="Time zone">
-            {`${zoneCity(zone)} time: ${theirClock(e.start, zone)} – ${theirClock(e.end, zone)} ${zoneAbbr(zone, fromSecs(e.start))}`}
+            {`${zoneCity(zone)} time: ${timeRange(fromSecs(e.start), fromSecs(e.end), zone)} ${zoneAbbr(zone, fromSecs(e.start))}`}
           </FieldRow>
         )}
         {e.reminders.length > 0 && (

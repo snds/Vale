@@ -197,7 +197,7 @@ export const scenes = [
       const list = page.locator('[data-slot="upcoming"]:visible')
       ensure(!(await list.locator('[data-slot="section-header"]').count()), "Upcoming groups its cards under day headers")
       const lines = await list.locator('[data-slot="calendar-event-time"]').allInnerTexts()
-      ensure(lines.length > 0 && lines.every((t) => /^[A-Z]{3} \d{2}\.\d{2} · /i.test(t.trim())), `a card's line does not start with its day: ${JSON.stringify(lines.slice(0, 3))}`)
+      ensure(lines.length > 0 && lines.every((t) => /^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2} · /.test(t.trim())), `a card's line does not start with its day: ${JSON.stringify(lines.slice(0, 3))}`)
       await oneEmphasis(page, "Upcoming")
     },
   },
@@ -332,7 +332,7 @@ export const scenes = [
       ensure((await grid.locator(".time-grid-day").count()) === 7, "the week's hours are not seven columns")
       ensure(await grid.locator(".time-grid-now").count() === 1, "the week has no now rule, or more than one")
       ensure(await grid.locator('[data-slot="travel-band"]').count(), "the ferry's travel time is not drawn")
-      ensure(await grid.getByRole("button", { name: "Ferry to the cabin, 08:15 to 09:00, 30 min travel before" }).count(), "an event is not named with its travel")
+      ensure(await grid.getByRole("button", { name: "Ferry to the cabin, 8:15 AM to 9:00 AM, 30 min travel before" }).count(), "an event is not named with its travel")
       await oneEmphasis(page, "the Week's hours")
     },
   },
@@ -460,9 +460,9 @@ export const scenes = [
       const { page, phone } = app
       const pane = eventPane(page)
       ensure((await page.locator('[data-slot="page-head-title"]:visible', { hasText: "Lunch with Ana" }).count()) > 0, "the event's head does not name it")
-      ensure(/^Event · Thu 11\.12$/i.test((await page.locator('[data-slot="page-head-overline"]:visible').last().innerText()).trim()), "the head's overline is not EVENT · THU 11.12")
+      ensure(/^Event · Thu, Nov 12$/i.test((await page.locator('[data-slot="page-head-overline"]:visible').last().innerText()).trim()), "the head's overline is not Event · Thu, Nov 12")
       for (const row of ["When", "Where", "Calendar"]) ensure(await rowOf(pane, row).count(), `the event has no ${row} row`)
-      ensure((await rowOf(pane, "When").evaluate((el) => el.textContent)).includes("12:30 – 13:30"), "WHEN is not 12:30 – 13:30")
+      ensure((await rowOf(pane, "When").evaluate((el) => el.textContent)).includes("12:30 – 1:30 PM"), "WHEN is not 12:30 – 1:30 PM")
       ensure(await rowOf(pane, "Where").getByRole("link", { name: /^Map of Café Lisboa/ }).count(), "WHERE has no MAP")
       // MAP (Vale 48): the system's maps app on Apple devices; on this Linux browser, OpenStreetMap.
       const map = await rowOf(pane, "Where").getByRole("link", { name: /^Map of Café Lisboa/ }).first().getAttribute("href")
@@ -510,7 +510,7 @@ export const scenes = [
     assert: async (app) => {
       const { page, phone } = app
       const pane = eventPane(page)
-      const rows = { "Video call": "Zoom", "Meeting ID": "812 3456 7890", Passcode: "271828", "Call in": "+1 669 900 6833", When: "12:00 – 13:00", Where: "Studio, room 4", Travel: "20 min · leave by 11:40", "Time zone": "New York time: 15:00 – 16:00 EST", Alert: "10 minutes before", Calendar: "Work" }
+      const rows = { "Video call": "Zoom", "Meeting ID": "812 3456 7890", Passcode: "271828", "Call in": "+1 669 900 6833", When: "12:00 – 1:00 PM", Where: "Studio, room 4", Travel: "20 min · leave by 11:40 AM", "Time zone": "New York time: 3:00 – 4:00 PM EST", Alert: "10 minutes before", Calendar: "Work" }
       for (const [label, value] of Object.entries(rows)) {
         ensure(await rowOf(pane, label).count(), `the event has no ${label} row`)
         const text = await rowOf(pane, label).first().evaluate((el) => el.textContent)
@@ -607,7 +607,7 @@ export const scenes = [
       const radios = question.getByRole("radio")
       ensure(JSON.stringify(await radios.evaluateAll((list) => list.map((r) => r.getAttribute("aria-checked")))) === '["true","false","false"]', "the scopes do not start on This event")
       for (const name of ["This event", "This and following", "All events"]) ensure(await question.getByRole("radio", { name }).count(), `no scope ${name}`)
-      ensure(await question.getByText("Only Thu 11.12.").count(), "This event does not say which day")
+      ensure(await question.getByText("Only Thu, Nov 12.").count(), "This event does not say which day")
       ensure(await page.evaluate(() => document.activeElement?.textContent?.trim() === "Cancel"), "focus does not start on Cancel")
       ensure(await question.getByRole("button", { name: "Delete", exact: true }).count(), "the yes is not DELETE")
     },
@@ -697,7 +697,7 @@ export const scenes = [
       await chips.first().click()
       const picked = (await chips.first().innerText()).trim()
       const start = await form.getByRole("textbox", { name: "Start time" }).inputValue()
-      ensure(picked.endsWith(start), `picking ${picked} set the start to ${start}`)
+      ensure(picked.replace(/ [AP]M$/, "").endsWith(start), `picking ${picked} set the start to ${start}`)
       ensure((await chips.first().getAttribute("aria-checked")) === "true", "the picked chip is not on")
     },
   },
@@ -713,7 +713,7 @@ export const scenes = [
       await title.fill("Lunch with Ana tomorrow 1pm at Bricks Cafe")
       await app.settle()
       const read = form.locator('[data-slot="quick-read"]')
-      ensure((await read.innerText()).startsWith("Lunch with Ana · Tomorrow 13:00 · Bricks Cafe"), `the helper reads "${await read.innerText()}"`)
+      ensure((await read.innerText()).startsWith("Lunch with Ana · Tomorrow 1:00 PM · Bricks Cafe"), `the helper reads "${await read.innerText()}"`)
       await press(app, read.getByRole("button", { name: "Use this" }))
       ensure((await title.inputValue()) === "Lunch with Ana", `USE THIS left the title "${await title.inputValue()}"`)
       ensure((await form.getByRole("textbox", { name: "Start time" }).inputValue()) === "13:00", "USE THIS did not set the start")
@@ -893,7 +893,7 @@ export const scenes = [
     assert: async ({ page }) => {
       const toast = toasts(page).first()
       const words = (await toast.innerText()).replace(/\s+/g, " ").trim()
-      ensure(/In 30 min · \d\d:\d\d · /.test(words), `the reminder reads "${words}"`)
+      ensure(/In 30 min · \d+:\d\d [AP]M · /.test(words), `the reminder reads "${words}"`)
       ensure(!/Time to leave|Missed/.test(words), `a due alert reads "${words}"`)
     },
   },
@@ -1044,7 +1044,7 @@ export const scenes = [
       ensure((await headTitle(page)) === "Booking links", "the page head does not name Booking links")
       const rows = page.getByRole("list", { name: "Your booking links" }).getByRole("listitem")
       ensure((await rows.count()) === 2, `${await rows.count()} rows, not the demo's two links`)
-      ensure(/30 min · weekdays · 09:00 – 17:00/i.test(await rows.first().innerText()), "the intro call's row does not say 30 MIN · WEEKDAYS · 09:00 – 17:00")
+      ensure(/30 min · weekdays · 9:00 AM – 5:00 PM/i.test(await rows.first().innerText()), "the intro call's row does not say 30 MIN · WEEKDAYS · 9:00 AM – 5:00 PM")
       if (await sidebar(page).locator('[aria-label="Booking links"]').count()) ensure((await oneCurrent(sidebar(page), "the sidebar")) === "Booking links", "Booking links is not the sidebar's current place")
       if (app.size === "desktop") ensure(await page.getByText("Pick a booking link to see it here.").isVisible(), "the empty detail column does not say what to pick")
     },
@@ -1337,7 +1337,7 @@ export const scenes = [
       await app.settle()
       const day = page.getByRole("region", { name: "Tomorrow", exact: true })
       await day.waitFor()
-      ensure(await day.getByRole("button", { name: /^Pick up the bikes, 16:00/ }).isVisible(), "the added event is not in its day's list")
+      ensure(await day.getByRole("button", { name: /^Pick up the bikes, 4:00 PM/ }).isVisible(), "the added event is not in its day's list")
       ensure((await page.getByRole("gridcell", { name: /^Friday, November 13/ }).getAttribute("aria-selected")) === "true", "the added event's day is not picked")
       await page.mouse.move(0, 0)
     },

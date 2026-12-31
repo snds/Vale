@@ -101,7 +101,7 @@ function DesktopMonth({ month, occurrences, ctx, onDay, loading }: MonthProps) {
                 data-col=""
               >
                 <span className="month-cell-date type-meta" data-today={isToday ? "" : undefined} aria-hidden>
-                  {String(d.getDate()).padStart(2, "0")}
+                  {d.getDate()}
                 </span>
                 {list.slice(0, PER_DAY).map((o) => (
                   <EventCard key={occurrenceKey(o)} o={o} ctx={ctx} compact />

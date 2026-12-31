@@ -5,6 +5,7 @@ import { AutoCheckSwitch, Button, EmptyState, FieldRow, FieldRowAction, FieldRow
 import { setServerUpdating } from "@/app/live-status"
 import { type GatewayUpdates, SIGNED_OUT } from "@/core/client"
 import { useCopy } from "@/lib/copy"
+import { fullTime } from "@/lib/when"
 import { SaveFailed } from "@/features/settings/save-failed"
 import { SettingBlock } from "@/features/settings/setting-block"
 import { useRowSize } from "@/features/settings/row-size"
@@ -27,12 +28,12 @@ interface Following {
   ended: boolean
 }
 
-/** "Thu 09:16", as the frames write a time; the date once it is a week old. */
+/** "Thu 9:16 AM"; the date once it is a week old. */
 function checkedLine(secs: number, now = new Date()) {
   const at = new Date(secs * 1000)
   if (now.getTime() - at.getTime() > 6 * 86_400_000) return at.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
   const day = at.toLocaleDateString(undefined, { weekday: "short" })
-  return `${day} ${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`
+  return `${day} ${fullTime(at)}`
 }
 
 /**

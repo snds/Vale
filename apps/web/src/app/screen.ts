@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useRef } from "react"
 import { create } from "zustand"
+import { clockTime } from "@/lib/when"
 
 /**
  * What the open screen tells the shell around it (ADR-0083). A view sets
@@ -83,9 +84,9 @@ export function returnToRoot() {
   void refresh?.()
 }
 
-/** A time for a status-line fact, by the clock as the frames write one (`09:16`); a day's name or a date once it is not today. */
+/** A time for a status-line fact, by the clock (`9:16`); a day's name or a date once it is not today. */
 export function factTime(secs: number, now = new Date()) {
   const at = new Date(secs * 1000)
   if (at.toDateString() !== now.toDateString()) return at.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })
-  return `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`
+  return clockTime(at)
 }

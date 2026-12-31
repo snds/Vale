@@ -364,7 +364,7 @@ export const scenes = [
         ensure(await strip(page).locator('[data-slot="accessory-open"]').count(), "the strip's text area is not a button")
       } else {
         const items = await statusItems(page).allInnerTexts()
-        ensure(items.length === 2 && /^CHECKING · 2 ACCOUNTS$/i.test(items[0].trim()) && /^SYNCED · 09:16$/i.test(items[1].trim()), `the status line says ${JSON.stringify(items)}`)
+        ensure(items.length === 2 && /^CHECKING · 2 ACCOUNTS$/i.test(items[0].trim()) && /^SYNCED · 9:16$/i.test(items[1].trim()), `the status line says ${JSON.stringify(items)}`)
         ensure((await statusItems(page).first().getAttribute("data-tone")) === "live", "the live item is not first")
         ensure(!(await statusLine(page).getByRole("button", { name: /Check again$/ }).count()), "Check again is still offered while checking")
       }
@@ -475,7 +475,7 @@ export const scenes = [
         ensure(box.y > head.y + head.height, "the banner is not under the page head")
       } else {
         const items = await statusItems(page).allInnerTexts()
-        ensure(items.length === 1 && /^WORK · NOT SYNCING SINCE 08:36$/i.test(items[0].trim()), `the status line says ${JSON.stringify(items)}`)
+        ensure(items.length === 1 && /^WORK · NOT SYNCING SINCE 8:36$/i.test(items[0].trim()), `the status line says ${JSON.stringify(items)}`)
         ensure((await statusItems(page).first().getAttribute("data-tone")) === "critical", "the item is not critical")
         const line = await statusLine(page).boundingBox()
         const box = await banner.boundingBox()
@@ -499,7 +499,7 @@ export const scenes = [
       const { page } = app
       const part = app.phone ? strip(page) : statusItems(page).first()
       const words = await said(part)
-      ensure(app.phone ? /^OFFLINE Last synced 09:16$/i.test(words) : /^OFFLINE · LAST SYNCED 09:16$/i.test(words), `offline reads “${words}”`)
+      ensure(app.phone ? /^OFFLINE Last synced 9:16$/i.test(words) : /^OFFLINE · LAST SYNCED 9:16$/i.test(words), `offline reads “${words}”`)
       if (!app.phone) ensure((await statusItems(page).count()) === 1, "Mail's sync time shows beside Offline, which already says it")
       ensure((await part.getAttribute("data-tone")) === "neutral", "offline is not neutral")
     },
