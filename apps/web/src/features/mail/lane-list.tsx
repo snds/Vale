@@ -174,7 +174,7 @@ export function SnoozedBeside({ accountId, now, onOpen, selectedId }: { accountI
   if (!snoozed.length) return null
   return (
     <section aria-label="Snoozed" className="flex flex-col">
-      <SectionHeader title={`Snoozed // back at ${rowTime(snoozed[0]!.snoozedUntil!, new Date(now * 1000))}`} count={snoozed.length} />
+      <SectionHeader title={`Snoozed · back at ${rowTime(snoozed[0]!.snoozedUntil!, new Date(now * 1000))}`} count={snoozed.length} />
       <div role="list" aria-label="Snoozed">
         {snoozed.map((m) => (
           <div role="listitem" key={m.threadId}>

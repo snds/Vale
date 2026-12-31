@@ -147,7 +147,7 @@ export function MonthGrid({ month, onMonthChange, selected = null, onPick, varia
                   className="month-grid-day"
                   onClick={() => pick(d)}
                 >
-                  <span className={variant === "compact" ? "type-label" : "type-body-strong"}>{String(d.getDate()).padStart(2, "0")}</span>
+                  <span className={variant === "compact" ? "type-label" : "type-body-strong"}>{d.getDate()}</span>
                   {squares.length > 0 ? (
                     <span className="month-grid-marks" aria-hidden>
                       {squares.map((s, i) => (

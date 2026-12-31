@@ -55,7 +55,7 @@ function PreviewBody({ file, kind }: { file: AttachmentInfo; kind: PreviewKind }
 
 /**
  * The attachment viewer (ADR-0092; brief M4): viewer 960 on a desktop, a full sheet on a phone.
- * Overline `PDF // 84 KB`, the file's name as title, close; the image, PDF or text; one secondary
+ * Overline `PDF · 84 KB`, the file's name as title, close; the image, PDF or text; one secondary
  * SAVE. A kind it cannot show says so and still offers SAVE. HTML (and anything that could run
  * script) is never shown: see `previewKind`.
  */
@@ -67,7 +67,7 @@ export function AttachmentPreview({ file, open, onOpenChange, onSave, saving }: 
       onOpenChange={onOpenChange}
       size="viewer"
       height="full"
-      overline={`${fileType(file)} // ${formatSize(file.size)}`}
+      overline={`${fileType(file)} · ${formatSize(file.size)}`}
       title={file.filename}
       footer={
         <Button variant="secondary" loading={saving} onClick={onSave}>

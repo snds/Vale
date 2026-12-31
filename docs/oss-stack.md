@@ -19,7 +19,7 @@ _Versions and licenses verified 2026-10-13 against the npm registry and crates.i
 | tailwindcss | Styling | 4.3 | MIT | ✅ | CSS-first config. All tokens live in `src/styles/tokens.css`. |
 | shadcn (CLI) | Component source | 4.21 | MIT | ✅ | Base UI base, restyled and owned in unicron (`@unicron/ui`). |
 | @base-ui/react | Headless primitives | 1.9 | MIT | ✅ | Replaces the deprecated `@base-ui-components/react`. |
-| @carbon/icons (through `@unicron/ui`) | Icons | 11.92 | Apache-2.0 | ✅ | IBM Carbon drawings, inline SVG, a curated set inside `@unicron/ui`. No icon font. Replaced Material Symbols in [ADR-0082](decisions/0082-unicron-1-0.md). |
+| @material-symbols/svg-400 (through `@unicron/ui`, and six drawings in `app/icons.ts`) | Icons | 0.51 | Apache-2.0 | ✅ | Material Symbols Rounded drawings, inline SVG, a curated set inside `@unicron/ui`. No icon font. Replaced IBM Carbon in [ADR-0120](decisions/0120-unicron-2.md). |
 | @fontsource-variable/geist, geist-mono (through `@unicron/ui`) | Typefaces | 5.3 | OFL-1.1 | ✅ | Geist and Geist Mono, as font files. Replaced Inter (also OFL-1.1). |
 | class-variance-authority, clsx, tailwind-merge | Variant plumbing | latest | MIT / Apache-2.0 | ✅ | Standard shadcn utilities. |
 | @tanstack/react-router | Routing | 1.170 | MIT | 🟦 | Typed routes and deep links across shells. |

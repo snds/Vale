@@ -100,7 +100,7 @@ function Request({ invite, messageId, accountId }: { invite: Invite; messageId: 
       )}
       {invite.organizer && (
         <FieldRow size={size} label="Organizer">
-          <FieldRowValue truncate="end">{`${displayName(invite.organizer)}${invite.attendees.length > 1 ? ` // ${invite.attendees.length} invited, ${going} going` : ""}`}</FieldRowValue>
+          <FieldRowValue truncate="end">{`${displayName(invite.organizer)}${invite.attendees.length > 1 ? ` · ${invite.attendees.length} invited, ${going} going` : ""}`}</FieldRowValue>
         </FieldRow>
       )}
       {!invite.allDay && invite.start != null && <YourCalendarRow conflicts={invite.conflicts ?? []} />}
@@ -142,7 +142,7 @@ function Request({ invite, messageId, accountId }: { invite: Invite; messageId: 
             </AdaptiveMenu>
           }
         >
-          {`${answered.label}${invite.eventId ? " // in your calendar" : ""}`}
+          {`${answered.label}${invite.eventId ? " · in your calendar" : ""}`}
         </FieldRow>
       )}
       {error && (

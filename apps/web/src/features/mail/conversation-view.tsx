@@ -487,7 +487,7 @@ function Conversation({
 
         <div className="flex flex-col gap-1">
           <h2 className="type-title break-words text-foreground">{subject}</h2>
-          {fact.length > 0 && <p className="type-overline text-muted-foreground">{fact.join(" // ")}</p>}
+          {fact.length > 0 && <p className="type-overline text-muted-foreground">{fact.join(" · ")}</p>}
         </div>
 
         {/* The notice slot (brief M4, M5): one place under the title. The first thing that applies stands there (the
@@ -530,12 +530,12 @@ function Conversation({
         )}
         <SuggestedRepliesRow replies={replies} onPick={(text) => setReply(text)} />
 
-        {/* The team block's slot (brief M9): after the messages, under TEAM // NOT SENT. A shared inbox's assignee
+        {/* The team block's slot (brief M9): after the messages, under TEAM · NOT SENT. A shared inbox's assignee
             and notes, then, while it is shared by link, COMMENTS, REPLY and FILES. The reply field below stays the
             screen's only Composer. */}
         {(sharedInbox || teamShare) && (
           <section aria-label="Team, not sent" className="flex flex-col gap-4">
-            <SectionHeader title="Team // Not sent" level={3} />
+            <SectionHeader title="Team · Not sent" level={3} />
             {sharedInbox && <InboxTeamPanel threadId={row.threadId} />}
             {teamShare && <OwnerTeamPanel share={teamShare} onUseReply={(html) => openComposer({ ...replyDraft(target, { ...replyStyle, openingHtml: html }), to: replyTo })} />}
           </section>
@@ -576,7 +576,7 @@ interface FollowUpNotice {
 /**
  * The notice slot (brief M4, M5; cross-app decisions §2): at most one block. The Screener's question (a calm
  * notice) comes first, then a reminder that came due, then an invitation to answer, each a needs-you block
- * with one solid action. What else waits is a row under WAITING ON YOU, and the block's title ends // +1.
+ * with one solid action. What else waits is a row under WAITING ON YOU, and the block's title ends · +1.
  */
 function NoticeSlot({ screener, followUp, invitation }: { screener: ReactNode; followUp: FollowUpNotice | null; invitation: MessageDetail | null }) {
   const waiting = [followUp && ("follow-up" as const), invitation?.invite && ("invite" as const)].filter((w) => !!w)
@@ -624,13 +624,13 @@ function FollowUpBlock({ notice, more }: { notice: FollowUpNotice; more: number 
   )
 }
 
-/** An invitation not answered yet: INVITATION // WED 11.18, what and when, a solid ACCEPT and text MAYBE and DECLINE (Q9: two text actions). */
+/** An invitation not answered yet: INVITATION · WED 11.18, what and when, a solid ACCEPT and text MAYBE and DECLINE (Q9: two text actions). */
 function InvitationBlock({ message, invite, more }: { message: MessageDetail; invite: Invite; more: number }) {
   const { answer, pending, error } = useInviteAnswer(invite, message.id, message.accountId)
   return (
     <div className="flex flex-col gap-2">
       <NeedsYou
-        title={invite.start != null ? `Invitation // ${folio(invite.start)}` : "Invitation"}
+        title={invite.start != null ? `Invitation · ${folio(invite.start)}` : "Invitation"}
         more={more || undefined}
         body={inviteLine(invite)}
         announce={false}
@@ -684,7 +684,7 @@ function InvitationRow({ message, invite }: { message: MessageDetail; invite: In
       render={<li />}
       size="compact"
       title={invite.title || "(no title)"}
-      meta={[invite.start != null && invite.end != null ? inviteTime(invite.start, invite.end, invite.allDay) : null, invite.location].filter(Boolean).join(" // ")}
+      meta={[invite.start != null && invite.end != null ? inviteTime(invite.start, invite.end, invite.allDay) : null, invite.location].filter(Boolean).join(" · ")}
       metaStyle="plain"
       disabledReason={error ?? undefined}
       action={

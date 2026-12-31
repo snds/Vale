@@ -100,7 +100,7 @@ export function TasksPanel({ onOpen, onPlan }: { onOpen: (eventId: string, start
       </div>
     )
   else if (error && !tasks.length) body = <EmptyState tone="critical" overline="Tasks" title="Can't load tasks." body={message(error)} actionLabel="Try again" onAction={() => void refetch()} />
-  else if (!tasks.length) body = <EmptyState overline="Tasks // 00" title="No tasks." body="Checklist items in your notes show up here." />
+  else if (!tasks.length) body = <EmptyState overline="Tasks" title="No tasks." body="Checklist items in your notes show up here." />
   else
     body = (
       <div className="flex flex-col gap-4">
@@ -339,7 +339,7 @@ function FreeTimes({ minutes, onPick }: { minutes: number; onPick: (s: TimeSlot)
 const openNote = (t: NoteTask) => useUi.getState().jumpTo({ kind: "note", id: t.noteId })
 
 /**
- * The plan in the detail column (a desktop): the overline `PLAN // {NOTE}`,
+ * The plan in the detail column (a desktop): the overline `PLAN · {NOTE}`,
  * the task's words as the title, the fields, then PLAN (the column's one
  * primary), OPEN NOTE and CANCEL. Any move away with changes asks first
  * (brief X6): the places store waits, and so do the list's own moves.
@@ -365,7 +365,7 @@ function PlanPane({ task, onOpen }: { task: NoteTask; onOpen: (eventId: string, 
   }
   return (
     <AppFrameInset>
-      <AppFramePageHead overline={`Plan // ${task.noteTitle || "Untitled note"}`} title={task.text} size="md" />
+      <AppFramePageHead overline={`Plan · ${task.noteTitle || "Untitled note"}`} title={task.text} size="md" />
       <form className="flex flex-col gap-8" aria-label={`Plan ${task.text}`} onSubmit={submit} onKeyDown={keys} data-slot="task-plan">
         <PlanFields plan={plan} />
         {plan.error && <Banner size="compact" tone="critical" body={plan.error} />}
@@ -397,7 +397,7 @@ function PlanLayer({ task, onOpen }: { task: NoteTask; onOpen: (eventId: string,
   }
   return (
     <FormLayerForm
-      overline={`Plan // ${task.noteTitle || "Untitled note"}`}
+      overline={`Plan · ${task.noteTitle || "Untitled note"}`}
       title={task.text}
       primary={{ label: "Plan", disabled: !!plan.endError || !plan.writable.length, loading: plan.busy }}
       error={plan.error}

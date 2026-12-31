@@ -118,8 +118,8 @@ function WhenField({ label, which, date, time, allDay, onDate, onTime, min }: { 
   )
 }
 
-/** What quick add read from the title, as a card's mono line would say it: "Lunch with Ana // Tomorrow 13:00 // Bricks Cafe". */
-const quickRead = (q: QuickEvent) => [q.title, q.allDay ? dayLabel(q.start) : `${dayLabel(q.start)} ${clock(secs(q.start))}`, q.location].filter(Boolean).join(" // ")
+/** What quick add read from the title, as a card's mono line would say it: "Lunch with Ana · Tomorrow 13:00 · Bricks Cafe". */
+const quickRead = (q: QuickEvent) => [q.title, q.allDay ? dayLabel(q.start) : `${dayLabel(q.start)} ${clock(secs(q.start))}`, q.location].filter(Boolean).join(" · ")
 
 /**
  * The event form (ADR-0099; brief C3, Desktop / 08, Mobile / 10) in the form
@@ -254,7 +254,7 @@ function EventForm({ state, onDone }: { state: EventEditorState; onDone: () => v
 
   return (
     <FormLayerForm
-      overline={calendar ? `${what} // ${calendar.name}` : what}
+      overline={calendar ? `${what} · ${calendar.name}` : what}
       title={title.trim() || what}
       phoneKind
       primary={{ label: "Save event", loading: save.isPending }}

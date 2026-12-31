@@ -108,7 +108,7 @@ function isFastmail(url: string | undefined) {
 /** An OAuth account whose sync failed signs in again in the browser (ADR-0046): its row offers SIGN IN. */
 const needsSignIn = (a: Account) => !!a.oauth && !!a.lastError
 
-/** What is wrong or under way, after the provider's name: "Gmail // sign-in needed". Nothing when all is well. */
+/** What is wrong or under way, after the provider's name: "Gmail · sign-in needed". Nothing when all is well. */
 function accountState(a: Account): string | null {
   if (needsSignIn(a)) return "sign-in needed"
   if (a.lastError) return "not syncing"
@@ -227,7 +227,7 @@ export function AccountRows({ onManage }: { onManage?: (a: Account) => void }) {
                 )
               }
             >
-              {state ? `${providerName(a)} // ${state}` : providerName(a)}
+              {state ? `${providerName(a)} · ${state}` : providerName(a)}
             </FieldRow>
             <SaveFailed message={failed} />
           </div>
@@ -290,7 +290,7 @@ function ManageAccount({ account: a, onBack }: { account: Account; onBack: () =>
   const webDemo = core?.kind === "demo" && !isDesktopApp()
   const remove = async () => {
     const yes = await confirm.ask({
-      overline: `${a.displayName} // Account`,
+      overline: `${a.displayName} · Account`,
       title: `Remove ${a.address}?`,
       description: "Mail on the server is not affected.",
       confirmLabel: "Remove",
@@ -609,7 +609,7 @@ function ConnectDavForm({ account, onBack }: { account: Account; onBack: () => v
   })
   return (
     <form onSubmit={(e) => (e.preventDefault(), connect.mutate())} className="flex flex-col gap-8">
-      <AccountScreenHead title={`Calendars and contacts // ${account.displayName}`} onBack={onBack} />
+      <AccountScreenHead title={`Calendars and contacts · ${account.displayName}`} onBack={onBack} />
       <div className="flex flex-col gap-4">
         {!fixed && <DavUrlFields calendarUrl={calendarUrl} setCalendarUrl={setCalendarUrl} contactsUrl={contactsUrl} setContactsUrl={setContactsUrl} />}
         <TextField

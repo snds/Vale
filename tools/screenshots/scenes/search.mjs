@@ -30,7 +30,7 @@ const rest = async (app) => {
   await app.settle()
 }
 /** A chip says its count once every row is in (brief X2): `Inbox 01`. */
-const counted = async (page, name) => /\d{2,}$/.test(((await chip(page, name).textContent()) ?? "").trim())
+const counted = async (page, name) => /\d+$/.test(((await chip(page, name).textContent()) ?? "").trim())
 
 /** Only Search says it is the current place: its item in the sidebar, or its button on a phone, where no tab is marked. */
 const searchIsCurrent = async (app) => {
@@ -89,7 +89,7 @@ export const scenes = [
     },
     assert: async ({ page }) => {
       ensure(await page.getByText("Nothing matches.").isVisible(), "no empty state for a search with no match")
-      ensure(await page.getByText("Search // 00", { exact: false }).isVisible(), "the empty state's overline is not SEARCH // 00")
+      ensure(/^search$/i.test((await page.locator('[data-slot="empty-overline"]:visible').first().innerText()).trim()), "the empty state's overline is not Search")
       // Outside All, the way wider is offered.
       ensure(await button(page, "Search everything").isVisible(), "no SEARCH EVERYTHING outside All")
     },
@@ -258,7 +258,7 @@ export const scenes = [
       ensure(await chip(page, "Calendar").isChecked(), "Search from Calendar does not look in Calendar")
       await type(app, "cabin")
       ensure((await results(page).locator('[data-slot="calendar-event-title"]').count()) > 0, "Calendar search finds no event with “cabin”")
-      ensure(await results(page).getByText("Events // 30 days back, 90 ahead", { exact: false }).count(), "no EVENTS // 30 DAYS BACK, 90 AHEAD header")
+      ensure(await results(page).getByText("Events · 30 days back, 90 ahead", { exact: false }).count(), "no EVENTS · 30 DAYS BACK, 90 AHEAD header")
       ensure(await counted(page, "Calendar"), "the Calendar chip shows no count")
       await rest(app)
     },

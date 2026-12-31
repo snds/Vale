@@ -11,7 +11,7 @@ import { useNewNote } from "./use-new-note"
  * Notes attached to an event, a person, or a conversation, with a way to
  * start one. Shown in their detail panes: meeting notes sit with the meeting.
  * A section of its own, as the panes' other sections are (ADR-0115): NOTES
- * with its count and actions ("NOTES // 00" when there are none), and
+ * with its count and actions ("NOTES · 00" when there are none), and
  * compact rows with the edit time in the notes list's words.
  */
 export function LinkedNotes({ target, title }: { target: NoteTarget; title: string }) {
@@ -42,7 +42,7 @@ export function LinkedNotes({ target, title }: { target: NoteTarget; title: stri
         }
       />
       {notes.length === 0 ? (
-        // The heading says NOTES // 00; one quiet line under it, not a second empty state.
+        // The heading says NOTES · 00; one quiet line under it, not a second empty state.
         <p className="type-caption text-text-secondary">No notes yet.</p>
       ) : (
         <ul className="flex flex-col">

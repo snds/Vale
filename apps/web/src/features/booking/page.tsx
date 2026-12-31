@@ -28,8 +28,8 @@ import { clock, folio, fromSecs } from "../calendar/dates"
 /** The visitor's own zone, short, as the page names it: "PST". */
 const zoneName = (at = Date.now()) => new Intl.DateTimeFormat(undefined, { timeZoneName: "short" }).formatToParts(at).find((p) => p.type === "timeZoneName")?.value ?? Intl.DateTimeFormat().resolvedOptions().timeZone
 const LONG_DAY = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" })
-/** A time as a mono line writes it: `Fri 11.13 // 10:00 – 10:30`; the line sets the capitals. */
-const when = (start: number, end: number) => `${folio(fromSecs(start))} // ${clock(start)} – ${clock(end)}`
+/** A time as a mono line writes it: `Fri 11.13 · 10:00 – 10:30`; the line sets the capitals. */
+const when = (start: number, end: number) => `${folio(fromSecs(start))} · ${clock(start)} – ${clock(end)}`
 /** The same in words, for a sentence and a screen reader: "Friday, November 13, 10:00 – 10:30". */
 const spoken = (start: number, end: number) => `${LONG_DAY.format(start * 1000)}, ${clock(start)} – ${clock(end)}`
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -182,14 +182,14 @@ export function BookingPage({ token, preview = false }: { token: string; preview
       ) : (
         <>
           <div className="flex flex-col gap-4">
-            <PageHead overline={`Book // ${data.minutes} min`} title={data.title} size="sm" />
+            <PageHead overline={`Book · ${data.minutes} min`} title={data.title} size="sm" />
             <div className="flex flex-col gap-2">
               <p className="type-body text-text-secondary">With {data.host}</p>
               {data.note && <p className="type-body whitespace-pre-line">{data.note}</p>}
             </div>
           </div>
           {data.slots.length === 0 ? (
-            <EmptyState size="sm" overline="Free times // 00" title="No free times right now." body="Check back later, or reply to whoever sent the link." />
+            <EmptyState size="sm" overline="Free times" title="No free times right now." body="Check back later, or reply to whoever sent the link." />
           ) : (
             <BookForm token={token} slots={data.slots} preview={preview} onBooked={setDone} onTaken={() => void refetch()} />
           )}

@@ -95,7 +95,7 @@ export const notes: DemoScenarios = {
   },
   /**
    * The design review agenda is a note Priya shared with you to edit (ADR-0056; brief N6): a guest's
-   * note, so its overline ends `// SHARED // YOU CAN EDIT` and its menu offers Keep as my own note.
+   * note, so its overline ends `// SHARED · YOU CAN EDIT` and its menu offers Keep as my own note.
    */
   "notes-guest": ({ wrap }) => {
     const share: NoteShare = { id: "share-agenda-edit", role: "guest", mode: "edit", from: "Priya Raman", relay: null, token: null }

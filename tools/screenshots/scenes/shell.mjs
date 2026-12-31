@@ -31,8 +31,10 @@ const live = ({ page, phone }) => (phone ? strip(page) : statusLine(page).locato
 const said = async (part) => ((await part.count()) ? (await part.first().innerText()).replace(/\s+/g, " ").trim() : "")
 /** The place a phone names: the page head's title, or the small title once it has collapsed. */
 const smallOrHead = async (page) => (await page.locator('[data-slot="page-head-title"]:visible').first().innerText()).trim()
-/** Scrolls Mail's list the way a finger would, far enough for the chrome to minimize. */
+/** Scrolls Mail's list the way a finger would, far enough for the chrome to minimize. The demo's mail
+    fits a tall phone, so this is a short one (an iPhone SE's height). */
 const scrollMail = async (app, top) => {
+  if (app.phone) await app.page.setViewportSize({ width: 390, height: 667 })
   await listOf(app.page, "Mail").evaluate((el, y) => el.scrollTo(0, y), top)
   await app.settle()
 }
@@ -287,10 +289,10 @@ export const scenes = [
       // A header control carried into the page head still works: Mail's account choice.
       // Mail's account choice, now a radio group in Mail's folders (ADR-0084): the sidebar, or the page head's layer.
       await press(app, (await groups(app)).getByRole("radio", { name: "Work", exact: true }))
-      ensure(/Inbox\s*\/\/\s*Work/i.test(await page.locator('[data-slot="page-head-overline"]').first().innerText()), "choosing an account did not change the page head")
+      ensure(/Inbox\s*·\s*Work/i.test(await page.locator('[data-slot="page-head-overline"]').first().innerText()), "choosing an account did not change the page head")
       // Pressing the chosen account again goes back to all of them (there is no "All" row, as drawn).
       await press(app, (await groups(app)).getByRole("radio", { name: "Work", exact: true }))
-      ensure(/Inbox\s*\/\/\s*All accounts/i.test(await page.locator('[data-slot="page-head-overline"]').first().innerText()), "pressing the chosen account again did not go back to all accounts")
+      ensure(/Inbox\s*·\s*All accounts/i.test(await page.locator('[data-slot="page-head-overline"]').first().innerText()), "pressing the chosen account again did not go back to all accounts")
     },
   },
   {
@@ -357,12 +359,12 @@ export const scenes = [
       const { page } = app
       if (app.phone) {
         const words = await said(strip(page))
-        ensure(/^SYNCING \/\/ PERSONAL \+ WORK Checking 2 accounts$/i.test(words), `the strip says “${words}”`)
+        ensure(/^SYNCING · PERSONAL \+ WORK Checking 2 accounts$/i.test(words), `the strip says “${words}”`)
         ensure((await strip(page).getAttribute("data-tone")) === "live", "the syncing strip is not live")
         ensure(await strip(page).locator('[data-slot="accessory-open"]').count(), "the strip's text area is not a button")
       } else {
         const items = await statusItems(page).allInnerTexts()
-        ensure(items.length === 2 && /^CHECKING \/\/ 002 ACCOUNTS$/i.test(items[0].trim()) && /^SYNCED \/\/ 09:16$/i.test(items[1].trim()), `the status line says ${JSON.stringify(items)}`)
+        ensure(items.length === 2 && /^CHECKING · 2 ACCOUNTS$/i.test(items[0].trim()) && /^SYNCED · 09:16$/i.test(items[1].trim()), `the status line says ${JSON.stringify(items)}`)
         ensure((await statusItems(page).first().getAttribute("data-tone")) === "live", "the live item is not first")
         ensure(!(await statusLine(page).getByRole("button", { name: /Check again$/ }).count()), "Check again is still offered while checking")
       }
@@ -376,7 +378,7 @@ export const scenes = [
     scenario: "first-sync",
     assert: async (app) => {
       const words = await said(app.phone ? strip(app.page) : statusItems(app.page).first())
-      ensure(app.phone ? /^FIRST SYNC \/\/ WORK Fetching mail$/i.test(words) : /^FIRST SYNC \/\/ WORK$/i.test(words), `the first sync reads “${words}”`)
+      ensure(app.phone ? /^FIRST SYNC · WORK Fetching mail$/i.test(words) : /^FIRST SYNC · WORK$/i.test(words), `the first sync reads “${words}”`)
       ensure((await (app.phone ? strip(app.page) : statusItems(app.page).first()).getAttribute("data-tone")) === "live", "the first sync is not live")
     },
   },
@@ -391,7 +393,7 @@ export const scenes = [
       const message = page.getByRole("dialog", { name: "New message" })
       const subject = message.getByRole("textbox", { name: "Subject" })
       await send(app, "Saturday ferry")
-      ensure(/SENDING \/\/ 10 S/i.test(await said(live(app))), `after Send the status says “${await said(live(app))}”`)
+      ensure(/SENDING · 10s/i.test(await said(live(app))), `after Send the status says “${await said(live(app))}”`)
       ensure(!(await toasts(page).count()), "Send raised a toast while its undo window is open")
       // UNDO is its own button: it reopens the message as it was.
       await press(app, live(app).getByRole("button", { name: "Undo", exact: true }))
@@ -401,7 +403,7 @@ export const scenes = [
       await message.waitFor({ state: "detached" })
       // A second send inside the window: the status shows the newest and counts both.
       await send(app, "Pier parking")
-      ensure(/SENDING \/\/ 002 MESSAGES \/\/ 10 S/i.test(await said(live(app))), `two sends read “${await said(live(app))}”`)
+      ensure(/SENDING · 2 MESSAGES · 10s/i.test(await said(live(app))), `two sends read “${await said(live(app))}”`)
       if (app.phone) ensure(/Pier parking/.test(await said(strip(page))), "the strip does not name the newest send")
       // Ctrl+Z outside a text field takes back the newest.
       await rest(page)
@@ -412,14 +414,14 @@ export const scenes = [
       await subject.focus()
       await page.keyboard.press("Control+KeyZ")
       await app.settle()
-      ensure(/SENDING \/\/ 10 S/i.test(await said(app.phone ? message.locator('[data-slot="accessory"]') : live(app))), "Ctrl+Z in a text field took back a send")
+      ensure(/SENDING · 10s/i.test(await said(app.phone ? message.locator('[data-slot="accessory"]') : live(app))), "Ctrl+Z in a text field took back a send")
       // On a phone the strip shows in the full-screen form too, and on Settings, which has no bottom row.
       if (app.phone) ensure(await message.locator('[data-slot="accessory"]').getByRole("button", { name: "Undo" }).isVisible(), "the sending strip is not in the full-screen form")
       await leave(app)
       if (app.phone) {
         // Scrolled, the strip joins the bottom row and shows the seconds and UNDO only.
         await scrollMail(app, 400)
-        ensure((await said(strip(page))) === "10 S", `in the bottom row the strip says “${await said(strip(page))}”`)
+        ensure((await said(strip(page))) === "10s", `in the bottom row the strip says “${await said(strip(page))}”`)
         ensure(await strip(page).getByRole("button", { name: "Undo", exact: true }).isVisible(), "in the bottom row the strip has no UNDO")
         await scrollMail(app, 0)
         await press(app, settingsButton(page))
@@ -435,13 +437,13 @@ export const scenes = [
       // Two seconds on.
       const now = await page.evaluate(() => Date.now())
       await page.clock.setFixedTime(new Date(now + 2000))
-      await live(app).filter({ hasText: /08 S/ }).waitFor()
+      await live(app).filter({ hasText: /\b8s/i }).waitFor()
       await rest(page)
     },
     assert: async (app) => {
       const { page } = app
       const words = await said(live(app))
-      ensure(/SENDING \/\/ 08 S/i.test(words) && !/MESSAGES/i.test(words), `the status says “${words}”`)
+      ensure(/SENDING · 8s/i.test(words) && !/MESSAGES/i.test(words), `the status says “${words}”`)
       ensure(await live(app).getByRole("button", { name: "Undo", exact: true }).isVisible(), "there is no UNDO")
       ensure(await live(app).locator('[data-slot="accessory-progress"], [data-slot="status-item-progress"]').count(), "there is no progress bar")
       if (app.phone) ensure(/Saturday ferry/.test(words), "the strip does not name the message")
@@ -473,7 +475,7 @@ export const scenes = [
         ensure(box.y > head.y + head.height, "the banner is not under the page head")
       } else {
         const items = await statusItems(page).allInnerTexts()
-        ensure(items.length === 1 && /^WORK \/\/ NOT SYNCING SINCE 08:36$/i.test(items[0].trim()), `the status line says ${JSON.stringify(items)}`)
+        ensure(items.length === 1 && /^WORK · NOT SYNCING SINCE 08:36$/i.test(items[0].trim()), `the status line says ${JSON.stringify(items)}`)
         ensure((await statusItems(page).first().getAttribute("data-tone")) === "critical", "the item is not critical")
         const line = await statusLine(page).boundingBox()
         const box = await banner.boundingBox()
@@ -497,7 +499,7 @@ export const scenes = [
       const { page } = app
       const part = app.phone ? strip(page) : statusItems(page).first()
       const words = await said(part)
-      ensure(app.phone ? /^OFFLINE Last synced 09:16$/i.test(words) : /^OFFLINE \/\/ LAST SYNCED 09:16$/i.test(words), `offline reads “${words}”`)
+      ensure(app.phone ? /^OFFLINE Last synced 09:16$/i.test(words) : /^OFFLINE · LAST SYNCED 09:16$/i.test(words), `offline reads “${words}”`)
       if (!app.phone) ensure((await statusItems(page).count()) === 1, "Mail's sync time shows beside Offline, which already says it")
       ensure((await part.getAttribute("data-tone")) === "neutral", "offline is not neutral")
     },

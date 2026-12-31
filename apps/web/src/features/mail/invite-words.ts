@@ -27,10 +27,10 @@ export const folio = (s: number) => {
   const d = fromSecs(s)
   return `${d.toLocaleDateString(undefined, { weekday: "short" })} ${two(d.getMonth() + 1)}.${two(d.getDate())}`
 }
-/** When, as the frames write it: `Wed 11.18 // 16:30 – 17:15`; without the day, the hours alone. */
+/** When, as the frames write it: `Wed 11.18 · 16:30 – 17:15`; without the day, the hours alone. */
 export const inviteTime = (start: number, end: number, allDay: boolean, day = true) => {
   const hours = allDay ? "All day" : `${clock(start)} – ${clock(end)}`
-  return day ? `${folio(start)} // ${hours}` : hours
+  return day ? `${folio(start)} · ${hours}` : hours
 }
 
 

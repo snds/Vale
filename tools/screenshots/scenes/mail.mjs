@@ -236,8 +236,8 @@ export const scenes = [
       const { page } = app
       const list = page.getByRole("list", { name: "Inbox", exact: true })
       ensure(!(await list.locator('[data-slot="avatar"], [data-slot="initial-tile"]').count()), "a row shows a face (Q8: rows have none)")
-      for (const t of await list.locator('[data-slot="list-row-time"]').allInnerTexts()) ensure(/^(WORK|PERSONAL) \/\/ (\d\d:\d\d|[A-Z]{3}|\d\d\.\d\d)$/.test(t.trim()), `a row's time reads "${t.trim()}", not as the frames write it`)
-      ensure((await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()).trim() === "INBOX // ALL ACCOUNTS", "the overline is not INBOX // ALL ACCOUNTS")
+      for (const t of await list.locator('[data-slot="list-row-time"]').allInnerTexts()) ensure(/^(WORK|PERSONAL) · (\d\d:\d\d|[A-Z]{3}|\d\d\.\d\d)$/i.test(t.trim()), `a row's time reads "${t.trim()}", not as the frames write it`)
+      ensure((await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()).trim().toUpperCase() === "INBOX · ALL ACCOUNTS", "the overline is not INBOX · ALL ACCOUNTS")
       const more = list.getByRole("button", { name: /^More actions/ }).first()
       if (app.touch) ensure(await more.evaluate((el) => getComputedStyle(el.closest('[data-slot="list-row-menu"]')).opacity === "1"), "the overflow button is hidden on touch")
     },
@@ -251,10 +251,10 @@ export const scenes = [
     assert: async ({ page }) => {
       const list = page.getByRole("list", { name: "Inbox", exact: true })
       const rows = list.locator('[data-slot="list-row"]')
-      ensure(await rows.filter({ has: page.locator('[data-slot="list-row-count"]', { hasText: /^00[2-9]$/ }) }).count(), "no row shows its thread's count")
+      ensure(await rows.filter({ has: page.locator('[data-slot="list-row-count"]', { hasText: /^[2-9]$/ }) }).count(), "no row shows its thread's count")
       ensure(await rows.filter({ has: page.getByRole("img", { name: "Starred" }) }).count(), "no row shows a star")
       ensure(await rows.filter({ has: page.getByRole("img", { name: "Has attachments" }) }).count(), "no row shows an attachment")
-      ensure(await rows.filter({ has: page.locator('[data-slot="list-row-time"]', { hasText: /^Work \/\// }) }).count(), "no row names its account")
+      ensure(await rows.filter({ has: page.locator('[data-slot="list-row-time"]', { hasText: /^Work ·/ }) }).count(), "no row names its account")
       const nudged = rows.filter({ has: page.locator('[data-slot="badge"]', { hasText: /no reply yet/i }) })
       ensure((await nudged.count()) === 1, `${await nudged.count()} rows say No reply yet, not one`)
       ensure(/^To /.test((await nudged.locator('[data-slot="list-row-sender"]').innerText()).trim()), "the row with No reply yet does not say who it went to")
@@ -284,7 +284,7 @@ export const scenes = [
       const { page } = app
       const meta = await reader(page).locator('[data-slot="meta-list"]').innerText()
       for (const label of ["FROM", "MESSAGES", "LATEST"]) ensure(meta.toUpperCase().includes(label), `the meta line has no ${label}`)
-      ensure(/\b003\b/.test(meta), "the meta line does not count the thread's three messages")
+      ensure(/\b3\b/.test(meta), "the meta line does not count the thread's three messages")
       ensure((await reader(page).getByRole("region", { name: /^Message from / }).count()) === 3, "the thread does not show its three messages")
       ensure(await replyField(page).isVisible(), "no reply field")
       ensure((await replyField(page).getAttribute("placeholder")) === "Reply to Priya", "the reply field does not say whom it answers")
@@ -332,7 +332,7 @@ export const scenes = [
       ensure((await closed.count()) === 4, `${await closed.count()} messages start closed, not the four older read ones`)
       ensure((await toggles(true).count()) === 1, "the newest does not start open")
       const meta = await reader(page).locator('[data-slot="meta-list"]').innerText()
-      ensure(/\b005\b/.test(meta), "the meta line does not count five messages")
+      ensure(/\b5\b/.test(meta), "the meta line does not count five messages")
       await closed.first().focus()
       await page.keyboard.press("Enter")
       await app.settle()
@@ -364,7 +364,7 @@ export const scenes = [
     // An invitation to answer (ADR-0093; brief M5): the needs-you block in the notice slot, and the invitation's rows in its message.
     name: "mail-invitation",
     run: (app) => conversation(app, /Invitation: Design crit/),
-    assert: async ({ page }) => ensure(await needsYou(page).filter({ hasText: /^Invitation \/\//i }).isVisible(), "the invitation has no needs-you block"),
+    assert: async ({ page }) => ensure(await needsYou(page).filter({ hasText: /^Invitation ·/i }).isVisible(), "the invitation has no needs-you block"),
   },
   {
     // Files as chips (brief M4): press one to see it, Save saves it ("Saved {name}").
@@ -416,7 +416,7 @@ export const scenes = [
       const panel = page.getByRole("dialog", { name: "About Priya Raman" })
       ensure(await panel.isVisible(), "FROM did not open the sender panel as a sheet")
       for (const name of ["Write", "Open card"]) ensure(await panel.getByRole("button", { name, exact: true }).isVisible(), `the panel has no ${name}`)
-      ensure(/there \/\/ /.test(await panel.locator('[data-slot="sender-local-time"]').innerText()), "the panel does not say the sender's local time")
+      ensure(/there · /.test(await panel.locator('[data-slot="sender-local-time"]').innerText()), "the panel does not say the sender's local time")
       ensure(await panel.getByRole("list", { name: /^Recent mail with / }).locator('[data-slot="list-row"]').count(), "the panel lists no recent mail")
       if (app.size === "desktop") {
         // The sheet makes the page behind it inert, so the column is found by its label, not its role.
@@ -452,7 +452,7 @@ export const scenes = [
     assert: async ({ page }) => {
       const block = reader(page).locator('[data-slot="summary-block"]').first()
       const text = await block.innerText()
-      ensure(/SUMMARY\s*\/\/\s*003 POINTS/.test(text), "the summary's overline does not count its points")
+      ensure(/SUMMARY\s*·\s*3 POINTS/i.test(text), "the summary's overline does not count its points")
       ensure(text.includes("It can be wrong. Check what matters."), "the summary does not say it can be wrong")
       ensure(/llama3\.2/i.test(text), "the summary does not say which model wrote it")
       for (const name of ["Copy", "Close"]) ensure(await block.getByRole("button", { name, exact: true }).isVisible(), `the summary has no ${name}`)
@@ -488,7 +488,7 @@ export const scenes = [
       await press(app, reader(page).getByRole("button", { name: "Suggest replies", exact: true }))
       const block = reader(page).locator('[data-slot="summary-block"]')
       await block.getByRole("list", { name: "Suggested replies" }).waitFor()
-      ensure(/REPLIES\s*\/\/\s*003/.test(await block.innerText()), "the replies' overline does not count them")
+      ensure(/REPLIES\s*·\s*3/i.test(await block.innerText()), "the replies' overline does not count them")
       await press(app, block.getByRole("button", { name: /^Thanks, Priya\. That works for me\./ }))
       ensure((await replyField(page).inputValue()) === "Thanks, Priya. That works for me.", "picking a reply did not fill the reply field")
       ensure(!(await strip(page).count()) && !(await page.getByText(/^Sending/i).count()), "picking a reply sent something")
@@ -588,7 +588,7 @@ export const scenes = [
     },
     assert: async (app) => {
       const viewer = app.page.getByRole("dialog", { name: "what-to-bring.txt" })
-      ensure(/TXT\s*\/\/\s*\d+ B/.test(await viewer.innerText()), "the viewer's overline is not TYPE // SIZE")
+      ensure(/TXT\s*·\s*\d+ B/i.test(await viewer.innerText()), "the viewer's overline is not TYPE · SIZE")
       ensure(/Passports/.test(await viewer.innerText()), "the viewer does not show the file")
       ensure(await viewer.getByRole("button", { name: "Save", exact: true }).isVisible(), "the viewer has no Save")
       // The viewer size, capped at the window less 48 (contract C10): 960 on a desktop, 720 at 768.
@@ -713,7 +713,7 @@ export const scenes = [
     assert: async ({ page }) => {
       const block = needsYou(page)
       ensure((await block.count()) === 1, `${await block.count()} needs-you blocks show when two things wait, not one`)
-      ensure(/\/\/ \+1\b/.test((await block.locator('[data-slot="needs-you-title"]').innerText()).trim()), "the block's title does not end // +1")
+      ensure(/· \+1\b/.test((await block.locator('[data-slot="needs-you-title"]').innerText()).trim()), "the block's title does not end · +1")
       const rows = reader(page).getByRole("list", { name: "Waiting on you" })
       ensure(await rows.getByText("Measure the alcoves", { exact: true }).isVisible(), "the invitation is not a row under Waiting on you")
       ensure(await rows.getByRole("button", { name: "Respond", exact: true }).isVisible(), "the invitation's row has no Respond")
@@ -726,7 +726,7 @@ export const scenes = [
     run: (app) => conversation(app, /Invitation: Design crit/),
     assert: async ({ page }) => {
       const block = needsYou(page)
-      ensure(/^Invitation \/\/ [A-Za-z]{3} \d\d\.\d\d/i.test((await block.locator('[data-slot="needs-you-title"]').innerText()).trim()), "the block's title is not INVITATION // DAY MM.DD")
+      ensure(/^Invitation · [A-Za-z]{3} \d\d\.\d\d/i.test((await block.locator('[data-slot="needs-you-title"]').innerText()).trim()), "the block's title is not INVITATION · DAY MM.DD")
       ensure(/^Design crit, \d\d:\d\d – \d\d:\d\d, Studio, room 2$/.test((await block.locator('[data-slot="needs-you-body"]').innerText()).trim()), "the block's body is not {title}, {time}, {place}")
       for (const name of ["Accept", "Maybe", "Decline"]) ensure(await block.getByRole("button", { name, exact: true }).isVisible(), `the block has no ${name}`)
       for (const label of ["When", "Where", "Organizer", "Your calendar", "Calendar"]) ensure(await fieldRow(page, label).isVisible(), `the invitation has no ${label} row`)
@@ -952,7 +952,7 @@ export const scenes = [
     assert: async (app) => {
       const { page } = app
       ensure((await replyField(page).inputValue()) === "", "the reply field kept the text after Send")
-      if (app.phone) ensure(/SENDING/.test(await strip(page).first().innerText()), "the sending strip did not appear")
+      if (app.phone) ensure(/SENDING/i.test(await strip(page).first().innerText()), "the sending strip did not appear")
       else ensure(/SENDING/i.test(await page.locator('[data-slot="app-frame-status-line"]').innerText()), "the status line does not say it is sending")
     },
   },
@@ -1030,7 +1030,7 @@ export const scenes = [
       await moreItem(app, "Remind me if no reply…")
       await press(app, row(app, page.getByRole(app.phone ? "dialog" : "menu", { name: "Remind me if no reply" }), /^Tomorrow/))
       await toast("Comes back tomorrow if nobody replies").waitFor()
-      ensure(/REMINDER .* IF NO REPLY/.test(await reader(page).innerText()), "the title's line does not say a reminder is set")
+      ensure(/REMINDER .* IF NO REPLY/i.test(await reader(page).innerText()), "the title's line does not say a reminder is set")
       await moreItem(app, "Cancel reminder")
       await toast("Cancelled the reminder").waitFor()
       // Summarize asks the model.
@@ -1153,7 +1153,7 @@ export const scenes = [
         ensure(top === "New message", `the phone's top row reads “${top}”, not New message`)
       } else {
         const overline = (await form.locator('[data-slot="dialog-overline"]').first().textContent()).trim()
-        ensure(/^New message \/\/ Personal$/i.test(overline), `the overline reads “${overline}”, not New message // Personal`)
+        ensure(/^New message · Personal$/i.test(overline), `the overline reads “${overline}”, not New message · Personal`)
       }
       ensure(await form.getByRole("group", { name: "From", exact: true }).isVisible(), "the message has no FROM row")
       ensure(await form.getByRole("group", { name: "From", exact: true }).getByRole("button", { name: /^Change/ }).isVisible(), "FROM has no Change with two accounts")
@@ -1769,10 +1769,10 @@ export const scenes = [
     run: async (app) => {
       const { page } = app
       const names = (await chips(page).getByRole("radio").allInnerTexts()).map((t) => t.trim().split(/\s+/)[0])
-      ensure(JSON.stringify(names) === JSON.stringify(["ALL", "PEOPLE", "UPDATES", "NEWSLETTERS", "STUDIO", "TRAVEL"]), `the chips read ${JSON.stringify(names)}`)
+      ensure(JSON.stringify(names) === JSON.stringify(["All", "People", "Updates", "Newsletters", "Studio", "Travel"]), `the chips read ${JSON.stringify(names)}`)
       ensure(await chip(page, "All").isChecked(), "All is not the chosen chip")
       ensure(!(await button(page, "Edit split").count()), "Edit split shows with no split chosen")
-      ensure(/\b001\b|\b002\b/.test(await chip(page, "Studio").innerText()), "the Studio chip has no unread count")
+      ensure(/\b1\b|\b2\b/.test(await chip(page, "Studio").innerText()), "the Studio chip has no unread count")
       ensure(await bundle(page).isVisible(), "the newsletter bundle is not above the conversations")
       const pointer = screenerPointer(page)
       if (app.size === "desktop") {
@@ -1825,7 +1825,7 @@ export const scenes = [
       }
       if (app.phone) {
         await drag(app, row, -120)
-        ensure(JSON.stringify(await tiles(row)) === JSON.stringify(["MARK READ", "ARCHIVE ALL"]), `the bundle's tiles read ${JSON.stringify(await tiles(row))}`)
+        ensure(JSON.stringify(await tiles(row)) === JSON.stringify(["Mark read", "Archive all"]), `the bundle's tiles read ${JSON.stringify(await tiles(row))}`)
         await pressOutside(app)
       }
       let m = await open()
@@ -1921,7 +1921,7 @@ export const scenes = [
       const { page } = app
       await lane(app, "Screener")
       const head = (await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()).trim()
-      ensure(/^SCREENER\s*\/\/\s*003 WAITING/.test(head), `the Screener's overline reads ${head}`)
+      ensure(/^SCREENER\s*·\s*3 WAITING/i.test(head), `the Screener's overline reads ${head}`)
       const list = page.getByRole("list", { name: "Screener", exact: true })
       const toast = (text) => page.locator("[data-sonner-toast]").filter({ hasText: text })
       const row = rowOf(page, /Wholesale order for spring/, "Screener")
@@ -1992,7 +1992,7 @@ export const scenes = [
       await area(app, "Mail")
       await lane(app, "Screener")
       const empty = page.getByRole("region", { name: "Mail", exact: true }).locator('[data-slot="empty"]')
-      ensure(/SCREENER\s*\/\/\s*00/.test(await empty.innerText()) && /No new senders\./.test(await empty.innerText()), "the empty Screener does not use brief 5.2's words")
+      ensure(/SCREENER/i.test(await empty.innerText()) && /No new senders\./.test(await empty.innerText()), "the empty Screener does not use brief 5.2's words")
     },
   },
   { name: "mail-unread", sean: { kind: "undrawn", area: "mail", screen: "lane-unread" }, run: (app) => lane(app, "Unread") },
@@ -2007,7 +2007,7 @@ export const scenes = [
       await lane(app, "Snoozed")
     },
     // The lane says when each row comes back, after the glyph that says why.
-    assert: async ({ page }) => ensure(/^PERSONAL\s*\/\/\s*FRI 08:00$/.test((await page.getByRole("list", { name: "Snoozed" }).locator('[data-slot="list-row-time"]').first().innerText()).trim()), "a snoozed row does not say when it comes back"),
+    assert: async ({ page }) => ensure(/^PERSONAL\s*·\s*FRI 08:00$/i.test((await page.getByRole("list", { name: "Snoozed" }).locator('[data-slot="list-row-time"]').first().innerText()).trim()), "a snoozed row does not say when it comes back"),
   },
   { name: "mail-waiting", sean: { kind: "undrawn", area: "mail", screen: "lane-waiting" }, run: (app) => lane(app, "Waiting") },
   {
@@ -2029,11 +2029,12 @@ export const scenes = [
     assert: async (app) => {
       const { page } = app
       ensure((await headTitle(page)) === "Outbox", "the lane is not called Outbox")
-      ensure(/^OUTBOX\s*\/\/\s*003/i.test(await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()), "the overline does not count what waits")
+      ensure(/^OUTBOX\s*·\s*3/i.test(await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()), "the overline does not count what waits")
       const heads = (await page.locator('[data-slot="section-header"]:visible').allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim().toUpperCase())
       ensure(JSON.stringify(heads.map((h) => h.replace(/\s*\d+$/, ""))) === JSON.stringify(["SENDING", "NOT SENT", "SCHEDULED"]), `the sections read ${heads.join(", ")}`)
       const list = (name) => page.getByRole("list", { name, exact: true })
-      ensure(/08 S/.test(await list("Sending").innerText()), "the sending row does not count its seconds")
+      const sendingRow = await list("Sending").innerText()
+      ensure(/\b8s/i.test(sendingRow), `the sending row does not count its seconds: ${sendingRow}`)
       ensure((await list("Sending").getByRole("button", { name: "Undo", exact: true }).count()) === 1, "the sending row has no UNDO")
       ensure(await list("Not sent").locator('[data-slot="badge"]', { hasText: /not sent/i }).isVisible(), "the failed row has no NOT SENT")
       ensure(/over its sending limit/.test(await list("Not sent").innerText()), "the failed row does not give the error")
@@ -2082,7 +2083,7 @@ export const scenes = [
       // Swipe tiles on a touch screen: EDIT inner, DELETE outer.
       if (app.touch) {
         await drag(app, invoice(), -120)
-        ensure(JSON.stringify(await tiles(invoice())) === JSON.stringify(["EDIT", "DELETE"]), `the row's tiles read ${(await tiles(invoice())).join(", ")}`)
+        ensure(JSON.stringify(await tiles(invoice())) === JSON.stringify(["Edit", "Delete"]), `the row's tiles read ${(await tiles(invoice())).join(", ")}`)
         await pressOutside(app)
       }
       // CHANGE TIME, from the row's menu: the send-later times; the toast names the new time.
@@ -2199,7 +2200,7 @@ export const scenes = [
       ensure(/You shared/.test(await rows.filter({ hasText: "Token audit" }).innerText()), "your own share does not say You shared")
       ensure(/From Noor Haddad/.test(await rows.filter({ hasText: "Supplier contract" }).innerText()), "a teammate's share does not say who it is from")
       ensure(/stopped/i.test(await rows.filter({ hasText: "Venue shortlist" }).innerText()), "the stopped share has no STOPPED")
-      ensure(/TEAM \/\/ 003/.test((await page.locator('[data-slot="page-head"]:visible').first().innerText()).toUpperCase()), "the overline is not TEAM // 003")
+      ensure(/TEAM · 3/i.test((await page.locator('[data-slot="page-head"]:visible').first().innerText()).toUpperCase()), "the overline is not TEAM · 3")
     },
   },
   {
@@ -2238,7 +2239,7 @@ export const scenes = [
       ensure(/Noor Haddad/.test(await view.innerText()), "SHARED BY does not name Noor Haddad")
       const tabs = view.getByRole("tablist", { name: "Team" })
       const names = (await tabs.getByRole("tab").allInnerTexts()).map((t) => t.trim().toUpperCase())
-      ensure(names.join(" ") === "MESSAGES COMMENTS 001 REPLY FILES", `the tabs read ${names.join(", ")}`)
+      ensure(names.join(" ").toUpperCase() === "MESSAGES COMMENTS 1 REPLY FILES", `the tabs read ${names.join(", ")}`)
       ensure((await view.locator('[data-role="team-message"]').count()) === 2, "MESSAGES does not show the two shared messages")
       ensure(!(await page.locator('[data-slot="composer"]:visible').count()), "a shared conversation has a Composer")
       await press(app, tabs.getByRole("tab", { name: /^Comments/ }))
@@ -2313,10 +2314,10 @@ export const scenes = [
       await conversation(app, /Token audit/)
       const team = reader(page).getByRole("region", { name: "Team, not sent" })
       await team.scrollIntoViewIfNeeded()
-      ensure(/TEAM \/\/ NOT SENT/.test((await team.innerText()).toUpperCase()), "the team block has no TEAM // NOT SENT")
+      ensure(/TEAM · NOT SENT/i.test((await team.innerText()).toUpperCase()), "the team block has no TEAM · NOT SENT")
       const tabs = team.getByRole("tablist", { name: "Team" })
       const names = (await tabs.getByRole("tab").allInnerTexts()).map((t) => t.trim().toUpperCase())
-      ensure(names.join(" ") === "COMMENTS 003 REPLY FILES", `the owner's tabs read ${names.join(", ")}`)
+      ensure(names.join(" ").toUpperCase() === "COMMENTS 3 REPLY FILES", `the owner's tabs read ${names.join(", ")}`)
       ensure((await page.locator('[data-slot="composer"]:visible').count()) === 1, "the owner's copy has more or fewer than one Composer")
       await press(app, tabs.getByRole("tab", { name: "Files", exact: true }))
       ensure((await team.locator('[data-role="team-file"]').count()) === 2, "FILES does not list the two attachments")
@@ -2434,13 +2435,13 @@ export const scenes = [
       const { page } = app
       const empty = page.getByRole("region", { name: "Mail", exact: true }).locator('[data-slot="empty"]')
       const words = await empty.innerText()
-      ensure(/INBOX ZERO \/\/ 09:16/.test(words) && /Nothing left today\./.test(words), "the empty Inbox is not INBOX ZERO // 09:16, Nothing left today.")
+      ensure(/INBOX ZERO · 09:16/i.test(words) && /Nothing left today\./.test(words), "the empty Inbox is not INBOX ZERO · 09:16, Nothing left today.")
       ensure(/Snoozed mail comes back at 8:00\sAM tomorrow\./.test(words), "the empty Inbox does not say when snoozed mail comes back")
       ensure(!/handled/.test(words), "the empty Inbox counts handled mail, which the core does not know (W1)")
       ensure(await empty.getByRole("button", { name: "Open archive", exact: true }).isVisible(), "the empty Inbox has no Open archive")
       if (app.size === "desktop") {
         const beside = page.getByRole("region", { name: "Mail: nothing open" })
-        ensure(/SNOOZED \/\/ BACK AT FRI 08:00\s*002/.test(await beside.innerText()), "the detail column does not list the snoozed mail")
+        ensure(/SNOOZED · BACK AT FRI 08:00\s*2/i.test(await beside.innerText()), "the detail column does not list the snoozed mail")
         ensure((await beside.getByRole("listitem").count()) === 2, "the detail column does not list both snoozed conversations")
       }
     },
@@ -2495,7 +2496,7 @@ export const scenes = [
       const row = rowOf(page, /Design crit/)
       ensure((await row.getAttribute("data-open")) === "trailing", "the row did not stay open on its trailing tiles")
       const words = await tiles(row)
-      ensure(JSON.stringify(words) === JSON.stringify(["STAR", "SNOOZE", "ARCHIVE"]), `the tiles read ${JSON.stringify(words)}, not STAR, SNOOZE, ARCHIVE`)
+      ensure(JSON.stringify(words) === JSON.stringify(["Star", "Snooze", "Archive"]), `the tiles read ${JSON.stringify(words)}, not STAR, SNOOZE, ARCHIVE`)
       ensure((await row.locator('[data-slot="swipe-action"]').last().getAttribute("data-tone")) === "primary", "ARCHIVE, the full swipe's tile, is not the primary one")
     },
   },
@@ -2511,7 +2512,7 @@ export const scenes = [
     assert: async ({ page }) => {
       const row = rowOf(page, /Your booking is confirmed/)
       ensure((await row.getAttribute("data-open")) === "leading", "the row did not stay open on its leading tile")
-      ensure(JSON.stringify(await tiles(row)) === JSON.stringify(["READ"]), "the leading tile is not READ")
+      ensure(JSON.stringify(await tiles(row)) === JSON.stringify(["Read"]), "the leading tile is not READ")
     },
   },
   {
@@ -2526,14 +2527,16 @@ export const scenes = [
       // The core's own defaults: READ leading, ARCHIVE trailing, the other two slots Nothing, so no tile for them.
       let row = rowOf(page, /Token audit/)
       await drag(app, row, -200)
-      ensure(JSON.stringify(await tiles(row)) === JSON.stringify(["ARCHIVE"]), `the default trailing tiles read ${JSON.stringify(await tiles(row))}, not ARCHIVE alone`)
+      ensure(JSON.stringify(await tiles(row)) === JSON.stringify(["Archive"]), `the default trailing tiles read ${JSON.stringify(await tiles(row))}, not ARCHIVE alone`)
       await pressOutside(app)
       await drag(app, row, 100)
-      ensure(JSON.stringify(await tiles(row)) === JSON.stringify(["READ"]), `the leading tile reads ${JSON.stringify(await tiles(row))}, not READ`)
+      ensure(JSON.stringify(await tiles(row)) === JSON.stringify(["Read"]), `the leading tile reads ${JSON.stringify(await tiles(row))}, not READ`)
       // A press outside an open row closes it.
       await pressOutside(app)
       ensure(!(await list.locator('[data-slot="swipe-row"][data-open]').count()), "a press outside the open row did not close it")
-      // A vertical drag scrolls the list and opens nothing.
+      // A vertical drag scrolls the list and opens nothing. The demo's mail fits a tall phone: this is a short one.
+      await page.setViewportSize({ width: 390, height: 667 })
+      await app.settle()
       const before = await scroller.evaluate((el) => el.scrollTop)
       await drag(app, rowOf(page, /Cabin weekend/), 0, -260)
       ensure(!(await list.locator('[data-slot="swipe-row"][data-open]').count()), "a vertical drag opened a row")
@@ -2566,13 +2569,13 @@ export const scenes = [
       const row = first.locator('[data-slot="swipe-row"]')
       await drag(app, row, -330)
       ensure((await row.getAttribute("data-open")) === "trailing", "a full swipe on SCREEN OUT did not leave the row open")
-      ensure(JSON.stringify(await tiles(row)) === JSON.stringify(["SCREEN OUT"]), `the Screener's trailing tile reads ${JSON.stringify(await tiles(row))}`)
+      ensure(JSON.stringify(await tiles(row)) === JSON.stringify(["Screen out"]), `the Screener's trailing tile reads ${JSON.stringify(await tiles(row))}`)
       await page.waitForTimeout(400)
       ensure(!(await page.locator("[data-sonner-toast]").filter({ hasText: /Screened out/ }).count()), "a full swipe screened the sender out")
       ensure(await page.getByRole("list", { name: "Screener", exact: true }).getByText(subject).count(), "the row left the Screener on a full swipe")
       await pressOutside(app)
       await drag(app, row, 100)
-      ensure(JSON.stringify(await tiles(row)) === JSON.stringify(["LET IN"]), "the Screener's leading tile is not LET IN")
+      ensure(JSON.stringify(await tiles(row)) === JSON.stringify(["Let in"]), "the Screener's leading tile is not LET IN")
     },
   },
   {
@@ -2666,7 +2669,7 @@ export const scenes = [
       ensure(!(await switcherLayer(page).count()), "picking an account left the layer open")
       const work = await rows.count()
       ensure(work > 0 && work < everyone, `the Work account shows ${work} of ${everyone} conversations: it did not filter the list`)
-      ensure(/Inbox\s*\/\/\s*Work/i.test(await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()), "the page head does not name the account")
+      ensure(/Inbox\s*·\s*Work/i.test(await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()), "the page head does not name the account")
       // A place is a history entry: another folder, then Back, is the Inbox again, still on Work.
       await lane(app, "Starred")
       ensure((await headTitle(page)) === "Starred", "Starred did not open from the folders")
@@ -2686,6 +2689,8 @@ export const scenes = [
       }
       if (app.size === "phone") {
         // Scrolled, the small title the head collapses to is the same button (cross-app decisions §7).
+        // The demo's mail fits a tall phone, so this is a short one.
+        await page.setViewportSize({ width: 390, height: 667 })
         const list = page.getByRole("region", { name: "Mail", exact: true })
         await list.evaluate((el) => el.scrollTo(0, 400))
         await app.settle()
@@ -2700,10 +2705,10 @@ export const scenes = [
         await switcher(page).first().focus()
         await page.keyboard.press("ArrowRight")
         await app.settle()
-        ensure(/Inbox\s*\/\/\s*Personal/i.test(await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()), "stepping the account from the head did not go from All to the first account")
+        ensure(/Inbox\s*·\s*Personal/i.test(await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()), "stepping the account from the head did not go from All to the first account")
         await page.keyboard.press("ArrowLeft")
         await app.settle()
-        ensure(/Inbox\s*\/\/\s*All accounts/i.test(await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()), "stepping back did not return to all accounts")
+        ensure(/Inbox\s*·\s*All accounts/i.test(await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()), "stepping back did not return to all accounts")
         await page.evaluate(() => document.activeElement?.blur())
       }
       // Vale 1: while an account is chosen, the ACCOUNTS heading has ALL, the visible way back to every account.
@@ -2728,7 +2733,7 @@ export const scenes = [
       ensure(!(await list.getByRole("button", { name: "Show all accounts", exact: true }).count()), "ALL shows while every account is already shown")
       ensure(!(await list.locator('[role="radio"][aria-current]').count()), "an account says it is the current place: it is a filter")
       if (await switcherLayer(page).count()) {
-        ensure(/Mail\s*\/\/\s*All accounts/i.test(await list.innerText()), "the layer's overline does not name the section and the account")
+        ensure(/Mail\s*·\s*All accounts/i.test(await list.innerText()), "the layer's overline does not name the section and the account")
         ensure(/Change folder or account\.$/.test(await switcher(page).first().getAttribute("aria-label")), "the page head button does not say what it changes")
       } else ensure(!(await switcher(page).count()), "the page head is a switcher although the sidebar lists the folders")
     },

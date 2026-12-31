@@ -14,7 +14,7 @@ import { PickedContext, type SectionSwitch } from "./places"
  */
 interface SectionSwitcherProps {
   state: SectionSwitch
-  /** The section, then the filter in force: "Mail // Personal". */
+  /** The section, then the filter in force: "Mail · Personal". */
   overline: string
   /** What the list holds: "Folders", "Calendars", "Groups". */
   title: string
@@ -67,7 +67,7 @@ export function SectionSwitcher({ state, overline, title, children }: SectionSwi
 
 /**
  * A nav list's first group. In the sidebar it is a section under its
- * overline ("Mail // folders"). In the page head's layer the layer's own
+ * overline ("Mail · folders"). In the page head's layer the layer's own
  * header already names it ("Folders"), as Mobile / 05 draws it, so there the
  * rows stand alone.
  */

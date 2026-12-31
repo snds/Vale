@@ -7,7 +7,7 @@ import { useTeamLive } from "./team-sync"
 import { useHereIn, useTeamDoc } from "./use-team-doc"
 
 /**
- * The owner's own copy, in the Inbox (ADR-0060; brief M9): COMMENTS, REPLY and FILES under TEAM // NOT SENT,
+ * The owner's own copy, in the Inbox (ADR-0060; brief M9): COMMENTS, REPLY and FILES under TEAM · NOT SENT,
  * after the messages. The conversation's pinned reply field stays its only Composer.
  */
 export function OwnerTeamPanel({ share, onUseReply }: { share: TeamThread; onUseReply: (html: string) => void }) {

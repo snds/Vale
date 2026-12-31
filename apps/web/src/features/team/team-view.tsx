@@ -74,7 +74,7 @@ export function TeamList() {
       ) : (
         <LoadState place="Team" overline="Team" error={error} hasData={list.length > 0} onRetry={() => void refetch()} retrying={isRefetching}>
           {list.length === 0 ? (
-            <EmptyState overline="Team // 00" title="Nothing shared." body="Share a conversation from its menu." actionLabel="Open a link…" onAction={openTeamLinkForm} />
+            <EmptyState overline="Team" title="Nothing shared." body="Share a conversation from its menu." actionLabel="Open a link…" onAction={openTeamLinkForm} />
           ) : (
             <ul aria-label="Team" className="flex flex-col">
               {list.map((t) => (
@@ -337,7 +337,7 @@ function OpenTeamLinkForm({ onDone }: { onDone: () => void }) {
         value={text}
         onChange={(e) => setText(e.target.value)}
         error={wrong ? (link?.kind === "note" ? "That's a shared note. Open it in Notes, with Open a shared note…" : "That isn't a shared-conversation link. It looks like https://…/share#…") : undefined}
-        helper={ok ? `${link.title || "A conversation"}${link.from ? ` // from ${link.from}` : ""}` : "Paste the link a teammate sent you."}
+        helper={ok ? `${link.title || "A conversation"}${link.from ? ` · from ${link.from}` : ""}` : "Paste the link a teammate sent you."}
       />
     </FormLayerForm>
   )

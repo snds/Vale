@@ -197,7 +197,7 @@ export const scenes = [
       const list = page.locator('[data-slot="upcoming"]:visible')
       ensure(!(await list.locator('[data-slot="section-header"]').count()), "Upcoming groups its cards under day headers")
       const lines = await list.locator('[data-slot="calendar-event-time"]').allInnerTexts()
-      ensure(lines.length > 0 && lines.every((t) => /^[A-Z]{3} \d{2}\.\d{2} \/\/ /i.test(t.trim())), `a card's line does not start with its day: ${JSON.stringify(lines.slice(0, 3))}`)
+      ensure(lines.length > 0 && lines.every((t) => /^[A-Z]{3} \d{2}\.\d{2} · /i.test(t.trim())), `a card's line does not start with its day: ${JSON.stringify(lines.slice(0, 3))}`)
       await oneEmphasis(page, "Upcoming")
     },
   },
@@ -213,7 +213,7 @@ export const scenes = [
       const strip = page.getByRole("radiogroup", { name: /^Week of / })
       ensure((await strip.getByRole("radio").count()) === 7, "the week strip is not seven days")
       ensure(/^Thursday, November 12, today/.test(await strip.locator('[aria-checked="true"]').getAttribute("aria-label")), "today is not the picked day")
-      ensure(await page.getByRole("heading", { name: /^Today \/\/ Thursday/ }).isVisible(), "the day's section is not TODAY // THURSDAY")
+      ensure(await page.getByRole("heading", { name: /^Today · Thursday/ }).isVisible(), "the day's section is not TODAY · THURSDAY")
       ensure(await page.getByRole("heading", { name: /^Coming up/ }).isVisible(), "the Day has no COMING UP")
       const { primary } = await oneEmphasis(page, "the Day")
       // A phone's Day selects nothing: the next event is the primary card. Beside a detail column it is neutral.
@@ -263,7 +263,7 @@ export const scenes = [
       const sat = page.getByRole("region", { name: /^Sat 14/ })
       const cards = await sat.locator('[data-slot="calendar-event"]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))
       ensure(/^Cabin weekend, all day/.test(cards[0] ?? ""), `Saturday does not start with its all-day event: ${cards.join(" | ")}`)
-      ensure(await page.getByRole("heading", { name: /^Thu 12 \/\/ Today/ }).count(), "today's section is not marked")
+      ensure(await page.getByRole("heading", { name: /^Thu 12 · Today/ }).count(), "today's section is not marked")
     },
   },
   {
@@ -460,7 +460,7 @@ export const scenes = [
       const { page, phone } = app
       const pane = eventPane(page)
       ensure((await page.locator('[data-slot="page-head-title"]:visible', { hasText: "Lunch with Ana" }).count()) > 0, "the event's head does not name it")
-      ensure(/^Event \/\/ Thu 11\.12$/i.test((await page.locator('[data-slot="page-head-overline"]:visible').last().innerText()).trim()), "the head's overline is not EVENT // THU 11.12")
+      ensure(/^Event · Thu 11\.12$/i.test((await page.locator('[data-slot="page-head-overline"]:visible').last().innerText()).trim()), "the head's overline is not EVENT · THU 11.12")
       for (const row of ["When", "Where", "Calendar"]) ensure(await rowOf(pane, row).count(), `the event has no ${row} row`)
       ensure((await rowOf(pane, "When").evaluate((el) => el.textContent)).includes("12:30 – 13:30"), "WHEN is not 12:30 – 13:30")
       ensure(await rowOf(pane, "Where").getByRole("link", { name: /^Map of Café Lisboa/ }).count(), "WHERE has no MAP")
@@ -482,7 +482,7 @@ export const scenes = [
       ensure(selected.length === 1 && /^Lunch with Ana/.test(selected[0].name), "the open event is not the selected card")
       const next = all.find((e) => /^Standup/.test(e.name))
       ensure(next && !next.primary, "the next event takes the selected look")
-      ensure(await page.locator('[data-slot="calendar-event"]', { hasText: "Next // in" }).count(), "the next event does not say so")
+      ensure(await page.locator('[data-slot="calendar-event"]', { hasText: "Next · in" }).count(), "the next event does not say so")
       // Vale's own calendar event (ADR-0117; Unicron 2, 89): the selected one is drawn as a selected row is, the
       // 2px edge in --primary-mark the full height in place of the bar, so it never looks like the next event.
       const open = page.locator('[data-slot="calendar-event"][aria-current="true"]:visible').first()
@@ -510,7 +510,7 @@ export const scenes = [
     assert: async (app) => {
       const { page, phone } = app
       const pane = eventPane(page)
-      const rows = { "Video call": "Zoom", "Meeting ID": "812 3456 7890", Passcode: "271828", "Call in": "+1 669 900 6833", When: "12:00 – 13:00", Where: "Studio, room 4", Travel: "20 min // leave by 11:40", "Time zone": "New York time: 15:00 – 16:00 EST", Alert: "10 minutes before", Calendar: "Work" }
+      const rows = { "Video call": "Zoom", "Meeting ID": "812 3456 7890", Passcode: "271828", "Call in": "+1 669 900 6833", When: "12:00 – 13:00", Where: "Studio, room 4", Travel: "20 min · leave by 11:40", "Time zone": "New York time: 15:00 – 16:00 EST", Alert: "10 minutes before", Calendar: "Work" }
       for (const [label, value] of Object.entries(rows)) {
         ensure(await rowOf(pane, label).count(), `the event has no ${label} row`)
         const text = await rowOf(pane, label).first().evaluate((el) => el.textContent)
@@ -519,7 +519,7 @@ export const scenes = [
       for (const label of ["Meeting ID", "Passcode"]) ensure(await rowOf(pane, label).getByRole("button", { name: "Copy" }).count(), `${label} has no COPY`)
       ensure(await rowOf(pane, "Call in").first().getByRole("link", { name: /^Call in on / }).count(), "CALL IN has no CALL")
       const guests = pane.getByRole("region", { name: "Guests" })
-      ensure(/03/.test(await guests.getByRole("heading").first().innerText()), "GUESTS does not count three")
+      ensure(/\b3\b/.test(await guests.getByRole("heading").first().innerText()), "GUESTS does not count three")
       ensure(await guests.getByText("Organizer", { exact: true }).count(), "the organizer has no badge")
       for (const answer of ["Going", "No reply", "Maybe"]) ensure(await guests.getByText(answer, { exact: true }).count(), `no guest says ${answer}`)
       if (phone) {
@@ -589,7 +589,7 @@ export const scenes = [
       ensure(!(await form.getByRole("combobox", { name: "Invite" }).count()), "one event of a series shows INVITE")
       // A phone's top row names the form (Mobile / 10); the dialog's overline adds the calendar.
       if (app.phone) ensure((await form.locator('[data-slot="top-bar-title"]').first().innerText()).trim() === "Edit event", "the phone's top row does not say Edit event")
-      else ensure(/^Edit event \/\/ Work/i.test((await form.innerText()).trim()) || (await form.getByText(/^Edit event \/\/ Work$/i).count()), "the overline is not EDIT EVENT // WORK")
+      else ensure(/^Edit event · Work/i.test((await form.innerText()).trim()) || (await form.getByText(/^Edit event · Work$/i).count()), "the overline is not EDIT EVENT · WORK")
     },
   },
   {
@@ -713,7 +713,7 @@ export const scenes = [
       await title.fill("Lunch with Ana tomorrow 1pm at Bricks Cafe")
       await app.settle()
       const read = form.locator('[data-slot="quick-read"]')
-      ensure((await read.innerText()).startsWith("Lunch with Ana // Tomorrow 13:00 // Bricks Cafe"), `the helper reads "${await read.innerText()}"`)
+      ensure((await read.innerText()).startsWith("Lunch with Ana · Tomorrow 13:00 · Bricks Cafe"), `the helper reads "${await read.innerText()}"`)
       await press(app, read.getByRole("button", { name: "Use this" }))
       ensure((await title.inputValue()) === "Lunch with Ana", `USE THIS left the title "${await title.inputValue()}"`)
       ensure((await form.getByRole("textbox", { name: "Start time" }).inputValue()) === "13:00", "USE THIS did not set the start")
@@ -938,7 +938,7 @@ export const scenes = [
       ensure(await form.isVisible(), "the plan did not open")
       if (app.size === "desktop") {
         ensure(!(await page.getByRole("dialog").count()), "a desktop plans in a dialog, not the detail column")
-        ensure(/^PLAN \/\/ CABIN PACKING LIST$/i.test((await page.locator('[data-slot="page-head-overline"]:visible').last().innerText()).trim()), "the plan's overline is not PLAN // its note")
+        ensure(/^PLAN · CABIN PACKING LIST$/i.test((await page.locator('[data-slot="page-head-overline"]:visible').last().innerText()).trim()), "the plan's overline is not PLAN · its note")
         ensure((await form.getByRole("button", { name: "Plan", exact: true }).getAttribute("data-variant")) === "default", "PLAN is not the primary")
         ensure(await form.getByRole("button", { name: "Open note", exact: true }).isVisible(), "the plan has no OPEN NOTE")
         // The row being planned is the selected one.
@@ -1010,7 +1010,7 @@ export const scenes = [
       ensure(await page.getByRole("region", { name: "Tasks" }).first().isVisible(), "the Tasks panel is not showing")
       ensure(await button(page, "Plan: Board games").first().isVisible(), "a task cannot be planned from here")
       const overline = (await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()).trim()
-      ensure(/^TASKS \/\/ \d{3}$/i.test(overline), `the head's overline reads "${overline}"`)
+      ensure(/^TASKS · \d+$/i.test(overline), `the head's overline reads "${overline}"`)
       ensure((await headTitle(page)) === "Tasks", "the page head does not name Tasks")
       if (await sidebar(page).locator('[aria-label="Tasks"]').count()) ensure((await oneCurrent(sidebar(page), "the sidebar")) === "Tasks", "Tasks is not the sidebar's current place")
       else ensure((await oneCurrent(await groups(app), "the calendars list")) === "Tasks", "Tasks is not the current place")
@@ -1040,11 +1040,11 @@ export const scenes = [
       ensure(await page.getByRole("region", { name: "Booking links" }).first().isVisible(), "the Booking links panel is not showing")
       ensure(await button(page, "New link").first().isVisible(), "a booking link cannot be made from here")
       const overline = (await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()).trim()
-      ensure(/^BOOKING LINKS \/\/ 002$/i.test(overline), `the head's overline reads "${overline}"`)
+      ensure(/^BOOKING LINKS · 2$/i.test(overline), `the head's overline reads "${overline}"`)
       ensure((await headTitle(page)) === "Booking links", "the page head does not name Booking links")
       const rows = page.getByRole("list", { name: "Your booking links" }).getByRole("listitem")
       ensure((await rows.count()) === 2, `${await rows.count()} rows, not the demo's two links`)
-      ensure(/30 min \/\/ weekdays \/\/ 09:00 – 17:00/i.test(await rows.first().innerText()), "the intro call's row does not say 30 MIN // WEEKDAYS // 09:00 – 17:00")
+      ensure(/30 min · weekdays · 09:00 – 17:00/i.test(await rows.first().innerText()), "the intro call's row does not say 30 MIN · WEEKDAYS · 09:00 – 17:00")
       if (await sidebar(page).locator('[aria-label="Booking links"]').count()) ensure((await oneCurrent(sidebar(page), "the sidebar")) === "Booking links", "Booking links is not the sidebar's current place")
       if (app.size === "desktop") ensure(await page.getByText("Pick a booking link to see it here.").isVisible(), "the empty detail column does not say what to pick")
     },
@@ -1167,7 +1167,7 @@ export const scenes = [
       const frame = page.locator('[data-slot="app-frame-focus-column"]')
       const box = await frame.boundingBox()
       ensure(Math.round(box.width) === (app.phone ? app.viewport.width : 432), `the column is ${Math.round(box.width)} wide`)
-      ensure(/^BOOK \/\/ 30 MIN$/i.test((await page.locator('[data-slot="page-head-overline"]').first().innerText()).trim()), "the head's overline is not BOOK // 30 MIN")
+      ensure(/^BOOK · 30 MIN$/i.test((await page.locator('[data-slot="page-head-overline"]').first().innerText()).trim()), "the head's overline is not BOOK · 30 MIN")
       ensure((await page.getByRole("heading", { level: 1 }).innerText()).trim() === "Intro call", "the head does not name the link")
       ensure(await page.getByText(/^With /).isVisible(), "the page does not say who it is with")
       // Vale 56: the page leads with the owner's name, not Vale's lockup; a phone shows three days, then MORE DAYS.
@@ -1457,7 +1457,7 @@ export const scenes = [
       }
       let picker = await open()
       const options = picker.getByRole("option")
-      ensure(/^Yours \/\/ Los Angeles/.test((await options.first().innerText()).trim()), `the first zone is "${await options.first().innerText()}", not yours`)
+      ensure(/^Yours · Los Angeles/.test((await options.first().innerText()).trim()), `the first zone is "${await options.first().innerText()}", not yours`)
       const all = await options.count()
       ensure(all > 300, `the list has ${all} zones`)
       const search = picker.getByRole("combobox", { name: "Search time zones" })

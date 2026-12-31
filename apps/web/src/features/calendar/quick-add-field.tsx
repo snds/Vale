@@ -25,17 +25,17 @@ export function QuickAdd({ calendars, onAdded }: { calendars: Map<string, Collec
       const e = await create.mutateAsync(quickToInput(parsed, target.id))
       setText("")
       onAdded?.(e.start)
-      toast.success(`Added ${e.title}`, { description: `${fmt.dayLong(fromSecs(e.start))}${e.allDay ? "" : `, ${clock(e.start)}`} // ${target.name}`, duration: 4000 })
+      toast.success(`Added ${e.title}`, { description: `${fmt.dayLong(fromSecs(e.start))}${e.allDay ? "" : `, ${clock(e.start)}`} · ${target.name}`, duration: 4000 })
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err))
     }
   }
-  // What it read, as a card's mono line would say it: "Lunch with Ana // Tomorrow 13:00 // Café".
+  // What it read, as a card's mono line would say it: "Lunch with Ana · Tomorrow 13:00 · Café".
   const read =
     parsed &&
     [parsed.title, parsed.allDay ? fmt.dayLong(parsed.start) : `${fmt.dayLong(parsed.start)} ${clock(secs(parsed.start))}`, parsed.location, parsed.dated ? null : "add a day, like “fri 3pm”"]
       .filter(Boolean)
-      .join(" // ")
+      .join(" · ")
   return (
     <form onSubmit={(e) => (e.preventDefault(), void submit())} data-slot="quick-add">
       <TextField

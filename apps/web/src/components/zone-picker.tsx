@@ -93,7 +93,7 @@ function ZoneList({ value, onPick, at, none }: { value: string | null; onPick: (
             </CommandItem>
           ) : (
             <CommandItem value={`yours ${mine}`} keywords={["Yours", "mine", zoneCity(mine), zoneAbbr(mine, groups.when)]} onSelect={() => onPick(mine)}>
-              <span className="min-w-0 flex-1 truncate">Yours // {zoneCity(mine)}</span>
+              <span className="min-w-0 flex-1 truncate">Yours · {zoneCity(mine)}</span>
               <span className="type-meta">{zoneAbbr(mine, groups.when)}</span>
               {mark(value === mine)}
             </CommandItem>

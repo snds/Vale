@@ -8,7 +8,7 @@ import { ConfirmDialog, type IconName } from "@unicron/ui"
  * UNDO in a toast, and never asks.
  */
 export interface Question {
-  /** What it is about, as a mono caps line (`WORK // ACCOUNT`). */
+  /** What it is about, as a mono caps line (`WORK · ACCOUNT`). */
   overline?: ReactNode
   /** The question: "Remove ana@example.com?" */
   title: ReactNode

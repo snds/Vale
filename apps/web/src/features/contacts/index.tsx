@@ -167,14 +167,14 @@ export function ContactsView() {
 
   // What the shell says about this screen (ADR-0083): the group as the place, and how many people it lists.
   const placeName = contactsPlaceName(at)
-  // Editing in the pane: CONTACTS // {NAME} // EDIT, or CONTACTS // NEW, and UNSAVED CHANGES once something changed (Desktop / 10).
-  useScreenPlace(inPane ? (editor.contactId ? `${editor.initial.fullName || "Contact"} // Edit` : "New") : placeName)
+  // Editing in the pane: CONTACTS · {NAME} · EDIT, or CONTACTS · NEW, and UNSAVED CHANGES once something changed (Desktop / 10).
+  useScreenPlace(inPane ? (editor.contactId ? `${editor.initial.fullName || "Contact"} · Edit` : "New") : placeName)
   useScreenFact(inPane ? (unsaved ? "Unsaved changes" : null) : isPending || tool ? null : `${formatNavCount(contacts.length)} people`)
   useRefresh(refetch)
   // The page head opens the groups wherever the sidebar does not list them (brief X1).
   const switching = useSectionSwitcher("Change group.")
   const switcher = (
-    <SectionSwitcher state={switching} overline={`Contacts // ${placeName}`} title="Groups">
+    <SectionSwitcher state={switching} overline={`Contacts · ${placeName}`} title="Groups">
       <ContactsNav layer />
     </SectionSwitcher>
   )
@@ -190,7 +190,7 @@ export function ContactsView() {
           onBack={() => setPlace({ kind: "all" })}
           header={
             <ScreenHead
-              overline={place.kind === "duplicates" ? `Duplicates // ${formatNavCount(dupes.length)} ${dupes.length === 1 ? "set" : "sets"}` : "Recently deleted // 30 days"}
+              overline={place.kind === "duplicates" ? `Duplicates · ${formatNavCount(dupes.length)} ${dupes.length === 1 ? "set" : "sets"}` : "Recently deleted · 30 days"}
               title={placeName}
               switcher={switching.switcher}
               below={switcher}
@@ -214,9 +214,9 @@ export function ContactsView() {
     )
   }
 
-  // The head (brief P1): CONTACTS // 008 and "People"; a label or a group by its name and its count.
+  // The head (brief P1): CONTACTS · 008 and "People"; a label or a group by its name and its count.
   const name = active ?? activeGroup?.name ?? null
-  const overline = `${name ?? "Contacts"} // ${isPending ? "" : formatNavCount(contacts.length)}`
+  const overline = `${name ?? "Contacts"} · ${isPending ? "" : formatNavCount(contacts.length)}`
 
   let body: ReactNode
   if (isPending) body = <ListSkeleton />

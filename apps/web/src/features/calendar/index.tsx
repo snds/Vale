@@ -235,7 +235,7 @@ export function CalendarView() {
   // The head (brief C1): the month in view as the overline, the range as the title.
   const tool = place === "tasks" ? "Tasks" : place === "booking" ? "Booking links" : null
   const inMonth = view === "week" ? addDays(weekStart, 3) : focus
-  const overline = view === "agenda" ? `Upcoming // ${upcomingDays} days` : `Calendar // ${inMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" })}`
+  const overline = view === "agenda" ? `Upcoming · ${upcomingDays} days` : `Calendar · ${inMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" })}`
   const title =
     view === "agenda" ? "Coming up" : view === "day" ? focus.toLocaleDateString(undefined, { weekday: "long" }) : view === "week" ? `Week ${weekNumber(weekStart)}` : focus.toLocaleDateString(undefined, { month: "long" })
   const meta = view === "day" ? monthDay(focus) : view === "month" ? String(focus.getFullYear()) : undefined
@@ -277,7 +277,7 @@ export function CalendarView() {
   const switching = useSectionSwitcher("Change calendars.")
   const switcherLayer = (
     <div className="relative">
-      <SectionSwitcher state={switching} overline={`Calendar // ${tool ?? RANGE_NAME[view]}`} title="Calendars">
+      <SectionSwitcher state={switching} overline={`Calendar · ${tool ?? RANGE_NAME[view]}`} title="Calendars">
         <CalendarNav standalone />
       </SectionSwitcher>
     </div>
@@ -336,7 +336,7 @@ export function CalendarView() {
   )
   const head = tool ? (
     <>
-      {/* Tasks counts its open items (brief C6): `TASKS // 07`; Booking links its links, with NEW LINK (brief C7). */}
+      {/* Tasks counts its open items (brief C6): `TASKS · 07`; Booking links its links, with NEW LINK (brief C7). */}
       <ScreenHead
         overline={place === "tasks" ? tasksOverline(openTasks.length) : bookingOverline(bookingLinks?.length)}
         title={tool}

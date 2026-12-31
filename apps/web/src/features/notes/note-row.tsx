@@ -76,7 +76,7 @@ function ListedNote({ note: n, title, onOpen, selected, due, items }: { note: No
       meta={
         <>
           {editedLabel(n)}
-          {detail && " // "}
+          {detail && " · "}
           {detail && "text" in detail && detail.text}
           {detail && "reminder" in detail && (
             <>

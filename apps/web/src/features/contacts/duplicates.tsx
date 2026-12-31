@@ -75,7 +75,7 @@ function DuplicateSet({ group }: { group: ContactSummary[] }) {
             render={<label />}
             leading={<RadioGroupItem value={c.id} />}
             title={c.fullName}
-            meta={[...c.emails.map((e) => e.value), ...c.phones.map((p) => p.value)].join(" // ") || c.org || "No email or phone"}
+            meta={[...c.emails.map((e) => e.value), ...c.phones.map((p) => p.value)].join(" · ") || c.org || "No email or phone"}
             metaStyle="plain"
             status={bookOf(books, accounts, c.bookId)}
           />
@@ -108,7 +108,7 @@ export function DuplicatesPane() {
   if (groups.length === 0)
     return (
       <AppFrameInset>
-        <EmptyState overline="Duplicates // 00" title="No duplicates left." />
+        <EmptyState overline="Duplicates" title="No duplicates left." />
       </AppFrameInset>
     )
   return (

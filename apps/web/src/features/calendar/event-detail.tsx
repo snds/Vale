@@ -258,7 +258,7 @@ function EventBody({ e, facts, join }: { e: Detail; facts: NonNullable<ReturnTyp
         )}
         {e.travel && !e.allDay ? (
           <FieldRow size={size} label="Travel">
-            {`${travelLabel(e.travel)} // leave by ${clock(e.start - e.travel * 60)}`}
+            {`${travelLabel(e.travel)} · leave by ${clock(e.start - e.travel * 60)}`}
           </FieldRow>
         ) : null}
         {zone && (
@@ -276,8 +276,8 @@ function EventBody({ e, facts, join }: { e: Detail; facts: NonNullable<ReturnTyp
             {square && <span className={square} aria-hidden data-slot="swatch" />}
             {square && " "}
             {cal?.name ?? "Calendar"}
-            {cal?.accountId && account && account.displayName !== cal.name && <span className="text-text-label">{` // ${account.displayName}`}</span>}
-            {cal && !cal.accountId && <span className="text-text-label">{" // not synced"}</span>}
+            {cal?.accountId && account && account.displayName !== cal.name && <span className="text-text-label">{` · ${account.displayName}`}</span>}
+            {cal && !cal.accountId && <span className="text-text-label">{" · not synced"}</span>}
           </FieldRowValue>
         </FieldRow>
         {link && (
@@ -392,7 +392,7 @@ export function EventDetailPane({ eventId, start, calendars, onDeleted }: { even
 
   return (
     <AppFrameInset>
-      {e && !isPending && <AppFramePageHead overline={`Event // ${folio(fromSecs(e.start))}`} title={e.title || "(no title)"} size={frame.phone ? "sm" : "md"} />}
+      {e && !isPending && <AppFramePageHead overline={`Event · ${folio(fromSecs(e.start))}`} title={e.title || "(no title)"} size={frame.phone ? "sm" : "md"} />}
       {content}
       {actions.question}
     </AppFrameInset>
@@ -453,7 +453,7 @@ function EventReviewOpen({ eventId, start, calendars, onClose }: { eventId: stri
       <Dialog open onOpenChange={(o) => !o && onClose()}>
         <DialogContent size="review">
           <DialogHeader>
-            <DialogOverline>{e ? `Event // ${folio(fromSecs(e.start))}` : "Event"}</DialogOverline>
+            <DialogOverline>{e ? `Event · ${folio(fromSecs(e.start))}` : "Event"}</DialogOverline>
             <DialogTitle>{e ? e.title || "(no title)" : isPending ? "Event" : "That event is gone."}</DialogTitle>
           </DialogHeader>
           <DialogBody>

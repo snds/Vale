@@ -104,7 +104,7 @@ export const settings: DemoScenarios = {
   },
   /**
    * The work account signs in with Google, and Google has asked for a new
-   * sign-in: its row reads "Gmail // sign-in needed" with SIGN IN (Desktop /
+   * sign-in: its row reads "Gmail · sign-in needed" with SIGN IN (Desktop /
    * 12, Mobile / 16).
    */
   "sign-in-needed": ({ state }) => {

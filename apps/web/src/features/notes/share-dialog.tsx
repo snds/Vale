@@ -209,7 +209,7 @@ export function ShareNote({ note, open, onOpenChange }: { note: NoteSummary; ope
 
   return (
     <>
-      <AdaptiveDialog open={open} onOpenChange={openChange} size="form" overline={live ? "Note // shared" : "Note"} title={`Share “${title}”`} footer={footer}>
+      <AdaptiveDialog open={open} onOpenChange={openChange} size="form" overline={live ? "Note · shared" : "Note"} title={`Share “${title}”`} footer={footer}>
         {open && body}
       </AdaptiveDialog>
       {confirm.question()}

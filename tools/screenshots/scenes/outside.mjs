@@ -16,7 +16,7 @@ const folioWritten = (page) => folio(page).evaluate((el) => el.textContent.trim(
 /** Step 2 for one provider, from step 1. */
 const step2 = async (app, name) => {
   await press(app, provider(app.page, name))
-  ensure((await folio(app.page).innerText()).trim().toLowerCase() === "step 02 // 02", "step 2's folio does not read STEP 02 // 02")
+  ensure((await folio(app.page).innerText()).trim().toLowerCase() === "step 2 of 2", "step 2's folio does not read Step 2 of 2")
 }
 
 /** A password provider's form, filled as a person would, with the scene's own address. */
@@ -74,8 +74,8 @@ export const scenes = [
     run: still,
     assert: async ({ page }) => {
       ensure(await firstRun(page).isVisible(), "first run does not show for someone with no account")
-      ensure((await folio(page).innerText()).trim().toLowerCase() === "step 01 // 02", "step 1's folio does not read STEP 01 // 02")
-      ensure((await folioWritten(page)) === "STEP 01 // 02", `the folio is written "${await folioWritten(page)}", not in capitals (Vale 61)`)
+      ensure((await folio(page).innerText()).trim().toLowerCase() === "step 1 of 2", "step 1's folio does not read Step 1 of 2")
+      ensure((await folioWritten(page)) === "Step 1 of 2", `the folio is written "${await folioWritten(page)}", not as Step 1 of 2 (ADR-0120)`)
       ensure(await page.getByRole("heading", { name: "Add your first account.", level: 1 }).isVisible(), "step 1's title is not Add your first account.")
       const names = await firstRun(page).getByRole("list", { name: "Providers" }).getByRole("button").evaluateAll((els) => els.map((el) => el.querySelector('[data-slot="nav-item-label"]')?.textContent.trim()))
       ensure(JSON.stringify(names) === JSON.stringify(PROVIDERS), `step 1 lists ${names.join(", ")}`)
@@ -104,7 +104,7 @@ export const scenes = [
       ensure(await icloud.evaluate((el) => el === document.activeElement), "Tab skips the off provider")
       await page.keyboard.press("Enter")
       await app.settle()
-      ensure((await folio(page).innerText()).trim().toLowerCase() === "step 01 // 02", "the off provider opened step 2")
+      ensure((await folio(page).innerText()).trim().toLowerCase() === "step 1 of 2", "the off provider opened step 2")
     },
   },
   {
@@ -123,7 +123,7 @@ export const scenes = [
       ensure(!(await firstRun(page).count()), "after a reload first run showed again")
       await press(app, mailNoAccount(page))
       ensure(await firstRun(page).isVisible(), "Mail's ADD ACCOUNT did not open step 1")
-      ensure((await folio(page).innerText()).trim().toLowerCase() === "step 01 // 02", "Mail's ADD ACCOUNT did not open first run at step 1")
+      ensure((await folio(page).innerText()).trim().toLowerCase() === "step 1 of 2", "Mail's ADD ACCOUNT did not open first run at step 1")
       await press(app, button(page, "Not now"))
       ensure(await mailNoAccount(page).isVisible(), "NOT NOW from Mail's ADD ACCOUNT did not return to Mail")
       await still(app)
@@ -181,7 +181,7 @@ export const scenes = [
     assert: async ({ page }) => {
       const alert = firstRun(page).locator('[data-slot="banner"][role="alert"]')
       ensure(await alert.isVisible(), "a refused password shows no critical Banner")
-      ensure(/AUTHENTICATIONFAILED/.test(await alert.innerText()), "the Banner does not hold the server's words")
+      ensure(/AUTHENTICATIONFAILED/i.test(await alert.innerText()), "the Banner does not hold the server's words")
       ensure((await page.getByRole("textbox", { name: "Email address" }).inputValue()) === "robin.ash@icloud.com", "the form lost what was typed")
     },
   },
@@ -204,7 +204,7 @@ export const scenes = [
       await app.settle()
     },
     assert: async ({ page }) => {
-      ensure(await page.getByText(/First sync \/\/ Robin Ash/i).first().isVisible(), "the status does not say FIRST SYNC // Robin Ash")
+      ensure(await page.getByText(/First sync · Robin Ash/i).first().isVisible(), "the status does not say FIRST SYNC · Robin Ash")
     },
   },
   {

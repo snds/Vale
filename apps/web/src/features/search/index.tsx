@@ -31,8 +31,8 @@ export const OTHER_KINDS_AFTER_MS = 250
 
 /** Each kind as its chip, its section header and its empty line name it. */
 const KINDS: { id: Kind; chip: string; header: string; none: (q: string) => string }[] = [
-  { id: "mail", chip: "Mail", header: "Mail // newest first", none: (q) => `No mail has “${q}”.` },
-  { id: "calendar", chip: "Calendar", header: `Events // ${EVENT_DAYS.back} days back, ${EVENT_DAYS.ahead} ahead`, none: (q) => `No event from ${EVENT_DAYS.back} days back to ${EVENT_DAYS.ahead} ahead has “${q}”.` },
+  { id: "mail", chip: "Mail", header: "Mail · newest first", none: (q) => `No mail has “${q}”.` },
+  { id: "calendar", chip: "Calendar", header: `Events · ${EVENT_DAYS.back} days back, ${EVENT_DAYS.ahead} ahead`, none: (q) => `No event from ${EVENT_DAYS.back} days back to ${EVENT_DAYS.ahead} ahead has “${q}”.` },
   { id: "contacts", chip: "Contacts", header: "People", none: (q) => `No one matches “${q}”.` },
   { id: "notes", chip: "Notes", header: "Notes", none: (q) => `No note has “${q}”.` },
 ]
@@ -138,7 +138,7 @@ export function SearchView() {
 
   const laneName = lane ? LANES.find((l) => l.id === lane)!.label : null
   const name = scope === "lane" ? laneName! : scope === "all" ? "Everything" : KINDS.find((k) => k.id === scope)!.chip
-  // What the shell says (brief X2): SEARCH // MAIL, and the count once every row is in.
+  // What the shell says (brief X2): SEARCH · MAIL, and the count once every row is in.
   useScreenPlace(name)
   useScreenFact(on && !pending && complete ? `${formatNavCount(total)} ${total === 1 ? "result" : "results"}` : null)
 
@@ -242,7 +242,7 @@ export function SearchView() {
                 </AppFrameInset>
               ) : total === 0 ? (
                 <EmptyState
-                  overline="Search // 00"
+                  overline="Search"
                   title="Nothing matches."
                   body={none}
                   // The way wider, where there is one: not in All, and not for a team member, who has mail alone.
@@ -274,7 +274,7 @@ export function SearchView() {
               ) : (
                 <section aria-label={name} className="flex flex-col">
                   <AppFrameInset>
-                    <SectionHeader title={shown[0] === "mail" ? "Results // newest first" : shown[0] === "calendar" ? KINDS[1]!.header : "Results"} count={complete ? total : undefined} />
+                    <SectionHeader title={shown[0] === "mail" ? "Results · newest first" : shown[0] === "calendar" ? KINDS[1]!.header : "Results"} count={complete ? total : undefined} />
                   </AppFrameInset>
                   <Rows kind={shown[0]!}>{rows[shown[0]!]()}</Rows>
                   {found[shown[0]!].more && <MoreOnView more={found[shown[0]!].more!} />}

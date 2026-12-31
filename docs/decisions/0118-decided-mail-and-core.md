@@ -1,6 +1,7 @@
 # ADR-0118 · Decided changes: Mail, the status, Search, Team, and three new core calls
 
 - **Status:** Accepted. Decided on Sean's behalf on 2026-11-16 (`rebuild-questions-decided.md`, Vale 1, 6, 15, 16, 17, 22, 33, 35, 39, 43) with the three cross-app settlements of the same day.
+- **Changed by:** [ADR-0120](0120-unicron-2.md), 2026-12-31. Where the approved redesign differs (padded counts, mono capitals, ` // `, "STEP 01 // 02", Carbon icons), the redesign wins.
 - **Date:** 2026-11-16
 - **Builds on:** [ADR-0086](0086-status.md), [ADR-0087](0087-forms-and-questions.md), [ADR-0093](0093-message-carries.md), [ADR-0095](0095-outbox.md), [ADR-0096](0096-search-and-commands.md), [ADR-0060](0060-team-conversations.md), [ADR-0113](0113-mail-lists.md), [ADR-0115](0115-review-fixes.md).
 

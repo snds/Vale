@@ -96,7 +96,7 @@ function Picker({ linked, onLink, onUnlink }: { linked: NoteLink[]; onLink: (lin
           <Skeleton variant="row" />
         </div>
       ) : empty ? (
-        <EmptyState size="sm" overline="Link // 00" title={query ? `Nothing matches “${query}”` : "Nothing to link yet."} />
+        <EmptyState size="sm" overline="Link" title={query ? `Nothing matches “${query}”` : "Nothing to link yet."} />
       ) : (
         data && (
           <>

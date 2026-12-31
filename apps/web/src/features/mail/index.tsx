@@ -123,23 +123,23 @@ export function MailView() {
 
   // What the shell says about this screen (ADR-0083): the place, the newest
   // conversation for the phone's scrolled strip, and when mail last arrived.
-  // The Screener says how many senders wait, a real count (brief M3): `SCREENER // 03 WAITING`.
+  // The Screener says how many senders wait, a real count (brief M3): `SCREENER · 03 WAITING`.
   const where = [
     laneInfo.label,
     tab === "screener" ? `${formatListCount(waiting)} waiting` : null,
-    // `OUTBOX // 03`: what waits to go (brief M7).
+    // `OUTBOX · 03`: what waits to go (brief M7).
     tab === "scheduled" && outbox.items.length > 0 ? formatListCount(outbox.items.length) : null,
-    // `TEAM // 04`: the conversations shared, both ways (brief M9).
+    // `TEAM · 04`: the conversations shared, both ways (brief M9).
     tab === "team" && teamCount !== null ? formatListCount(teamCount) : null,
     // Team is not per account: what is shared is listed whichever account it came to.
     tab === "team" ? null : account ? account.displayName : multiAccount && tab !== "screener" ? "All accounts" : null,
   ]
     .filter(Boolean)
-    .join(" // ")
+    .join(" · ")
   useScreenPlace(laneInfo.label)
   usePlaceStrip(where, tab === "scheduled" || tab === "team" ? null : (list[0]?.subject ?? null))
   const synced = syncedAt(account ? [account] : accounts)
-  useScreenFact(synced ? `Synced // ${synced}` : null)
+  useScreenFact(synced ? `Synced · ${synced}` : null)
   // Pull to refresh, and a second tap on Mail's tab: the core checks the servers, and the lists are read again (app/status.tsx).
   useRefresh(checkMail)
 
@@ -232,7 +232,7 @@ export function MailView() {
           }
           below={
             <div className="flex flex-col gap-3">
-              <SectionSwitcher state={switching} overline={["Mail", accountName].filter(Boolean).join(" // ")} title="Folders">
+              <SectionSwitcher state={switching} overline={["Mail", accountName].filter(Boolean).join(" · ")} title="Folders">
                 <MailNav layer more={switching.sheet} />
               </SectionSwitcher>
               {/* The Inbox's filters (brief M2): All, the categories and the splits, one choice at a time. */}
@@ -283,7 +283,7 @@ export function MailView() {
             {list.length === 0 && !(bundling && overview?.bundle) ? (
               inboxZero ? (
                 <EmptyState
-                  overline={`Inbox zero // ${rowTime(now, new Date(now * 1000))}`}
+                  overline={`Inbox zero · ${rowTime(now, new Date(now * 1000))}`}
                   title="Nothing left today."
                   body={snoozed[0]?.snoozedUntil ? `Snoozed mail comes back ${comesBack(snoozed[0].snoozedUntil, now)}.` : undefined}
                   actionLabel="Open archive"
@@ -378,12 +378,12 @@ function comesBack(at: number, now: number) {
   return `at ${time} on ${d.toLocaleDateString(undefined, days < 7 ? { weekday: "long" } : { weekday: "long", month: "long", day: "numeric" })}`
 }
 
-/** A lane's empty state, in brief 5.2's words: `{NAME} // 00`, a title, a line at most. */
+/** A lane's empty state, in brief 5.2's words: `{NAME} · 00`, a title, a line at most. */
 function emptyCopy(category: Category | null, label: string, tab: string, split?: string): { overline: string; title: string; body?: string } {
-  if (split) return { overline: `${split} // 00`, title: "Nothing in this split.", body: "Mail that matches it shows up here." }
+  if (split) return { overline: split, title: "Nothing in this split.", body: "Mail that matches it shows up here." }
   if (category) {
     const c = CATEGORIES.find((x) => x.id === category)!
-    return { overline: `${c.label} // 00`, title: c.empty }
+    return { overline: c.label, title: c.empty }
   }
   const copy: Record<string, { title: string; body?: string }> = {
     inbox: { title: "Nothing here." },
@@ -395,5 +395,5 @@ function emptyCopy(category: Category | null, label: string, tab: string, split?
     screener: { title: "No new senders.", body: "First-time senders wait here." },
     mine: { title: "Nothing is yours.", body: "Conversations you take show up here." },
   }
-  return { overline: `${label} // 00`, ...(copy[tab] ?? { title: "Nothing here." }) }
+  return { overline: label, ...(copy[tab] ?? { title: "Nothing here." }) }
 }

@@ -196,25 +196,25 @@ export const scenes = [
     run: (app) => area(app, "Notes"),
     assert: async (app) => {
       const { page } = app
-      for (const [name, count] of [["Pinned", "01"], ["Recent", "03"]]) {
+      for (const [name, count] of [["Pinned", "1"], ["Recent", "3"]]) {
         const header = section(page, name).locator('[data-slot="section-header"]')
         ensure((await header.textContent())?.includes(count), `the ${name} header does not count ${count}`)
       }
       ensure(!(await section(page, "Due").count()), "a Due section shows with no reminder passed")
       const cabin = await rowText(page, "Cabin packing list")
-      ensure(/Edited \d\d:\d\d \/\/ 4 items/.test(cabin), `the pinned row's detail reads “${cabin}”`)
+      ensure(/Edited \d\d:\d\d · 4 items/.test(cabin), `the pinned row's detail reads “${cabin}”`)
       ensure(cabin.includes("Pinned"), "the pinned row has no PINNED tag")
       // The checklist's own words never show in a row: rows carry no snippet.
       ensure(!cabin.includes("Board games"), "the row shows its snippet")
       ensure(!(await notesList(page).locator('[data-slot="list-row-detail"]').count()), "a row has a snippet line")
       const review = await rowText(page, "Design review agenda")
-      ensure(/Edited \d\d:\d\d \/\/ 1 linked/.test(review) && review.includes("#work"), `the agenda's row reads “${review}”`)
+      ensure(/Edited \d\d:\d\d · 1 linked/.test(review) && review.includes("#work"), `the agenda's row reads “${review}”`)
       // A note's color is its row's square, and never a tint behind the open note.
       ensure((await notesList(page).locator('[data-role="note-swatch"].bg-swatch-05').count()) === 1, "the green note has no green square")
       ensure(!(await page.locator('[style*="--c-note-card"]').count()), "a note's color still tints a surface")
       ensure(!(await page.locator('[data-slot="note-color-dot"]').count()), "the old round color dot is still drawn")
       // The status line says the relay's state (Desktop / 11's fact, brief N1).
-      if (app.size === "desktop") ensure(/Sync off \/\/ edited \d\d:\d\d/.test((await page.locator('[data-slot="app-frame-status-line"]').textContent()) ?? ""), "the status line does not say the relay's state")
+      if (app.size === "desktop") ensure(/Sync off · edited \d\d:\d\d/.test((await page.locator('[data-slot="app-frame-status-line"]').textContent()) ?? ""), "the status line does not say the relay's state")
     },
   },
   {
@@ -313,7 +313,7 @@ export const scenes = [
     },
     assert: async ({ page }) => {
       const overline = (await page.locator('[data-slot="page-head-overline"]:visible').first().textContent()) ?? ""
-      ensure(/Notes \/\/ #work \/\/ 001/i.test(overline), `the overline reads “${overline}”`)
+      ensure(/Notes · #work · 1/i.test(overline), `the overline reads “${overline}”`)
       ensure((await notesList(page).getByRole("listitem").count()) === 1, "the tag did not narrow the list to its note")
     },
   },
@@ -418,10 +418,10 @@ export const scenes = [
     assert: async (app) => {
       const { page } = app
       const overline = (await page.locator('[data-role="note-overline"]').textContent()) ?? ""
-      ensure(/^Note \/\/ Edited \d\d:\d\d$/.test(overline), `the overline reads “${overline}”`)
+      ensure(/^Note · Edited \d\d:\d\d$/.test(overline), `the overline reads “${overline}”`)
       ensure((await titleField(page).inputValue()) === "Cabin packing list", "the title is not its own field")
       const size = await titleField(page).evaluate((el) => getComputedStyle(el).fontSize)
-      ensure(size === (app.phone ? "32px" : "48px"), `the title is ${size}, not the drawn size`)
+      ensure(size === (app.phone ? "20px" : "48px"), `the title is ${size}, not the drawn size`)
       // The title block is not shown twice: the text starts with the checklist.
       ensure(!(await noteText(page).getByText("Cabin packing list").isVisible().catch(() => false)), "the title shows in the text too")
       ensure((await noteText(page).getByRole("checkbox").count()) === 4, "the checklist is not four checkboxes")
@@ -857,7 +857,7 @@ export const scenes = [
     },
     assert: async (app) => {
       const overline = (await app.page.locator('[data-role="note-overline"]').textContent()) ?? ""
-      ensure(/\/\/ Shared \/\/ You can edit$/.test(overline), `the overline reads ${overline}`)
+      ensure(/· Shared · You can edit$/.test(overline), `the overline reads ${overline}`)
       await press(app, button(app.page, "Note actions"))
       ensure(await moreRow(app, "Keep as my own note").count(), "a guest's note has no Keep as my own note")
       for (const row of ["Share…", "Lock note"]) ensure(!(await moreRow(app, row).count()), `a guest's note offers ${row}`)
@@ -1087,20 +1087,20 @@ export const scenes = [
       await showImageTools(app, 0)
       await press(app, imageTools(page, 0).getByRole("button", { name: "View", exact: true }))
       await viewer(page).locator('[data-role="viewer-image"]').waitFor()
-      ensure((await viewerOverline(page)) === "IMAGE 01 // 03", `the viewer opened at "${await viewerOverline(page)}"`)
+      ensure((await viewerOverline(page)) === "IMAGE 1 OF 3", `the viewer opened at "${await viewerOverline(page)}"`)
       if (app.phone) {
         await press(app, button(page, "Next image"))
-        ensure((await viewerOverline(page)) === "IMAGE 02 // 03", "Next image did not step")
+        ensure((await viewerOverline(page)) === "IMAGE 2 OF 3", "Next image did not step")
         await press(app, button(page, "Previous image"))
-        ensure((await viewerOverline(page)) === "IMAGE 01 // 03", "Previous image did not step back")
+        ensure((await viewerOverline(page)) === "IMAGE 1 OF 3", "Previous image did not step back")
         await press(app, button(page, "Next image"))
       } else {
         await page.keyboard.press("ArrowRight")
         await app.settle()
-        ensure((await viewerOverline(page)) === "IMAGE 02 // 03", "→ did not step")
+        ensure((await viewerOverline(page)) === "IMAGE 2 OF 3", "→ did not step")
         await page.keyboard.press("ArrowLeft")
         await app.settle()
-        ensure((await viewerOverline(page)) === "IMAGE 01 // 03", "← did not step back")
+        ensure((await viewerOverline(page)) === "IMAGE 1 OF 3", "← did not step back")
         await page.keyboard.press("ArrowRight")
         await app.settle()
       }
@@ -1201,7 +1201,7 @@ export const scenes = [
       ensure(!(await formatting(page).count()), "a note shared for reading has a format bar")
       ensure(await titleField(page).evaluate((el) => el.readOnly), "the title of a note shared for reading can be changed")
       ensure((await noteText(page).getAttribute("contenteditable")) === "false", "the text of a note shared for reading can be changed")
-      ensure(/Shared \/\/ You can read/.test(await page.locator('[data-role="note-overline"]').textContent()), "the overline does not say it is shared for reading")
+      ensure(/Shared · You can read/.test(await page.locator('[data-role="note-overline"]').textContent()), "the overline does not say it is shared for reading")
       if (app.phone) ensure(!(await button(page, "Add line").count()), "a note shared for reading has the add button")
     },
   },
@@ -1370,7 +1370,7 @@ export const scenes = [
       await app.settle()
       let layer = quickNote(page)
       await layer.waitFor()
-      ensure(/^Quick note \/\/ .*Token audit/i.test((await layer.locator('[data-role="quick-note-about"]').innerText()).trim()), "the overline does not name the open conversation")
+      ensure(/^Quick note · .*Token audit/i.test((await layer.locator('[data-role="quick-note-about"]').innerText()).trim()), "the overline does not name the open conversation")
       ensure(await layer.getByRole("button", { name: /^Unlink/ }).count(), "there is no UNLINK beside the overline")
       ensure((await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))) === "Quick note", "the words do not take focus")
       await page.keyboard.type("Ask Ana for the audit's color pairs\nThe pairs that fail on stone.")
