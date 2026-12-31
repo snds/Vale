@@ -28,7 +28,7 @@ const ME = "me"
 const NOBODY = "nobody"
 
 /**
- * A shared inbox's side of a conversation (ADR-0063; brief M9 B), under TEAM // NOT SENT: ASSIGNED TO with
+ * A shared inbox's side of a conversation (ADR-0063; brief M9 B), under TEAM · NOT SENT: ASSIGNED TO with
  * a name or Nobody and ASSIGN (a menu of the members, Me, Nobody); then the team's notes, never sent to anyone
  * on the conversation. The gateway's owner can delete anyone's note; everyone else, their own. A failed
  * change says so beside its control, in the server's words (cross-app decisions §9).

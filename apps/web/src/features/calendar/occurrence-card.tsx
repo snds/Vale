@@ -13,7 +13,7 @@ import { clock, folio, fromSecs } from "./dates"
 function occurrenceTime(o: Pick<Occurrence, "start" | "end" | "allDay">, date = false, compact = false) {
   if (compact) return o.allDay ? "" : clock(o.start)
   const hours = o.allDay ? "All day" : `${clock(o.start)} – ${clock(o.end)}`
-  return date ? `${folio(fromSecs(o.start))} // ${hours}` : hours
+  return date ? `${folio(fromSecs(o.start))} · ${hours}` : hours
 }
 
 export interface OccurrenceCardProps {
@@ -31,7 +31,7 @@ export interface OccurrenceCardProps {
   compact?: boolean
   /** The words a search matched: marked in the title and the place. */
   query?: string
-  /** A line in the place's slot instead of the place: "Next // in 1 h 18 min" (brief C1). */
+  /** A line in the place's slot instead of the place: "Next · in 1 h 18 min" (brief C1). */
   note?: ReactNode
   /** The name it is read by, where its text alone says less than the views need ("Dentist, 16:30 to 17:15, 20 min travel before"). */
   label?: string

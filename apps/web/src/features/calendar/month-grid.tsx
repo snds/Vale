@@ -53,7 +53,7 @@ function PhoneMonth({ month, occurrences, ctx, onPickDay, loading }: MonthProps)
           return { events: on.length, swatches: seen }
         }}
       />
-      <section className="flex flex-col gap-4" aria-label={title.replace(" // ", ", ")} aria-busy={loading || undefined}>
+      <section className="flex flex-col gap-4" aria-label={title.replace(" · ", ", ")} aria-busy={loading || undefined}>
         <SectionHeader title={title} count={loading ? undefined : list.length} />
         {loading ? (
           <CardSkeletons />

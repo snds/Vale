@@ -68,7 +68,7 @@ function bookName(books: Collection[], accounts: Account[], id: string) {
   const b = books.find((x) => x.id === id)
   const a = accounts.find((x) => x.id === b?.accountId)
   if (!a) return "On this device"
-  return b && b.name !== a.displayName && b.name !== "Contacts" ? `${a.displayName} // ${b.name}` : a.displayName
+  return b && b.name !== a.displayName && b.name !== "Contacts" ? `${a.displayName} · ${b.name}` : a.displayName
 }
 
 /** One email: its own label (WORK, HOME) or EMAIL, and COPY, which says "Copied" for 2 s and raises no toast (decisions §1). */
@@ -194,7 +194,7 @@ function Person({ c, onDeleted }: { c: ContactDetail; onDeleted: () => void }) {
     latest.current = { actions, share }
   })
   usePhoneChrome(frame.phone ? c : undefined, latest)
-  const line = [c.org, c.title].filter(Boolean).join(" // ")
+  const line = [c.org, c.title].filter(Boolean).join(" · ")
 
   return (
     <article className="flex flex-col gap-8" aria-label={c.fullName} data-slot="contact-detail">
@@ -271,7 +271,7 @@ function Person({ c, onDeleted }: { c: ContactDetail; onDeleted: () => void }) {
               </FieldRowAction>
             }
           >
-            {`${bookName(books, accounts, k.bookId)}${k.fullName !== c.fullName ? ` // as ${k.fullName}` : ""}`}
+            {`${bookName(books, accounts, k.bookId)}${k.fullName !== c.fullName ? ` · as ${k.fullName}` : ""}`}
           </FieldRow>
         ))}
       </div>

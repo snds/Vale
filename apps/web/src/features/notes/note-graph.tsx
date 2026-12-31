@@ -311,7 +311,7 @@ export function NoteGraphView({ query, selectedId, onOpenNote }: { query: NoteQu
           {data?.notes.length ? (
             <EmptyState size="sm" title="Nothing to show." body="Turn on unlinked notes." />
           ) : (
-            <EmptyState size="sm" overline="Map // 00" title="No notes to map." />
+            <EmptyState size="sm" overline="Map" title="No notes to map." />
           )}
         </div>
       ) : (

@@ -36,7 +36,7 @@ export function PersonRow({ contact: c, onOpen, selected, source, query, list, b
   const mark = (text: string) => (query ? <Highlight text={text} query={query} /> : text)
   if (list) {
     const line = c.emails[0]?.value ?? c.phones[0]?.value ?? c.org
-    const meta = [line, book].filter(Boolean).join(" // ")
+    const meta = [line, book].filter(Boolean).join(" · ")
     return (
       <ListRow
         render={render}

@@ -8,8 +8,8 @@ import { leaveThen } from "@/lib/leave-guard"
 /** The open checklist items across your notes (ADR-0028): Tasks lists them, and its head counts them. */
 export const useOpenTasks = () => useNoteTasks()
 
-/** Tasks' overline (brief C6): `TASKS // 07`, the open items in two digits. */
-export const tasksOverline = (n: number | undefined) => `Tasks // ${formatNavCount(n ?? 0)}`
+/** Tasks' overline (brief C6): `TASKS · 07`, the open items in two digits. */
+export const tasksOverline = (n: number | undefined) => `Tasks · ${formatNavCount(n ?? 0)}`
 
 /**
  * The task being planned, if any (ADR-0100; brief C6). On a desktop its form

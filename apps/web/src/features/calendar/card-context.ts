@@ -89,10 +89,10 @@ export function moveBetweenEvents(e: KeyboardEvent<HTMLElement>) {
 /** All-day first, then by start: the order a day's cards stand in. */
 export const dayOrder = (list: Occurrence[]) => [...list].sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start - b.start || a.title.localeCompare(b.title))
 
-/** A day's heading: "Today // Thursday", "Tomorrow // Friday", "Saturday // 11.14". */
+/** A day's heading: "Today · Thursday", "Tomorrow · Friday", "Saturday · 11.14". */
 export function dayHeading(d: Date, today: Date) {
   const weekday = d.toLocaleDateString(undefined, { weekday: "long" })
-  if (sameDay(d, today)) return `Today // ${weekday}`
-  if (sameDay(d, addDays(today, 1))) return `Tomorrow // ${weekday}`
-  return `${weekday} // ${monthDay(d)}`
+  if (sameDay(d, today)) return `Today · ${weekday}`
+  if (sameDay(d, addDays(today, 1))) return `Tomorrow · ${weekday}`
+  return `${weekday} · ${monthDay(d)}`
 }

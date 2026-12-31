@@ -45,7 +45,7 @@ export function SettingsView() {
   const value = asked && (sections.some((s) => s.id === asked) || !frame.split) ? asked : frame.split ? (sections[0]?.id ?? null) : null
   const current = all.find((s) => s.id === (value ?? (frame.split ? sections[0]?.id : null))) ?? null
 
-  // The breadcrumb's last part (ADR-0083): SETTINGS // MAIL. The status is the app's version where the build knows it.
+  // The breadcrumb's last part (ADR-0083): SETTINGS · MAIL. The status is the app's version where the build knows it.
   useScreenPlace(current?.name ?? null)
   useScreenFact(version ? `Vale ${version}` : null)
 
@@ -81,7 +81,7 @@ export function SettingsView() {
         <>
           <DemoBar in="column" />
           {/* A phone names Settings in its top row (Mobile / 16); the large head is the desktop's and medium's. */}
-          {!frame.phone && <ScreenHead overline={names.length ? `Settings // ${names.join(" + ")}` : "Settings"} title="Settings" />}
+          {!frame.phone && <ScreenHead overline={names.length ? `Settings · ${names.join(" + ")}` : "Settings"} title="Settings" />}
           {findable && (
             <AppFrameInset>
               <div className="flex flex-col gap-2 pb-6">

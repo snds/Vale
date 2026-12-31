@@ -29,7 +29,7 @@ import { useSending } from "./sending"
 
 /** The Outbox's empty state, in brief 5.2's words. */
 export function OutboxEmpty() {
-  return <EmptyState overline="Outbox // 00" title="Nothing waiting to go." body="Use the arrow beside Send to send later." />
+  return <EmptyState overline="Outbox" title="Nothing waiting to go." body="Use the arrow beside Send to send later." />
 }
 
 /**
@@ -70,8 +70,8 @@ export function OutboxList({ accountId, selectedId, onOpen }: { accountId: strin
   )
 }
 
-/** "08 S": the seconds a send has left in its window (decisions §13). */
-const secondsLeft = (item: OutboxItem) => `${String(Math.max(1, Math.ceil(item.sendAt - Date.now() / 1000))).padStart(2, "0")} S`
+/** "8s": the seconds a send has left in its window (decisions §13). */
+const secondsLeft = (item: OutboxItem) => `${Math.max(1, Math.ceil(item.sendAt - Date.now() / 1000))}s`
 
 function OutboxRow({ item, section, selected, onOpen }: { item: OutboxItem; section: OutboxSection; selected: boolean; onOpen: () => void }) {
   const [moving, setMoving] = useState(false)
@@ -191,7 +191,7 @@ export function OutboxMessage({ id, onGone }: { id: string; onGone: () => void }
       <article aria-label={subjectOf(draft)} className="flex flex-col gap-6">
         <MetaList>
           <MetaItem label="To">{toNames(draft)}</MetaItem>
-          <MetaItem label="From">{account ? `${account.displayName} // ${account.address}` : "—"}</MetaItem>
+          <MetaItem label="From">{account ? `${account.displayName} · ${account.address}` : "—"}</MetaItem>
           {section === "failed" ? (
             <MetaItem label="Failed">{rowTime(item.sendAt, new Date(now * 1000))}</MetaItem>
           ) : (

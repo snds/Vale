@@ -18,7 +18,7 @@ interface Draft {
  * Quick Note (ADR-0037; brief N7): jot something about what is open, without
  * leaving it. An `AdaptiveDialog` (form 640), a sheet on a phone.
  *
- * - Header: `QUICK NOTE // {WHAT IS OPEN}` with UNLINK beside it, the title
+ * - Header: `QUICK NOTE · {WHAT IS OPEN}` with UNLINK beside it, the title
  *   "Quick note", and close.
  * - Free text with no box: the first line is the title.
  * - HERE ALREADY: the notes that link to what is open, as rows.
@@ -95,14 +95,14 @@ function useLinkLabel(target: QuickContext | null) {
   return link?.label || target?.label || ""
 }
 
-/** `QUICK NOTE // {WHAT IS OPEN}`, and UNLINK beside it (LINK again once unlinked). */
+/** `QUICK NOTE · {WHAT IS OPEN}`, and UNLINK beside it (LINK again once unlinked). */
 function QuickOverline({ target, linked, onToggle }: { target: QuickContext | null; linked: boolean; onToggle: () => void }) {
   const label = useLinkLabel(target)
   if (!target) return <>Quick note</>
   return (
     <span className="quick-note-overline">
       <span className="min-w-0 truncate" data-role="quick-note-about">
-        {linked && label ? `Quick note // ${label}` : "Quick note"}
+        {linked && label ? `Quick note · ${label}` : "Quick note"}
       </span>
       <Button type="button" variant="ghost" size="xs" onClick={onToggle} aria-label={linked ? `Unlink ${label || "this"}` : `Link to ${label || "this"}`}>
         {linked ? "Unlink" : "Link"}

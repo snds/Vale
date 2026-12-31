@@ -12,9 +12,6 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json ./apps/web/
 COPY tools/notes-relay/package.json ./tools/notes-relay/
-# The unicron tarballs the manifests name with file: paths (ADR-0082, ADR-0116). Drop this line
-# with vendor/unicron/ when the manifests name the release URLs.
-COPY vendor ./vendor
 RUN pnpm install --frozen-lockfile --filter "web..."
 COPY apps/web ./apps/web
 RUN pnpm --filter web build

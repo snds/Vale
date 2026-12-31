@@ -26,7 +26,7 @@ Full research: [competitive analysis](docs/research/competitive-analysis.md).
 | Layer | Choice |
 |---|---|
 | UI | React 19 · Vite 8 · Tailwind CSS v4 · **shadcn/ui** (Base UI, Nova) through **unicron**, the shared design system ([ADR-0047](docs/decisions/0047-unicron.md)) |
-| Icons | **IBM Carbon**, drawn inline through `@unicron/ui` |
+| Icons | **Material Symbols Rounded**, drawn inline through `@unicron/ui` |
 | Type | **Geist** and **Geist Mono**, through `@unicron/ui` |
 | Shells | **Tauri 2** (desktop now, mobile spike) · PWA for the web |
 | Core | Rust `pim-core`: IMAP/SMTP, Gmail API, Graph, JMAP, CalDAV/CardDAV, SQLite, Tantivy |
@@ -81,7 +81,7 @@ A browser tab left open on a gateway learns of a newer front end by itself: it a
 
 ### The design system (unicron)
 
-Primitives and core tokens come from [unicron](https://github.com/snds/unicron), as the versioned packages `@unicron/ui` and `@unicron/tokens` ([ADR-0052](docs/decisions/0052-unicron-packages.md)). Both install from the Unicron 1.1.0 release tarballs, kept in `vendor/unicron/` ([ADR-0082](docs/decisions/0082-unicron-1-0.md), [ADR-0116](docs/decisions/0116-unicron-1-1.md)). Swap to the @unicron/ui and @unicron/tokens release URLs, and delete vendor/unicron/. The two places are `apps/web/package.json` and the tokens override in `pnpm-workspace.yaml`; the gateway's `Dockerfile` copies `vendor/` and drops that line then too.
+Primitives and core tokens come from [unicron](https://github.com/snds/unicron), as the versioned packages `@unicron/ui` and `@unicron/tokens` ([ADR-0052](docs/decisions/0052-unicron-packages.md)). Both install from their GitHub release URLs, Unicron 2 ([ADR-0120](docs/decisions/0120-unicron-2.md)). The tokens override in `pnpm-workspace.yaml` names the same tokens URL as `apps/web/package.json`: change both together.
 
 Vale's theme is `data-theme="vale"` on `<html>`, on the graphite (dark) or stone (light) ground. Since Unicron 1.1 Vale declares that theme itself, in `apps/web/src/styles/theme.css`, and CI measures it with Unicron's contrast tool (`pnpm --filter web contrast`; [ADR-0117](docs/decisions/0117-theme-and-calendar-event.md)). Vale's own layer is `apps/web/src/styles/`, one file per area. A new or changed primitive goes to unicron first: it ships in a release, and Vale moves to it.
 

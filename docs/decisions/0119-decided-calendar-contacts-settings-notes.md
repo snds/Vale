@@ -1,6 +1,7 @@
 # ADR-0119 · Decided changes: Calendar, booking, Contacts, Settings, Notes and first run
 
 - **Status:** Accepted. Decided on Sean's behalf on 2026-11-16 (`rebuild-questions-decided.md`, Vale 3, 8, 20, 36, 45, 46, 48, 50, 52, 53, 54, 56, 57, 59, 60, 61, 68).
+- **Changed by:** [ADR-0120](0120-unicron-2.md), 2026-12-31. Where the approved redesign differs (padded counts, mono capitals, ` // `, "STEP 01 // 02", Carbon icons), the redesign wins.
 - **Date:** 2026-11-16
 - **Builds on:** [ADR-0098](0098-calendar-views.md), [ADR-0099](0099-event.md), [ADR-0100](0100-calendar-extras.md), [ADR-0101](0101-booking.md), [ADR-0102](0102-contacts.md), [ADR-0103](0103-contact-edit-and-clean-up.md), [ADR-0104](0104-settings-frame.md), [ADR-0107](0107-first-run.md), [ADR-0112](0112-gateway-and-about.md), [ADR-0117](0117-theme-and-calendar-event.md).
 

@@ -191,8 +191,8 @@ export function FormLayerForm({
       run()
     }
   }
-  // The overline's first part: what the form is ("Reply // Saturday ferry" is a Reply).
-  const kind = phoneKind ? overline.split("//")[0].trim() : null
+  // The overline's first part: what the form is ("Reply · Saturday ferry" is a Reply).
+  const kind = phoneKind ? overline.split(" · ")[0].trim() : null
   const failed = error ? <Banner size="compact" tone="critical" body={error} /> : null
 
   if (phone) {

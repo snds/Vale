@@ -9,7 +9,7 @@ const sectionList = (page) => page.getByRole("navigation", { name: "Settings sec
 export const settings = async (app, section) => {
   await press(app, settingsButton(app.page))
   // A section's name, or its name and then its mark's words ("About, Server update available").
-  if (section) await press(app, sectionList(app.page).getByRole("button", { name: new RegExp(`^${section}(, |$)`) }))
+  if (section) await press(app, sectionList(app.page).getByRole("button", { name: new RegExp(`^${section}( ?, |$)`) }))
 }
 
 /** The way back from a pushed section: the phone's top bar, or the status line's leading slot at medium width. */
@@ -34,7 +34,7 @@ const reload = async (app) => {
 /** About, from the list: its item carries the update mark's words when one waits ("About, Update ready"). */
 const about = async (app) => {
   await press(app, settingsButton(app.page))
-  await press(app, sectionList(app.page).getByRole("button", { name: /^About(, |$)/ }))
+  await press(app, sectionList(app.page).getByRole("button", { name: /^About\b/ }))
 }
 
 /** The Manage screen of the account named `name`, from Settings › Accounts. */
@@ -85,9 +85,9 @@ export const scenes = [
       ensure(await page.getByRole("heading", { name: "Settings", level: 1 }).isVisible(), "the page head does not say Settings")
       // A phone names Settings in its top row (Mobile / 16); the page head and its overline are the desktop's and medium's.
       if (app.phone) ensure((await page.locator('[data-slot="top-bar-title"]').first().innerText()).trim() === "Settings", "the phone's top row does not say Settings")
-      else ensure(/Settings \/\/ Personal \+ Work/i.test(await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()), "the page head's overline does not name the accounts")
+      else ensure(/Settings · Personal \+ Work/i.test(await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()), "the page head's overline does not name the accounts")
       const work = page.getByRole("group", { name: "Work" }).first()
-      ensure(/Gmail \/\/ sign-in needed/.test(await work.textContent()), "the work account does not read Gmail // sign-in needed")
+      ensure(/Gmail · sign-in needed/.test(await work.textContent()), "the work account does not read Gmail · sign-in needed")
       ensure(await work.getByRole("button", { name: "Sign in", exact: true }).isVisible(), "the work account has no SIGN IN")
       ensure(!(await page.getByRole("searchbox", { name: "Find a setting" }).count()), "Find a setting shows with fewer than ten sections")
     },
@@ -100,13 +100,13 @@ export const scenes = [
       const { page } = app
       await settings(app)
       const all = page.getByRole("heading", { name: /All settings/i })
-      ensure(/09/.test(await all.innerText()), "the list's header does not count 09 sections")
+      ensure(/\b9\b/.test(await all.innerText()), "the list's header does not count 9 sections")
       // Scrolled to the header, so the whole list shows under the top row.
       await all.evaluate((el) => el.scrollIntoView({ block: "start" }))
       await app.settle()
     },
     assert: async ({ page }) => {
-      for (const group of ["Accounts", "Mail", "Calendar and notes", "Vale"]) ensure(await sectionList(page).getByRole("group", { name: new RegExp(`^${group}$`, "i") }).count(), `the list has no ${group} group`)
+      for (const group of ["Accounts", "Mail", "Calendar and notes", "Vale"]) ensure(await sectionList(page).getByRole("region", { name: new RegExp(`^${group}$`, "i") }).count(), `the list has no ${group} group`)
     },
   },
   {
@@ -167,7 +167,7 @@ export const scenes = [
       await page.getByLabel("App-specific password").fill("abcd-efgh-ijkl-mnop")
       await press(app, page.getByRole("button", { name: "Add account", exact: true }))
       ensure(/Added robin\.ash@icloud\.com/.test(await page.locator("[data-sonner-toast]").first().innerText()), "the toast does not read Added robin.ash@icloud.com")
-      ensure(/iCloud \/\/ first sync/.test(await page.getByRole("group", { name: "robin.ash" }).first().textContent()), "the new account's row does not read iCloud // first sync")
+      ensure(/iCloud · first sync/.test(await page.getByRole("group", { name: "robin.ash" }).first().textContent()), "the new account's row does not read iCloud · first sync")
       await page.mouse.move(0, 0)
     },
   },
@@ -274,7 +274,7 @@ export const scenes = [
         ensure(await row.getByRole("button", { name: "Edit", exact: true }).isVisible(), `${name}'s signature row has no EDIT`)
       }
       const templates = region(page, "Templates")
-      ensure(/01/.test(await templates.getByRole("heading").innerText()), "TEMPLATES does not count 01")
+      ensure(/\b1\b/.test(await templates.getByRole("heading").innerText()), "TEMPLATES does not count 1")
       ensure(await templates.getByRole("button", { name: "New template", exact: true }).isVisible(), "TEMPLATES has no NEW TEMPLATE")
       ensure(await templates.getByRole("button", { name: "Thanks, will reply soon", exact: true }).isVisible(), "the demo's template has no row")
       // Vale 3: the two long names were cut at 204 px; the short ones fit whole, and the description keeps the rest.
@@ -360,7 +360,7 @@ export const scenes = [
       const row = () => templates.getByRole("button", { name: "Invoice reminder", exact: true })
       ensure(await row().isVisible(), "the saved template has no row")
       ensure(/Invoice 0142 is due Friday/.test(await templates.innerText()), "the row does not show the subject")
-      ensure(/02/.test(await templates.getByRole("heading").innerText()), "TEMPLATES does not count 02")
+      ensure(/\b2\b/.test(await templates.getByRole("heading").innerText()), "TEMPLATES does not count 2")
       await press(app, templates.getByRole("button", { name: /More actions.*Invoice reminder/ }))
       await press(app, page.getByRole("menuitem", { name: "Delete", exact: true }))
       ensure(!(await row().count()), "DELETE left the row")
@@ -436,7 +436,7 @@ export const scenes = [
       const { page } = app
       await settings(app, "Mail")
       const list = region(page, "Senders you decided")
-      ensure(/04/.test(await list.getByRole("heading").innerText()), "SENDERS YOU DECIDED does not count 04")
+      ensure(/\b4\b/.test(await list.getByRole("heading").innerText()), "SENDERS YOU DECIDED does not count 4")
       const text = await list.innerText()
       for (const tag of ["Screened out", "Blocked", "Always in People", "Always in Updates"]) ensure(new RegExp(tag, "i").test(text), `no sender is tagged ${tag}`)
       ensure(await list.getByRole("button", { name: /^Unblock, / }).isVisible(), "the blocked sender has no UNBLOCK")
@@ -449,7 +449,7 @@ export const scenes = [
       await press(app, list.getByRole("button", { name: /^Let in again, (Riley Growth|hi@growth\.example)/ }))
       await page.waitForFunction(() => !document.querySelector('[aria-label="Senders you decided"]')?.textContent?.includes("hi@growth.example"))
       await app.settle()
-      ensure(/03/.test(await list.getByRole("heading").innerText()), "the count did not follow LET IN AGAIN")
+      ensure(/\b3\b/.test(await list.getByRole("heading").innerText()), "the count did not follow LET IN AGAIN")
       await page.mouse.move(0, 0)
     },
   },
@@ -723,7 +723,7 @@ export const scenes = [
       await settings(app, "AI")
       await press(app, page.getByRole("radiogroup", { name: "Model runs" }).getByRole("radio", { name: "Claude, with your API key" }))
       const connection = () => page.getByRole("group", { name: "Connection" })
-      ensure(/Add your API key first\./.test(await connection().textContent()), "the connection does not ask for the key first")
+      ensure(/Add your API key first\./i.test(await connection().textContent()), "the connection does not ask for the key first")
       const key = page.getByRole("form", { name: "API key" })
       await key.getByLabel("API key").fill("sk-ant-api03-demo-key-0042")
       await press(app, key.getByRole("button", { name: "Save", exact: true }))
@@ -737,7 +737,7 @@ export const scenes = [
       ensure(!(await page.locator("[data-sonner-toast]").count()), "saving the key raised a toast")
       // REMOVE asks first, focus on Cancel.
       await press(app, saved.getByRole("button", { name: "Remove", exact: true }))
-      ensure(await page.getByRole("dialog", { name: /Remove the API key\?/ }).isVisible(), "REMOVE did not ask")
+      ensure(await page.getByRole("dialog", { name: /Remove the API key\?/i }).isVisible(), "REMOVE did not ask")
       ensure((await page.evaluate(() => document.activeElement?.textContent?.trim())) === "Cancel", "focus is not on Cancel")
       await page.keyboard.press("Escape")
       await app.settle()
@@ -941,7 +941,7 @@ export const scenes = [
     },
     assert: async ({ page }) => {
       const accounts = region(page, "Accounts on the relay")
-      ensure(/02/.test(await accounts.getByRole("heading").innerText()), "ACCOUNTS ON THE RELAY does not count 02")
+      ensure(/\b2\b/.test(await accounts.getByRole("heading").innerText()), "ACCOUNTS ON THE RELAY does not count 2")
       ensure((await accounts.getByText("Instant", { exact: true }).count()) === 2, "the accounts are not both INSTANT")
       ensure((await page.getByRole("button", { name: "Connect to relay" }).count()) === 0, "CONNECT TO RELAY shows once connected")
     },

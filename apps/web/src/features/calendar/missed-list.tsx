@@ -27,7 +27,7 @@ export function MissedList() {
       open={open}
       onOpenChange={(o) => !o && closeMissed()}
       size="question"
-      overline={`Reminders // ${formatNavCount(items.length)}`}
+      overline={`Reminders · ${formatNavCount(items.length)}`}
       title="Missed"
       description="These came due while Vale was closed."
     >

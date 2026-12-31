@@ -88,7 +88,7 @@ function bookName(books: Collection[], accounts: Account[], id: string) {
   const a = accounts.find((x) => x.id === b?.accountId)
   if (!b) return ""
   if (!a) return b.accountId ? b.name : "On this device"
-  return b.name !== a.displayName && b.name !== "Contacts" ? `${a.displayName} // ${b.name}` : a.displayName
+  return b.name !== a.displayName && b.name !== "Contacts" ? `${a.displayName} · ${b.name}` : a.displayName
 }
 
 /** Everything the form holds and does, the same in the layer and in the pane. */

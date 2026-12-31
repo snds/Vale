@@ -51,8 +51,8 @@ const urlOf = (l: BookingLink) => `${location.origin}/book/${l.token}`
 const length = (m: number) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`)
 /** The hours a link offers, as a row's mono line writes them: `09:00 – 17:00`. */
 const hours = (l: BookingLinkInput) => `${hhmm(l.dayStart)} – ${hhmm(l.dayEnd)}`
-/** A row's mono detail (brief C7): `30 MIN // WEEKDAYS // 09:00 – 17:00`; the line sets the capitals. */
-const detailLine = (l: BookingLinkInput) => [length(l.minutes), l.weekdaysOnly ? "Weekdays" : "Every day", hours(l)].join(" // ")
+/** A row's mono detail (brief C7): `30 MIN · WEEKDAYS · 09:00 – 17:00`; the line sets the capitals. */
+const detailLine = (l: BookingLinkInput) => [length(l.minutes), l.weekdaysOnly ? "Weekdays" : "Every day", hours(l)].join(" · ")
 
 /**
  * The desktop and phone apps have no address other people can reach, so a
@@ -195,7 +195,7 @@ function LinkDetail({ link }: { link: BookingLink }) {
   return (
     <AppFrameInset>
       <div className="flex flex-col gap-8" data-slot="booking-link" aria-label={link.title} role="region">
-        <AppFramePageHead overline={`Booking link // ${length(link.minutes)}`} title={link.title} size="sm" />
+        <AppFramePageHead overline={`Booking link · ${length(link.minutes)}`} title={link.title} size="sm" />
         <div className="flex flex-col">
           <FieldRow
             size={size}

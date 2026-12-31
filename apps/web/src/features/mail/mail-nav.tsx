@@ -58,7 +58,7 @@ export function MailNav({ layer = false, more = false }: { layer?: boolean; more
   )
   return (
     <>
-      <FirstGroup layer={layer} title="Mail // folders">
+      <FirstGroup layer={layer} title="Mail · folders">
         {folders.map(row)}
       </FirstGroup>
       {accounts.length > 1 && (

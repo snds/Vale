@@ -33,7 +33,7 @@ export function RecentlyDeletedPane({ onRestored }: { onRestored: (id: string) =
     <section className="flex max-w-180 flex-col pb-10" aria-label="Recently deleted">
       {gone.length === 0 ? (
         <AppFrameInset>
-          <EmptyState overline="Recently deleted // 00" title="Nothing deleted." body="Deleted contacts stay here for 30 days." />
+          <EmptyState overline="Recently deleted" title="Nothing deleted." body="Deleted contacts stay here for 30 days." />
         </AppFrameInset>
       ) : (
         <ul>

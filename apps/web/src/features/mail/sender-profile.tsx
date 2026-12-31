@@ -141,7 +141,7 @@ function gap(offset: number, mine: number) {
 
 /**
  * Their local time (ADR-0040), from the offset in the Date header of their
- * newest personal mail, live: `09:14 there // 3 h behind`, then the part of
+ * newest personal mail, live: `09:14 there · 3 h behind`, then the part of
  * their day when it is outside working hours ("Night there"), and "as of
  * {month}" when that mail is old.
  */
@@ -154,7 +154,7 @@ function LocalTime({ offset, seen, now }: { offset: number; seen: number | null;
   const parts = [`${two(there.getUTCHours())}:${two(there.getUTCMinutes())} there`, gap(offset, mine), day, stale && seen !== null ? `as of ${monthYear(seen)}` : null]
   return (
     <p data-slot="sender-local-time" className="type-meta text-muted-foreground">
-      {parts.filter(Boolean).join(" // ")}
+      {parts.filter(Boolean).join(" · ")}
     </p>
   )
 }

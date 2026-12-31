@@ -419,7 +419,7 @@ function WritingForm({ initial, onDone, onSaveTemplate }: { initial: ComposerDra
   const openWritingSettings = () => (openSettings("writing"), closeLayer())
 
   const kind = initial.inReplyTo ? "Reply" : /^fwd?:/i.test(initial.subject ?? "") ? "Forward" : "New message"
-  const overline = account ? `${kind} // ${account.displayName}` : kind
+  const overline = account ? `${kind} · ${account.displayName}` : kind
   const sendWord = sendAt === null ? "Send" : "Schedule"
   const demo = core?.kind === "demo" ? <span className="shrink-0 type-caption text-muted-foreground">Demo. Nothing leaves.</span> : null
 
@@ -561,7 +561,7 @@ function WritingForm({ initial, onDone, onSaveTemplate }: { initial: ComposerDra
             <AdaptiveMenuRadioGroup value={accountId} onValueChange={setAccountId}>
               {accounts.map((a: Account) => (
                 <AdaptiveMenuRadioItem key={a.id} value={a.id}>
-                  {a.displayName} // {a.address}
+                  {a.displayName} · {a.address}
                 </AdaptiveMenuRadioItem>
               ))}
             </AdaptiveMenuRadioGroup>
@@ -569,7 +569,7 @@ function WritingForm({ initial, onDone, onSaveTemplate }: { initial: ComposerDra
         ) : undefined
       }
     >
-      {`${account.displayName} // ${account.address}`}
+      {`${account.displayName} · ${account.address}`}
     </FieldRow>
   )
 

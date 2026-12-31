@@ -26,7 +26,7 @@ function QuickCreateRows({ handlers }: { handlers: CreateHandlers }) {
   return (
     <DropdownMenuGroup>
       {/* The way in differs by device: a long press on touch, a right-click with a pointer. */}
-      <DropdownMenuLabel>{frame.phone ? "Create // long press" : "Create // right-click"}</DropdownMenuLabel>
+      <DropdownMenuLabel>{frame.phone ? "Create · long press" : "Create · right-click"}</DropdownMenuLabel>
       {VERTICALS.filter((v) => !member || v.id === "mail").map((v) => (
         <DropdownMenuItem key={v.id} onClick={handlers[v.id]}>
           <Icon name={v.id === "mail" ? v.create.icon : v.icon} />

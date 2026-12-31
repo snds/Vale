@@ -88,7 +88,7 @@ export function NotesView() {
   // What the shell says about this screen (ADR-0083): the folder as the place; the relay's state, and when a note here was last edited.
   useScreenPlace(placeName)
   const edited = notes.reduce((latest, n) => Math.max(latest, n.updated), 0)
-  useScreenFact([RELAY_FACT[sync.status], edited ? `edited ${factTime(edited)}` : null].filter(Boolean).join(" // "))
+  useScreenFact([RELAY_FACT[sync.status], edited ? `edited ${factTime(edited)}` : null].filter(Boolean).join(" · "))
   useRefresh(refetch)
   // A relay that refused or failed (brief N1; channel 4): one critical banner over Notes, with the way to fix it.
   const banner = useMemo(
@@ -99,7 +99,7 @@ export function NotesView() {
   // The page head opens the folders and tags wherever the sidebar does not list them (brief X1).
   const switching = useSectionSwitcher("Change folder or tag.")
   const headName = place.folder.kind === "all" ? "Notes" : placeName
-  const overline = [headName, tag ? `#${tag}` : null, isPending || error ? null : formatNavCount(notes.length)].filter(Boolean).join(" // ")
+  const overline = [headName, tag ? `#${tag}` : null, isPending || error ? null : formatNavCount(notes.length)].filter(Boolean).join(" · ")
 
   const empty = <NotesEmpty place={place.folder.kind} name={placeName} tag={tag} onImport={openNotesImport} />
   const body =
@@ -172,7 +172,7 @@ export function NotesView() {
               )
             }
             below={
-              <SectionSwitcher state={switching} overline={["Notes", place.folder.kind === "all" ? null : placeName, tag ? `#${tag}` : null].filter(Boolean).join(" // ")} title="Folders">
+              <SectionSwitcher state={switching} overline={["Notes", place.folder.kind === "all" ? null : placeName, tag ? `#${tag}` : null].filter(Boolean).join(" · ")} title="Folders">
                 <NotesNav layer more={switching.sheet} />
               </SectionSwitcher>
             }
@@ -190,11 +190,11 @@ export function NotesView() {
 
 /** The empty list, by where it is (brief 5.2). */
 function NotesEmpty({ place, name, tag, onImport }: { place: "all" | "pinned" | "folder" | "archive"; name: string; tag: string | null; onImport: () => void }) {
-  if (tag) return <EmptyState overline={`#${tag} // 00`} title="No notes match." />
-  if (place === "archive") return <EmptyState overline="Archive // 00" title="No archived notes." />
-  if (place === "pinned") return <EmptyState overline="Pinned // 00" title="Nothing pinned." body="Pin a note from its menu to keep it here." />
-  if (place === "folder") return <EmptyState overline={`${name} // 00`} title={`No notes in ${name} yet.`} body="They join when they match." />
-  return <EmptyState overline="Notes // 00" title="No notes yet." body="Start one, or bring them in from another app." actionLabel="Import" onAction={onImport} />
+  if (tag) return <EmptyState overline={`#${tag}`} title="No notes match." />
+  if (place === "archive") return <EmptyState overline="Archive" title="No archived notes." />
+  if (place === "pinned") return <EmptyState overline="Pinned" title="Nothing pinned." body="Pin a note from its menu to keep it here." />
+  if (place === "folder") return <EmptyState overline={name} title={`No notes in ${name} yet.`} body="They join when they match." />
+  return <EmptyState overline="Notes" title="No notes yet." body="Start one, or bring them in from another app." actionLabel="Import" onAction={onImport} />
 }
 
 /** Tiles in even columns (brief N1): 2 on a phone or beside an open note, 3 at medium width, 4 on a desktop. */

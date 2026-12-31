@@ -8,10 +8,9 @@ import { SVG_MIME } from "@/lib/sketch"
 import { type ViewerImage, useImageViewer } from "./image-viewer-store"
 
 const EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", [SVG_MIME]: "svg" }
-const two = (n: number) => String(n).padStart(2, "0")
 
 /**
- * A note's images full screen, at every width (ADR-0067, ADR-0108; brief N4): IMAGE 02 // 05 over
+ * A note's images full screen, at every width (ADR-0067, ADR-0108; brief N4): IMAGE 02 · 05 over
  * the description, then Actual size, Save and Close. Previous and next are neutral float buttons
  * at the sides on a desktop and at the start of the bottom row on a phone; a swipe and ← → do the same.
  */
@@ -77,7 +76,7 @@ function Viewer({ images, at }: { images: ViewerImage[]; at: number }) {
       <div className="image-viewer-head">
         <SheetHeader>
           <SheetOverline>
-            Image {two(at + 1)} // {two(images.length)}
+            Image {at + 1} of {images.length}
           </SheetOverline>
           <SheetTitle>{image.alt || "No description yet"}</SheetTitle>
           <span className="sr-only">

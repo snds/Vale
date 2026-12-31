@@ -62,7 +62,7 @@ const named = (title: string) => title.trim() || "note"
  * The note (brief N2; Mobile / 15, Desktop / 11's detail column). Its props
  * are kept for the places that open a note from outside the list (Search).
  *
- * - **Top line:** `NOTE // EDITED 08:40`, with `// SHARED` or `// LOCKED`;
+ * - **Top line:** `NOTE · EDITED 08:40`, with `// SHARED` or `// LOCKED`;
  *   on a desktop, who else is here and the note's toolbar: Pin, Remind,
  *   Color, More. On a phone the top bar's More opens one sheet with all of it.
  * - **The title** as its own field, then the chips (the reminder, links,
@@ -332,7 +332,7 @@ export function NoteDetailPane({ id, fresh, onClosed }: { id: string; fresh: boo
     `Edited ${rowTime(note.updated)}`,
     ...(guest ? ["Shared", guestMode === "edit" ? "You can edit" : "You can read"] : shared ? ["Shared"] : note.locked ? ["Locked"] : []),
     ...(current?.archived ? ["Archived"] : []),
-  ].join(" // ")
+  ].join(" · ")
 
   const top = (
     <>

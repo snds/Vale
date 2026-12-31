@@ -57,7 +57,7 @@ const BAR: Record<CalendarEventTone, string> = {
 export type CalendarEventProps = Omit<useRender.ComponentProps<"button">, "children" | "title" | "className"> & {
   /** Default `neutral`. */
   tone?: CalendarEventTone
-  /** When, in the meta role ("16:30 – 17:15", "All day", "WED 11.18 // 16:30 – 17:15"). */
+  /** When, in the meta role ("16:30 – 17:15", "All day", "WED 11.18 · 16:30 – 17:15"). */
   time: React.ReactNode
   /** What, in ui/emphasis ("Dentist"). */
   title: React.ReactNode

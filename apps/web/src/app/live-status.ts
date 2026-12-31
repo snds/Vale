@@ -91,7 +91,7 @@ export function useLiveStatus(): LiveStatus | null {
     const several = sending.items.length > 1
     const subject = sending.newest.draft.subject.trim() || "(no subject)"
     // An overline counts in three digits; the spoken sentence keeps the plain number (Vale 6).
-    const what = several ? `Sending // ${formatNavCount(sending.items.length)} messages` : "Sending"
+    const what = several ? `Sending · ${formatNavCount(sending.items.length)} messages` : "Sending"
     return {
       kind: "sending",
       tone: "live",
@@ -108,23 +108,23 @@ export function useLiveStatus(): LiveStatus | null {
   if (!online) {
     const at = lastSynced(accounts)
     const since = at ? `Last synced ${at}` : "Not synced yet"
-    return { kind: "offline", tone: "neutral", meta: "Offline", title: since, line: `Offline // ${since}`, announce: `Offline. ${since}.` }
+    return { kind: "offline", tone: "neutral", meta: "Offline", title: since, line: `Offline · ${since}`, announce: `Offline. ${since}.` }
   }
   const failing = accounts.filter((a) => a.lastError)
   if (failing.length) {
     const who = failing.length === 1 ? failing[0]!.displayName : count(failing.length, "account")
     const at = failing.length === 1 && failing[0]!.lastSync !== null ? factTime(failing[0]!.lastSync) : null
-    const line = `${who} // Not syncing${at ? ` since ${at}` : ""}`
+    const line = `${who} · Not syncing${at ? ` since ${at}` : ""}`
     return { kind: "not-syncing", tone: "critical", meta: who, title: `Not syncing${at ? ` since ${at}` : ""}`, line, announce: `${who} stopped syncing${at ? ` at ${at}` : ""}.` }
   }
   const first = accounts.filter((a) => a.lastSync === null)
   if (first.length) {
-    const line = `First sync // ${names(first)}`
+    const line = `First sync · ${names(first)}`
     return { kind: "first-sync", tone: "live", meta: line, title: "Fetching mail", line, announce: `First sync of ${names(first)}. Fetching mail.` }
   }
   if (checking && accounts.length) {
     const title = `Checking ${count(accounts.length, "account")}`
-    return { kind: "checking", tone: "live", meta: `Syncing // ${names(accounts)}`, title, line: `Checking // ${formatNavCount(accounts.length)} ${accounts.length === 1 ? "account" : "accounts"}`, announce: `${title} for new mail.` }
+    return { kind: "checking", tone: "live", meta: `Syncing · ${names(accounts)}`, title, line: `Checking · ${formatNavCount(accounts.length)} ${accounts.length === 1 ? "account" : "accounts"}`, announce: `${title} for new mail.` }
   }
   return null
 }

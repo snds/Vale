@@ -5,7 +5,7 @@ import { LineStatus } from "./status"
 
 /**
  * The desktop's top line (ADR-0083): where you are at the start, as
- * SECTION // PLACE with every part but the last a way back, and the screen's
+ * SECTION · PLACE with every part but the last a way back, and the screen's
  * own fact at the end, after whatever is live (ADR-0086, app/status.tsx).
  * The view sets the place and the fact (`useScreenPlace`, `useScreenFact`). At medium width the frame puts a pushed detail's back
  * button in the leading slot by itself.

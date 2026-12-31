@@ -53,7 +53,7 @@ export function NothingPlanned() {
 /** A list of cards under one section header. */
 function CardSection({ title, count, loading, children, empty, after }: { title: string; count?: number; loading: boolean; children: ReactNode; empty: boolean; after?: ReactNode }) {
   return (
-    <section className="flex flex-col gap-4" aria-label={title.replace(" // ", ", ")} aria-busy={loading || undefined}>
+    <section className="flex flex-col gap-4" aria-label={title.replace(" · ", ", ")} aria-busy={loading || undefined}>
       <SectionHeader title={title} count={loading ? undefined : count} />
       {loading ? (
         <CardSkeletons />
@@ -105,7 +105,7 @@ export function DayCards({ day, today, occurrences, coming, ctx, loading, onMore
 
 /**
  * Upcoming (Desktop / 07's list): from today for `days` days, one list of cards with no day headers,
- * as Desktop / 07 draws it (Vale 45): each card's mono line carries its day ("THU 11.12 // 12:30 –
+ * as Desktop / 07 draws it (Vale 45): each card's mono line carries its day ("THU 11.12 · 12:30 –
  * 13:30"), so a header would say the date twice. A free today says "Nothing planned today" above
  * the rest, so you know where you are. MORE adds 30 days.
  */
@@ -196,7 +196,7 @@ export function WeekCards({ days, today, occurrences, ctx, loading, onKeyDown }:
   )
 }
 
-/** The Week on a phone (brief C1): the seven days as sections down the screen, "Thu 12 // Today", then cards. */
+/** The Week on a phone (brief C1): the seven days as sections down the screen, "Thu 12 · Today", then cards. */
 export function PhoneWeek({ days, today, occurrences, ctx, loading }: { days: Date[]; today: Date; occurrences: Occurrence[]; ctx: CardContext; loading: boolean }) {
   return (
     <div className="flex flex-col gap-6" data-slot="week-sections">
@@ -204,7 +204,7 @@ export function PhoneWeek({ days, today, occurrences, ctx, loading }: { days: Da
         const list = dayOrder(eventsOn(occurrences, d))
         const name = `${d.toLocaleDateString(undefined, { weekday: "short" })} ${String(d.getDate()).padStart(2, "0")}`
         return (
-          <CardSection key={d.toDateString()} title={sameDay(d, today) ? `${name} // Today` : name} count={list.length} loading={loading} empty={list.length === 0}>
+          <CardSection key={d.toDateString()} title={sameDay(d, today) ? `${name} · Today` : name} count={list.length} loading={loading} empty={list.length === 0}>
             {list.map((o) => (
               <EventCard key={occurrenceKey(o)} o={o} ctx={ctx} />
             ))}

@@ -11,11 +11,8 @@ onlyBuiltDependencies:
 # release as the direct ones, and off releases younger than two weeks.
 overrides:
   # The shared design system (ADR-0052): @unicron/ui pins its tokens by
-  # version, which isn't on a registry; point it at the same tarball.
-  # Both packages install from the Unicron 1.1.0 release tarballs, kept in
-  # vendor/unicron/ (ADR-0082, ADR-0116); apps/web/package.json names the
-  # same two files.
-  # Swap to the @unicron/ui and @unicron/tokens release URLs, and delete vendor/unicron/.
-  "@unicron/tokens": file:vendor/unicron/unicron-tokens-1.1.0.tgz
+  # version, which isn't on a registry; point it at the same release tarball
+  # apps/web/package.json names (ADR-0120). Change both when Unicron moves.
+  "@unicron/tokens": https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%402.7.0/unicron-tokens-2.7.0.tgz
   "@tiptap/extension-bubble-menu": 3.31.3
   "@tiptap/extension-floating-menu": 3.31.3

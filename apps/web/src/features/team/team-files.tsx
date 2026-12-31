@@ -56,7 +56,7 @@ export function OwnerFiles({ shareId, threadId, readOnly = false }: { shareId: s
             <li key={a.id} data-role="team-file">
               <FileChip
                 name={a.filename}
-                size={`${formatSize(a.size)} // ${on ? "Shared" : "Only you"}`}
+                size={`${formatSize(a.size)} · ${on ? "Shared" : "Only you"}`}
                 busy={busy === a.id}
                 critical={big ? "Over 10 MB, too big to share" : undefined}
                 action={

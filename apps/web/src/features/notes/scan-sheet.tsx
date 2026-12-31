@@ -8,7 +8,6 @@ import { findPage, FULL, loadPhoto, type Pt, type Quad, type ScanLook, straighte
 const CORNERS = ["Top left", "Top right", "Bottom right", "Bottom left"] as const
 const PREVIEW_SIDE = 800
 const clamp = (v: number) => Math.min(1, Math.max(0, v))
-const two = (n: number) => String(n).padStart(2, "0")
 const kb = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
 
 /**
@@ -143,7 +142,7 @@ function Scanner({ onClose, onDone }: { onClose: () => void; onDone: (pages: Fil
         onOpenChange={(o) => !o && void requestClose()}
         size="viewer"
         height="full"
-        overline={`Scan // page ${two(pages.length + 1)}`}
+        overline={`Scan · page ${pages.length + 1}`}
         title="Scan a document"
         closeOnOutsideClick={false}
         footer={footer}
@@ -174,7 +173,7 @@ function Scanner({ onClose, onDone }: { onClose: () => void; onDone: (pages: Fil
           )}
           {pages.length > 0 && (
             <section className="scan-pages" aria-label="Scanned pages">
-              <span className="type-overline text-muted-foreground">Pages // {formatNavCount(pages.length)}</span>
+              <span className="type-overline text-muted-foreground">Pages · {formatNavCount(pages.length)}</span>
               <ol>
                 {pages.map((p, i) => (
                   <li key={p.thumb}>

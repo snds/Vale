@@ -9,7 +9,7 @@ import { create } from "zustand"
 interface ScreenState {
   /** The place inside the section: the breadcrumb's last part, and the phone's small title once the page has scrolled. */
   place: string | null
-  /** The screen's own fact, at the end of the status line ("Synced // 09:16"). */
+  /** The screen's own fact, at the end of the status line ("Synced · 09:16"). */
   fact: string | null
   /** The phone's place strip, shown in the bottom row once the page has scrolled and nothing is live. */
   strip: { meta: string; title: string } | null
