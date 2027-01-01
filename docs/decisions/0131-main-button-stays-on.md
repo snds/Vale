@@ -1,4 +1,4 @@
-# ADR-0130 · A form's main button stays on, and marks what is missing
+# ADR-0131 · A form's main button stays on, and marks what is missing
 
 - **Status:** Accepted. Sean's rule for every app (SEA-217).
 - **Date:** 2027-01-01

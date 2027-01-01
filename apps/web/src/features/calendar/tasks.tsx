@@ -185,7 +185,7 @@ function usePlan(task: NoteTask, onOpen: (eventId: string, start: number) => voi
   const minutes = Math.max(15, Math.round((to.getTime() - from.getTime()) / 60_000))
 
   const submit = async () => {
-    // Each already says so where it stands; the form puts focus there (ADR-0130).
+    // Each already says so where it stands; the form puts focus there (ADR-0131).
     if (endError || !writable.length) return
     setBusy(true)
     setError(null)

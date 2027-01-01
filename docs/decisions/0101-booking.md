@@ -2,7 +2,7 @@
 
 - **Status:** Accepted for the build. It builds on one recorded proposal for Sean, DC7 (Tasks and Booking links are places of Calendar), recorded in [ADR-0084](0084-places.md); the brief's pick stands until he answers (Q13).
 - **Date:** 2026-11-14
-- **Changed by:** [ADR-0130](0130-main-button-stays-on.md): Book and Move stay on.
+- **Changed by:** [ADR-0131](0131-main-button-stays-on.md): Book and Move stay on.
 - **Builds on:** [ADR-0026](0026-scheduling-links.md) (scheduling links and their public page), [ADR-0031](0031-change-a-booking.md) (the booker's own page to move or cancel), [ADR-0084](0084-places.md) (Booking links as a place), [ADR-0086](0086-status.md) (`lib/copy.ts`), [ADR-0087](0087-forms-and-questions.md) (the form layer, the leave guard, `useConfirm`), [ADR-0100](0100-calendar-extras.md) (Tasks, the place beside it).
 - **Design:** brief C7 of the undrawn-areas design. Figma draws none of these screens.
 

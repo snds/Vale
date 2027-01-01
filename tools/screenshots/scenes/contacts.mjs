@@ -323,7 +323,7 @@ export const scenes = [
       await press(app, newContact(app))
       const f = contactForm(app, "New contact")
       const layer = () => page.getByRole("dialog", { name: "Paste a signature" })
-      // SAVE on an empty card: NAME says what a card needs (ADR-0130).
+      // SAVE on an empty card: NAME says what a card needs (ADR-0131).
       await ensureMarks(app, f, f.getByRole("button", { name: "Save", exact: true }), f.getByRole("textbox", { name: "Name", exact: true }), "Add a name, an email or a company.")
       await press(app, paster(app, f))
       await ensureMarks(app, layer(), layer().getByRole("button", { name: "Fill in", exact: true }), layer().getByRole("textbox", { name: "Signature" }), "Paste the signature first.")

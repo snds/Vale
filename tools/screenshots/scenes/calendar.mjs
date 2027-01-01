@@ -1181,7 +1181,7 @@ export const scenes = [
     },
   },
   {
-    // BOOK stays on (ADR-0130): pressed with nothing filled in, the times, NAME and EMAIL each say what is
+    // BOOK stays on (ADR-0131): pressed with nothing filled in, the times, NAME and EMAIL each say what is
     // missing, and focus goes to the first time.
     name: "booking-page-missing",
     path: INTRO,

@@ -1,7 +1,7 @@
 import { useState } from "react"
 
 /**
- * A form's main button stays on (ADR-0130). Pressing it marks each field that
+ * A form's main button stays on (ADR-0131). Pressing it marks each field that
  * is missing or wrong, in words under that field, and puts focus on the first.
  * Nothing is marked before the button is pressed, and a mark goes once its
  * field is right.

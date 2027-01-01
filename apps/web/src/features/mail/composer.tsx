@@ -67,7 +67,7 @@ import { htmlToText, textToHtml } from "./rich-text"
  * - Phone: Send in the top row (held: Send later), Attach and More at the
  *   foot. With Formatting on and the keyboard up, the format bar takes the
  *   foot's place.
- * - Send stays on (ADR-0130). Pressed with nobody to send to, a wrong address,
+ * - Send stays on (ADR-0131). Pressed with nobody to send to, a wrong address,
  *   too much attached or no account, it sends nothing, says which, and puts
  *   focus there.
  */

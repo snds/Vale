@@ -118,7 +118,7 @@ export const closeForm = async (app) => {
   if (await discardQuestion(app.page).count()) await press(app, discardQuestion(app.page).getByRole("button", { name: "Discard", exact: true }))
 }
 /**
- * A form's main button stays on (ADR-0130). Pressing it with something missing marks the field: `words`
+ * A form's main button stays on (ADR-0131). Pressing it with something missing marks the field: `words`
  * under it, and focus in `field`. `form` stays open.
  */
 export const ensureMarks = async (app, form, primary, field, words) => {

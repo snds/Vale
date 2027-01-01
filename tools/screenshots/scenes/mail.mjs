@@ -1440,7 +1440,7 @@ export const scenes = [
       await expectChips(["Marcus Lee, marcus@example.com", "Ana Duarte, ana@example.com", "lena@example.org", "the ferry people, not an address"], "after text that is not an address")
       ensure((await field.locator('[data-slot="chip"][data-tone="critical"]').count()) === 1, "the wrong chip is not the one critical chip")
       ensure(await reason.isVisible(), "the field does not say what is wrong")
-      // Send stays on (ADR-0130): pressed, it sends nothing and puts focus in the field.
+      // Send stays on (ADR-0131): pressed, it sends nothing and puts focus in the field.
       await ensureMarks(app, form, send, to, "Fix or remove the address in red.")
       ensure(await form.isVisible(), "Send sent a message with a wrong address")
       // Ctrl+Enter does not send it either.
@@ -1614,7 +1614,7 @@ export const scenes = [
     },
   },
   {
-    // A wrong address (brief M6): a critical chip and the line under the field. Send stays on (ADR-0130); pressed, it
+    // A wrong address (brief M6): a critical chip and the line under the field. Send stays on (ADR-0131); pressed, it
     // puts focus in the field.
     name: "mail-compose-invalid",
     run: async (app) => {
@@ -1636,7 +1636,7 @@ export const scenes = [
     },
   },
   {
-    // Nobody to send to (ADR-0130): Send is on; pressed, To says so and takes focus. Someone in To clears it.
+    // Nobody to send to (ADR-0131): Send is on; pressed, To says so and takes focus. Someone in To clears it.
     name: "mail-compose-nobody",
     run: async (app) => {
       const form = await compose(app)

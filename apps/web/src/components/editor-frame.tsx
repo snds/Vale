@@ -16,7 +16,7 @@ import { LayerGuardContext, answerLeave, createLayerGuard, useLeaveQuestion } fr
  * - **The phone's shells:** the whole screen. Top row: close, the title, the
  *   one primary as a float button.
  *
- * The primary stays on (ADR-0130): pressing it with a field missing marks the
+ * The primary stays on (ADR-0131): pressing it with a field missing marks the
  * field (`useFieldCheck`), and the first one marked takes focus.
  *
  * ⌘ or Ctrl + Enter runs the primary. Esc, the close button and Cancel
@@ -128,7 +128,7 @@ export interface FormPrimary {
   label: string
   /** The phone's float button glyph: `checkmark` unless the form has its own (`send--alt` for mail). */
   icon?: IconName
-  /** Only while there is nothing to press yet (a link still being made). Never for a missing field (ADR-0130). */
+  /** Only while there is nothing to press yet (a link still being made). Never for a missing field (ADR-0131). */
   disabled?: boolean
   /** The save is running: the button keeps its word and shows it. */
   loading?: boolean

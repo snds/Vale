@@ -167,7 +167,7 @@ export const scenes = [
     },
   },
   {
-    // ADD ACCOUNT stays on (ADR-0130): pressed with nothing typed, every field it needs says so at once.
+    // ADD ACCOUNT stays on (ADR-0131): pressed with nothing typed, every field it needs says so at once.
     name: "onboarding-imap-missing",
     scenario: ["no-account", "accounts-addable"],
     sizes: ["desktop", "phone"],
