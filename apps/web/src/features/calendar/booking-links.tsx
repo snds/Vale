@@ -32,6 +32,7 @@ import type { BookingLink, BookingLinkInput, Collection } from "@/core/types"
 import { useConfirm } from "@/lib/confirm"
 import { useCopy } from "@/lib/copy"
 import { useLeaveGuard } from "@/lib/leave-guard"
+import { useFieldCheck } from "@/lib/field-check"
 import { calendarSwatches, swatchSquare } from "@/lib/swatches"
 import { timeRange } from "@/lib/when"
 
@@ -310,8 +311,11 @@ function LinkForm({ link, onDone }: { link?: BookingLink; onDone: () => void }) 
   useLeaveGuard(dirty)
   const endError = minutesOf(end) <= minutesOf(start) ? "End after it starts." : null
   const save = usePimAction((c, input: BookingLinkInput) => c.saveBookingLink(link?.id ?? null, input))
+  const fields = useFieldCheck({ title: !title.trim() && "Give the link a title." })
   const submit = async () => {
     setError(null)
+    // A wrong end and no calendar already say so where they stand.
+    if (!fields.check() || endError || !writable.length) return
     try {
       const l = await save.mutateAsync({ title, minutes, calendarId, dayStart: minutesOf(start), dayEnd: minutesOf(end), weekdaysOnly: weekdays, daysAhead: days, note: note || null })
       toast(link ? `Saved ${l.title}` : `Created ${l.title}`)
@@ -326,13 +330,13 @@ function LinkForm({ link, onDone }: { link?: BookingLink; onDone: () => void }) 
     <FormLayerForm
       overline={link ? "Edit booking link" : "New booking link"}
       title={title.trim() || (link ? "Edit booking link" : "New booking link")}
-      primary={{ label: link ? "Save" : "Create link", disabled: !!endError || !writable.length, loading: save.isPending }}
+      primary={{ label: link ? "Save" : "Create link", loading: save.isPending }}
       error={error}
       onSubmit={() => void submit()}
     >
       <div className="flex flex-col gap-6">
         <p className="type-body text-text-secondary">People pick one of your free times, and it lands in your calendar. Nothing else about your calendar shows.</p>
-        <TextField label="Title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Intro call" data-form-focus="" />
+        <TextField label="Title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Intro call" data-form-focus="" error={fields.error("title")} />
         <div className="flex flex-col">
           <FieldRow
             size={size}
@@ -388,7 +392,7 @@ function LinkForm({ link, onDone }: { link?: BookingLink; onDone: () => void }) 
               <CalendarName calendar={calendar} square={swatchSquare(calendar ? swatches.get(calendar.id) : null)} />
             </FieldRow>
           ) : (
-            <Banner size="compact" tone="critical" body="No calendar takes new events. Add an account with a calendar first." />
+            <Banner data-problem="" tabIndex={-1} size="compact" tone="critical" body="No calendar takes new events. Add an account with a calendar first." />
           )}
         </div>
         <TextField multiline minRows={3} label="Note" helper="Shown on the page. Optional." value={note} onChange={(e) => setNote(e.target.value)} placeholder="On video; I'll send the link." />

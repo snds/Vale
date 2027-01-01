@@ -19,8 +19,8 @@ import { RECIPIENT_PROBLEM, isAddress, pieces, read, write } from "./recipients"
  * - Backspace in the empty input removes the last chip. A pasted list splits
  *   on commas and semicolons.
  * - Text that is not an address becomes a critical chip. The field says why
- *   in a line under its box and through `onProblem`, so the form's primary
- *   can go off and point at that line as its reason.
+ *   in a line under its box, and the form's own check (`hasWrongAddress`)
+ *   keeps the form from going out.
  *
  * The value is the string the old field had ("Ana <ana@x.com>, sam@y.com"),
  * read with `parseRecipients`. What is being typed is its last part, so a
@@ -41,7 +41,7 @@ export function RecipientField({
   label,
   value,
   onChange,
-  onProblem,
+  error,
   placeholder,
   focusFirst = false,
 }: {
@@ -50,8 +50,8 @@ export function RecipientField({
   label: string
   value: string
   onChange: (value: string) => void
-  /** Told the reason while a chip is not an address, and null once none is. The field shows it under its box (`recipientProblemId`). */
-  onProblem?: (problem: string | null) => void
+  /** What the form's check says of it (nobody to send to). A chip that is not an address says so first. */
+  error?: string
   placeholder?: string
   /** The form's first focus (the composer's `data-composer-focus`). */
   focusFirst?: boolean
@@ -76,13 +76,6 @@ export function RecipientField({
   }
 
   const wrong = chips.some((c) => !isAddress(c))
-  const told = useRef(onProblem)
-  useEffect(() => {
-    told.current = onProblem
-  })
-  useEffect(() => {
-    told.current?.(wrong ? RECIPIENT_PROBLEM : null)
-  }, [wrong])
 
   const [active, setActive] = useState(0)
   const [dismissed, setDismissed] = useState<string | null>(null)
@@ -142,7 +135,7 @@ export function RecipientField({
           }}
           isInvalid={(v) => !isAddress(v)}
           invalid={wrong}
-          error={wrong ? RECIPIENT_PROBLEM : undefined}
+          error={wrong ? RECIPIENT_PROBLEM : error}
           placeholder={chips.length ? undefined : placeholder}
           renderChip={(v, chip) => <Person value={v} invalid={chip.invalid} onRemove={chip.locked ? undefined : chip.remove} />}
           role="combobox"

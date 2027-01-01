@@ -3,6 +3,7 @@ import { cloneElement, useRef, useState, type ReactElement, type ReactNode } fro
 import { AdaptivePopover, Button, TextField, type AdaptivePopoverProps } from "@unicron/ui"
 import { dateInput, fromInputs, secs, startOfDay, timeInput } from "@/features/calendar/dates"
 import { useNowSecs } from "@/hooks/use-now"
+import { useFieldCheck } from "@/lib/field-check"
 
 import { MonthGrid } from "./month-grid"
 
@@ -120,8 +121,10 @@ function DateTimeBody({ action, note, value, onPick }: { action: string; note?: 
   const [today] = useState(() => startOfDay(new Date()))
   const at = /^\d\d:\d\d/.test(time) ? secs(fromInputs(dateInput(day), time)) : null
   const tooSoon = at !== null && at <= now + 60
+  const fields = useFieldCheck({ time: at === null && "Pick a time." })
   return (
     <form
+      noValidate
       className="flex flex-col gap-4"
       // React events cross portals: keep the keys from reaching a form around the trigger (the composer).
       // Escape goes on: it closes this layer.
@@ -129,7 +132,7 @@ function DateTimeBody({ action, note, value, onPick }: { action: string; note?: 
       onSubmit={(e) => {
         e.preventDefault()
         e.stopPropagation()
-        if (at === null || tooSoon) return field.current?.focus()
+        if (!fields.check() || at === null || tooSoon) return field.current?.focus()
         onPick(at)
       }}
     >
@@ -145,7 +148,7 @@ function DateTimeBody({ action, note, value, onPick }: { action: string; note?: 
           setMonth(d)
         }}
       />
-      <TextField ref={field} label="Time" type="time" required value={time} onChange={(e) => setTime(e.target.value)} error={tooSoon ? "Pick a time at least a minute from now." : undefined} />
+      <TextField ref={field} label="Time" type="time" required value={time} onChange={(e) => setTime(e.target.value)} error={tooSoon ? "Pick a time at least a minute from now." : fields.error("time")} />
       {note && <p className="type-caption text-text-secondary">{note}</p>}
       <Button type="submit" block>
         {action}

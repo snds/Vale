@@ -4,6 +4,7 @@ import { FormLayer, FormLayerForm } from "@/components/editor-frame"
 import { TextField, toast } from "@unicron/ui"
 import { usePimAction } from "@/core/queries"
 import { useLeaveGuard } from "@/lib/leave-guard"
+import { useFieldCheck } from "@/lib/field-check"
 
 import { useSavingSet } from "./use-sets"
 
@@ -27,9 +28,10 @@ function SetNameFields({ onDone }: { onDone: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const save = usePimAction((c, name: string) => c.saveCalendarSet(name))
   useLeaveGuard(name.trim() !== "")
+  const fields = useFieldCheck({ name: !name.trim() && "Give the set a name." })
   const submit = () => {
+    if (!fields.check()) return
     const set = name.trim()
-    if (!set) return
     setError(null)
     save.mutate(set, {
       onSuccess: () => {
@@ -41,9 +43,9 @@ function SetNameFields({ onDone }: { onDone: () => void }) {
     })
   }
   return (
-    <FormLayerForm overline="New set" title={name.trim() || "New set"} primary={{ label: "Save set", disabled: !name.trim(), loading: save.isPending }} error={error} onSubmit={submit}>
+    <FormLayerForm overline="New set" title={name.trim() || "New set"} primary={{ label: "Save set", loading: save.isPending }} error={error} onSubmit={submit}>
       <p className="type-body text-text-secondary">The calendars showing now, under one name. Picking the set shows exactly those again.</p>
-      <TextField label="Set name" value={name} onChange={(e) => setName(e.target.value)} data-form-focus="" autoComplete="off" />
+      <TextField label="Set name" value={name} onChange={(e) => setName(e.target.value)} data-form-focus="" autoComplete="off" error={fields.error("name")} />
     </FormLayerForm>
   )
 }

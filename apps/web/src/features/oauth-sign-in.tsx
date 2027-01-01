@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Icon, type IconName, Banner, Button, Skeleton, TextField } from "@unicron/ui"
 import { getCoreClient } from "@/core/client"
 import type { Account, OAuthClientInfo, OAuthIssuer } from "@/core/types"
+import { focusFirstProblem, useFieldCheck } from "@/lib/field-check"
 
 import { AccountFormEnd, AccountFormTop, FormFailed } from "./onboarding/add-form"
 import { useAddPlace } from "./onboarding/add-place"
@@ -183,6 +184,7 @@ function ClientForm({ issuer, copy, current, onClose }: { issuer: OAuthIssuer; c
   const { block } = useAddPlace()
   const [clientId, setClientId] = useState("")
   const [secret, setSecret] = useState("")
+  const fields = useFieldCheck({ clientId: !clientId.trim() && `Enter the ${copy.clientIdLabel.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}.` })
   const qc = useQueryClient()
   const save = useMutation({
     mutationFn: async (value: { clientId: string; clientSecret: string | null } | null) => (await getCoreClient()).setOAuthClient(issuer, value),
@@ -192,7 +194,16 @@ function ClientForm({ issuer, copy, current, onClose }: { issuer: OAuthIssuer; c
     },
   })
   return (
-    <form aria-label={`Your own ${copy.clientNoun}`} className="flex flex-1 flex-col gap-8" onSubmit={(e) => (e.preventDefault(), save.mutate({ clientId: clientId.trim(), clientSecret: secret.trim() || null }))}>
+    <form
+      aria-label={`Your own ${copy.clientNoun}`}
+      noValidate
+      className="flex flex-1 flex-col gap-8"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (fields.check()) save.mutate({ clientId: clientId.trim(), clientSecret: secret.trim() || null })
+        else focusFirstProblem(e.currentTarget)
+      }}
+    >
       {!current && (
         <p className="type-body text-text-body" role="status">
           {copy.noClient}
@@ -202,7 +213,7 @@ function ClientForm({ issuer, copy, current, onClose }: { issuer: OAuthIssuer; c
         <TextField
           id="oauth-client-id"
           label={copy.clientIdLabel}
-          required
+          error={fields.error("clientId")}
           autoComplete="off"
           placeholder={copy.clientIdPlaceholder}
           value={clientId}

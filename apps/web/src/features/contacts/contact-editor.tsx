@@ -24,6 +24,7 @@ import {
 import { getCoreClient } from "@/core/client"
 import { useAccounts, useCollections, useContactLabels, usePimAction } from "@/core/queries"
 import type { Account, Collection, ContactField, ContactInput } from "@/core/types"
+import { NOT_EMAIL, focusFirstProblem, isEmail, useFieldCheck } from "@/lib/field-check"
 import { leaveThen, useLeaveGuard } from "@/lib/leave-guard"
 
 import { birthdayLabel, contactInitials, fieldLabel } from "./contact-format"
@@ -116,13 +117,21 @@ function useContactForm(state: ContactEditorState, onSaved: (id: string) => void
   const [chosen, setBook] = useState(initial.bookId ?? "")
   const bookId = chosen || writable[0]?.id || ""
   const [error, setError] = useState<string | null>(null)
+  const [pressed, setPressed] = useState(false)
   // Phone numbers are checked once their field is left, or on SAVE; a number the card already had is never questioned.
   const [checked, setChecked] = useState<Set<number>>(() => new Set())
-  const [tried, setTried] = useState(false)
+  const nobody = !fullName.trim() && !org.trim() && !emails.some((e) => e.value.trim())
+  const knownEmails = new Set((initial.emails ?? []).map((e) => e.value))
+  const wrongEmail = (e: ContactField) => !!e.value.trim() && !knownEmails.has(e.value) && !isEmail(e.value)
+  const fields = useFieldCheck({
+    name: nobody && "Add a name, an email or a company.",
+    emails: emails.some(wrongEmail) && NOT_EMAIL,
+    year: !yearOk && "Four digits, such as 1990.",
+  })
   const known = new Set((initial.phones ?? []).map((p) => p.value))
   const phoneError = (i: number) => {
     const v = phones[i]?.value.trim() ?? ""
-    if (!v || known.has(phones[i]!.value) || !(tried || checked.has(i))) return undefined
+    if (!v || known.has(phones[i]!.value) || !(pressed || checked.has(i))) return undefined
     return PHONE_OK.test(v) ? undefined : PHONE_RULE
   }
   const wrongPhone = phones.some((p) => {
@@ -184,8 +193,8 @@ function useContactForm(state: ContactEditorState, onSaved: (id: string) => void
 
   const submit = async () => {
     setError(null)
-    setTried(true)
-    if (wrongPhone || !yearOk) return
+    setPressed(true)
+    if (!fields.check() || wrongPhone) return
     if (!bookId) return setError("There's no address book you can write to.")
     const input: ContactInput = {
       bookId,
@@ -231,7 +240,9 @@ function useContactForm(state: ContactEditorState, onSaved: (id: string) => void
     setBirthdayDay,
     birthdayYear,
     setBirthdayYear,
-    yearError: tried && !yearOk ? "Four digits, such as 1990." : undefined,
+    nameError: fields.error("name"),
+    emailError: (i: number) => (wrongEmail(emails[i]!) ? fields.error("emails") : undefined),
+    yearError: fields.error("year"),
     note,
     setNote,
     labels,
@@ -291,9 +302,10 @@ function PaneForm({ state, onSaved }: { state: ContactEditorState; onSaved: (id:
   const name = useRef<HTMLInputElement>(null)
   useEffect(() => name.current?.focus(), [])
   const what = form.isNew ? "New contact" : "Edit contact"
-  const submit = (e: FormEvent) => {
+  const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     void form.submit()
+    focusFirstProblem(e.currentTarget)
   }
   const keys = (e: KeyboardEvent<HTMLFormElement>) => {
     // React's events cross portals: a key in a menu or a popover the form opened is not the form's.
@@ -301,6 +313,7 @@ function PaneForm({ state, onSaved }: { state: ContactEditorState; onSaved: (id:
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
       e.preventDefault()
       void form.submit()
+      focusFirstProblem(e.currentTarget)
     } else if (e.key === "Escape" && !e.defaultPrevented) {
       e.preventDefault()
       // After this key is done: asked at once, the question would open in time to take the same Escape and close.
@@ -312,7 +325,7 @@ function PaneForm({ state, onSaved }: { state: ContactEditorState; onSaved: (id:
     <ColumnHead at="detail" sub={what} actions={<PasteSignature form={form} />} />
     <div className="mx-auto flex w-full max-w-160 flex-col gap-6 px-8 pt-3 pb-8">
       <h2 className="type-lead font-semibold break-words" data-slot="contact-form-title">{form.fullName.trim() || what}</h2>
-      <form className="flex flex-col gap-8" aria-label={what} onSubmit={submit} onKeyDown={keys} data-slot="contact-form">
+      <form noValidate className="flex flex-col gap-8" aria-label={what} onSubmit={submit} onKeyDown={keys} data-slot="contact-form">
         <Fields form={form} nameRef={name} />
         {form.error && <Banner size="compact" tone="critical" body={form.error} />}
         <div className="flex flex-wrap items-center gap-4" role="group" aria-label="Form actions">
@@ -334,7 +347,13 @@ function PasteSignature({ form }: { form: Form }) {
   const [open, setOpen] = useState(false)
   const [miss, setMiss] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const body = useRef<HTMLDivElement>(null)
   const fill = async () => {
+    if (!form.pasted.trim()) {
+      setMiss("Paste the signature first.")
+      if (body.current) focusFirstProblem(body.current)
+      return
+    }
     setBusy(true)
     try {
       const failed = await form.fillFrom()
@@ -359,12 +378,13 @@ function PasteSignature({ form }: { form: Form }) {
       }
     >
       <div
+        ref={body}
         className="flex flex-col gap-4"
         // A key here is the popover's: Enter makes a new line, Esc closes the popover and not the form.
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
             e.preventDefault()
-            if (form.pasted.trim()) void fill()
+            void fill()
           }
           e.stopPropagation()
         }}
@@ -380,7 +400,7 @@ function PasteSignature({ form }: { form: Form }) {
           onChange={(e) => (form.setPasted(e.target.value), setMiss(null))}
           autoFocus
         />
-        <Button type="button" block disabled={!form.pasted.trim()} loading={busy} onClick={() => void fill()}>
+        <Button type="button" block loading={busy} onClick={() => void fill()}>
           Fill in
         </Button>
       </div>
@@ -427,7 +447,7 @@ function Fields({ form, nameRef }: { form: Form; nameRef?: Ref<HTMLInputElement>
           )}
         </div>
       </div>
-      <TextField ref={nameRef} label="Name" autoComplete="name" value={form.fullName} onChange={(e) => form.setFullName(e.target.value)} data-form-focus="" />
+      <TextField ref={nameRef} label="Name" autoComplete="name" value={form.fullName} onChange={(e) => form.setFullName(e.target.value)} data-form-focus="" error={form.nameError} />
       <div className={phone ? "flex flex-col gap-6" : "grid grid-cols-2 gap-4"}>
         <TextField label="Company" autoComplete="organization" value={form.org} onChange={(e) => form.setOrg(e.target.value)} />
         <TextField label="Job title" autoComplete="organization-title" value={form.title} onChange={(e) => form.setTitle(e.target.value)} />
@@ -557,7 +577,7 @@ function FieldList({ kind, form }: { kind: "email" | "phone"; form: Form }) {
           value={f.value}
           onChange={(e) => set(i, { value: e.target.value })}
           onBlur={() => !email && form.checkPhone(i)}
-          error={email ? undefined : form.phoneError(i)}
+          error={email ? form.emailError(i) : form.phoneError(i)}
           trailing={
             <>
               <AdaptiveMenu

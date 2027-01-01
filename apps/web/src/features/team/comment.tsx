@@ -1,6 +1,7 @@
 import { useId, useState } from "react"
 
 import { Button, IconButton, InitialTile, TextField } from "@unicron/ui"
+import { focusFirstProblem, useFieldCheck } from "@/lib/field-check"
 
 import { initials } from "../mail/format"
 import { rowTime } from "../mail/row-time"
@@ -70,13 +71,16 @@ export function CommentThread({
   const [text, setText] = useState("")
   const [busy, setBusy] = useState(false)
   const captionId = useId()
-  const post = async () => {
+  const fields = useFieldCheck({ text: !text.trim() && "Write something first." })
+  const post = async (form: HTMLFormElement | null) => {
     const said = text.trim()
-    if (!said || busy) return
+    if (busy) return
+    if (!fields.check()) return form && focusFirstProblem(form)
     setBusy(true)
     try {
       await onAdd(said)
       setText("")
+      fields.reset()
     } finally {
       setBusy(false)
     }
@@ -97,7 +101,7 @@ export function CommentThread({
           className="flex flex-col gap-2"
           onSubmit={(e) => {
             e.preventDefault()
-            void post()
+            void post(e.currentTarget)
           }}
         >
           <TextField
@@ -108,11 +112,12 @@ export function CommentThread({
             placeholder={placeholder}
             value={text}
             onChange={(e) => setText(e.target.value)}
+            error={fields.error("text")}
             onKeyDown={(e) => {
               // ⌘ or Ctrl + Return adds it, as a form's yes (brief 4.0); Return makes a new line.
               if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
                 e.preventDefault()
-                void post()
+                void post(e.currentTarget.form)
               }
             }}
           />
@@ -120,7 +125,7 @@ export function CommentThread({
             <p id={captionId} className="type-caption text-muted-foreground">
               {caption}
             </p>
-            <Button type="submit" variant="secondary" size="sm" disabled={!text.trim()} loading={busy} aria-keyshortcuts="Control+Enter Meta+Enter">
+            <Button type="submit" variant="secondary" size="sm" loading={busy} aria-keyshortcuts="Control+Enter Meta+Enter">
               {addLabel}
             </Button>
           </div>

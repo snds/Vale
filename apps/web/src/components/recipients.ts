@@ -5,10 +5,8 @@ import type { Address } from "@/core/types"
  * and the event form already held, "Ana <ana@x.com>, sam@y.com".
  */
 
-/** The reason a form's primary gives while a chip is wrong. */
+/** What the field says under its box while a chip is wrong. */
 export const RECIPIENT_PROBLEM = "Fix or remove the address in red."
-/** The id of the line under a recipient field that says so (the chip field's own help line), for the primary's `aria-describedby`. */
-export const recipientProblemId = (fieldId: string) => `${fieldId}-help`
 
 const SEPARATORS = /[,;\n]/
 export const pieces = (text: string) => text.split(SEPARATORS).map((p) => p.trim()).filter(Boolean)

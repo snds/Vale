@@ -1,5 +1,5 @@
 // Mail: the lanes, a conversation, reading and writing. Search is in search.mjs.
-import { area, button, closeForm, tabBar, discardQuestion, ensure, formatBar, formLayer, formPrimary, goBack, groups, headSays, headTitle, liveEnd, sidebar, leaveLayer, oneCurrent, pick, press, switcher, switcherLayer, toastGone } from "./helpers.mjs"
+import { area, button, closeForm, tabBar, discardQuestion, ensure, ensureMarks, formatBar, formLayer, formPrimary, goBack, groups, headSays, headTitle, liveEnd, sidebar, leaveLayer, oneCurrent, pick, press, switcher, switcherLayer, toastGone } from "./helpers.mjs"
 import { settings } from "./settings.mjs"
 
 /** Opens a conversation in the Inbox list by its subject. */
@@ -1433,23 +1433,24 @@ export const scenes = [
       await expectChips(["Marcus Lee, marcus@example.com", "Ana Duarte, ana@example.com", "kit@example.org", "lena@example.org"], "after Backspace")
       await press(app, field.getByRole("button", { name: "Remove kit@example.org", exact: true }))
       await expectChips(["Marcus Lee, marcus@example.com", "Ana Duarte, ana@example.com", "lena@example.org"], "after a chip's remove button")
-      ensure(!(await reason.count()) && !(await send.isDisabled()), "Send is off although every chip is an address")
+      ensure(!(await reason.count()), "the field is red although every chip is an address")
       // Text that is not an address: a critical chip, said in words too, and Send gives the reason.
       await to.pressSequentially("the ferry people")
       await to.press("Enter")
       await expectChips(["Marcus Lee, marcus@example.com", "Ana Duarte, ana@example.com", "lena@example.org", "the ferry people, not an address"], "after text that is not an address")
       ensure((await field.locator('[data-slot="chip"][data-tone="critical"]').count()) === 1, "the wrong chip is not the one critical chip")
-      ensure(await send.isDisabled(), "Send is on with a wrong address in the field")
-      ensure(await reason.isVisible(), "Send does not say why it is off")
-      if (!app.phone) ensure((await send.getAttribute("aria-describedby")) === (await reason.getAttribute("id")), "the reason is not tied to Send")
+      ensure(await reason.isVisible(), "the field does not say what is wrong")
+      // Send stays on (ADR-0131): pressed, it sends nothing and puts focus in the field.
+      await ensureMarks(app, form, send, to, "Fix or remove the address in red.")
+      ensure(await form.isVisible(), "Send sent a message with a wrong address")
       // Ctrl+Enter does not send it either.
       await page.keyboard.press("Control+Enter")
       await app.settle()
       ensure(await form.isVisible(), "Ctrl+Enter sent a message with a wrong address")
-      // Backspace removes the wrong one, and Send works again.
+      // Backspace removes the wrong one.
       await to.press("Backspace")
       await app.settle()
-      ensure(!(await reason.count()) && !(await send.isDisabled()), "Send stayed off after the wrong address was removed")
+      ensure(!(await reason.count()), "the field stayed red after the wrong address was removed")
       // The picture: the wrong chip, its reason, and the list open on what is being typed.
       await to.pressSequentially("the ferry people")
       await to.press("Enter")
@@ -1613,8 +1614,8 @@ export const scenes = [
     },
   },
   {
-    // A wrong address (brief M6, 4.0): a critical chip, the line under the field, and Send off with that line as its
-    // reason. On a desktop Send stays in the tab order and says the reason with its name.
+    // A wrong address (brief M6): a critical chip and the line under the field. Send stays on (ADR-0131); pressed, it
+    // puts focus in the field.
     name: "mail-compose-invalid",
     run: async (app) => {
       const { page } = app
@@ -1629,17 +1630,30 @@ export const scenes = [
     assert: async (app) => {
       const { page } = app
       const form = page.getByRole("dialog", { name: "New message" })
-      const reason = form.getByText("Fix or remove the address in red.")
-      const send = sendButton(form)
-      ensure(await reason.isVisible(), "the reason is not on screen")
-      ensure(await send.isDisabled(), "Send is on with a wrong address")
-      ensure((await send.getAttribute("aria-describedby"))?.split(" ").includes(await reason.getAttribute("id")), "Send does not point at its reason")
-      if (!app.phone) ensure(await send.evaluate((el) => (el.focus(), el === document.activeElement)), "Send left the tab order while it is off")
+      await ensureMarks(app, form, sendButton(form), form.getByRole("combobox", { name: "To" }), "Fix or remove the address in red.")
+      ensure(await form.isVisible(), "Send sent a message with a wrong address")
       await page.evaluate(() => document.activeElement?.blur())
     },
   },
   {
-    // Over 25 MB attached (brief M6): the critical line, and Send off with it as its reason. Files dragged over the
+    // Nobody to send to (ADR-0131): Send is on; pressed, To says so and takes focus. Someone in To clears it.
+    name: "mail-compose-nobody",
+    run: async (app) => {
+      const form = await compose(app)
+      const to = form.getByRole("combobox", { name: "To" })
+      await form.getByRole("textbox", { name: "Subject" }).fill("Saturday ferry")
+      await ensureMarks(app, form, sendButton(form), to, "Add someone to send to.")
+      await to.pressSequentially("kit@example.org,")
+      await app.settle()
+      ensure(!(await form.getByText("Add someone to send to.").count()), "To stays marked with someone in it")
+      await to.press("Backspace")
+      await app.settle()
+      ensure(await form.getByText("Add someone to send to.").isVisible(), "To is not marked once it is empty again")
+      await app.page.mouse.move(0, 0)
+    },
+  },
+  {
+    // Over 25 MB attached (brief M6): the critical line. Send stays on; pressed, it goes to the files. Files dragged over the
     // message draw the 2 px primary edge and "Drop to attach" first. The file is made by the scene.
     name: "mail-compose-big",
     run: async (app) => {
@@ -1659,15 +1673,15 @@ export const scenes = [
       const form = page.getByRole("dialog", { name: "New message" })
       const line = form.getByText("31 MB attached. Most servers take 25 MB.")
       const send = sendButton(form)
-      ensure(await send.isDisabled(), "Send is on with 31 MB attached")
-      ensure((await send.getAttribute("aria-describedby"))?.split(" ").includes(await line.getAttribute("id")), "Send does not point at the 25 MB line")
-      if (!app.phone) ensure(await send.evaluate((el) => (el.focus(), el === document.activeElement)), "Send left the tab order while it is off")
+      await press(app, send)
+      ensure((await form.isVisible()) && (await line.isVisible()), "Send sent 31 MB")
+      ensure(await form.getByRole("button", { name: "Remove Ferry terminal photos.zip" }).evaluate((el) => el === document.activeElement), "Send did not go to the file to remove")
       await page.evaluate(() => document.activeElement?.blur())
     },
   },
   {
-    // No account (brief M6): the info notice "Add an account to send." with OPEN ACCOUNTS, and Send off with it as its
-    // reason. OPEN ACCOUNTS leaves for the Accounts section.
+    // No account (brief M6): the info notice "Add an account to send." with OPEN ACCOUNTS. Send stays on; pressed, it
+    // goes to that button. OPEN ACCOUNTS leaves for the Accounts section.
     name: "mail-compose-no-account",
     // Past first run with Not now (ADR-0107): Mail itself, with no account.
     scenario: ["no-account", "first-run-skipped"],
@@ -1677,10 +1691,12 @@ export const scenes = [
       const notice = form.getByRole("status").filter({ hasText: "Add an account to send." })
       ensure(await notice.isVisible(), "no notice says to add an account")
       const send = sendButton(form)
-      ensure(await send.isDisabled(), "Send is on with no account")
-      ensure((await send.getAttribute("aria-describedby"))?.split(" ").includes(await notice.getAttribute("id")), "Send does not point at the notice")
-      if (!app.phone) ensure(await send.evaluate((el) => (el.focus(), el === document.activeElement)), "Send left the tab order while it is off")
-      ensure(await notice.getByRole("button", { name: "Open accounts", exact: true }).isVisible(), "the notice has no Open accounts")
+      const accounts = notice.getByRole("button", { name: "Open accounts", exact: true })
+      ensure(await accounts.isVisible(), "the notice has no Open accounts")
+      await form.getByRole("combobox", { name: "To" }).pressSequentially("kit@example.org,")
+      await press(app, send)
+      ensure(await accounts.evaluate((el) => el === document.activeElement), "Send did not go to Open accounts")
+      await form.getByRole("combobox", { name: "To" }).press("Backspace")
       await page.evaluate(() => document.activeElement?.blur())
       await page.mouse.move(0, 0)
     },
@@ -1764,9 +1780,9 @@ export const scenes = [
       }
       await open()
       const primary = save.getByRole("button", { name: "Save template", exact: true })
-      ensure(await primary.isDisabled(), "Save template is on with no name")
       const name = save.getByRole("textbox", { name: "Name" })
       ensure(await name.evaluate((el) => el === document.activeElement), "the name does not take focus")
+      await ensureMarks(app, save, primary, name, "Give the template a name.")
       await name.fill("Ferry plans")
       await press(app, primary)
       await save.waitFor({ state: "detached" })
@@ -2273,7 +2289,7 @@ export const scenes = [
       await press(app, page.getByRole("button", { name: "Open a link…" }).first())
       const form = page.getByRole("dialog", { name: /Open a shared conversation/ })
       ensure(await form.getByRole("textbox", { name: "Link" }).isVisible(), "the form has no LINK field")
-      ensure(await formPrimary(form, "Open").isDisabled(), "OPEN is on with no link")
+      await ensureMarks(app, form, formPrimary(form, "Open"), form.getByRole("textbox", { name: "Link" }), "Paste the link first.")
     },
   },
   {
@@ -2294,6 +2310,7 @@ export const scenes = [
       ensure((await view.locator('[data-role="team-message"]').count()) === 2, "MESSAGES does not show the two shared messages")
       ensure(!(await page.locator('[data-slot="composer"]:visible').count()), "a shared conversation has a Composer")
       await press(app, tabs.getByRole("tab", { name: /^Comments/ }))
+      await ensureMarks(app, view, view.getByRole("button", { name: "Add comment", exact: true }), view.getByRole("textbox", { name: "Comment" }), "Write something first.")
       await view.getByRole("textbox", { name: "Comment" }).fill("Asked for the minimum order. I'll share their answer here.")
       await press(app, view.getByRole("button", { name: "Add comment", exact: true }))
       ensure((await view.locator('[data-role="team-comment"]').count()) === 2, "ADD COMMENT did not add the comment")

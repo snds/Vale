@@ -8,6 +8,7 @@ import { useSettingSave } from "@/features/settings/save"
 import { SaveFailed } from "@/features/settings/save-failed"
 import { SettingBlock } from "@/features/settings/setting-block"
 import { useConfirm } from "@/lib/confirm"
+import { focusFirstProblem, useFieldCheck } from "@/lib/field-check"
 
 /** What each choice means (brief T7). `remote`: on a gateway, where "this computer" is the server. */
 function choices(remote: boolean): { value: AiProvider; label: string; hint: string }[] {
@@ -184,6 +185,7 @@ function KeyRow({ provider, saved, remote }: { provider: Hosted; saved: boolean;
   const [replacing, setReplacing] = useState(false)
   const [text, setText] = useState("")
   const [error, setError] = useState<string | null>(null)
+  const fields = useFieldCheck({ key: !text.trim() && "Paste the key first." })
   const where = remote ? "the gateway's sealed store" : "your system keychain"
   const submit = () => {
     setError(null)
@@ -192,6 +194,7 @@ function KeyRow({ provider, saved, remote }: { provider: Hosted; saved: boolean;
       {
         onSuccess: () => {
           setText("")
+          fields.reset()
           setReplacing(false)
         },
         onError: (e) => setError(e.message),
@@ -233,7 +236,8 @@ function KeyRow({ provider, saved, remote }: { provider: Hosted; saved: boolean;
       className="flex flex-col gap-3 pt-4 pb-6"
       onSubmit={(e) => {
         e.preventDefault()
-        if (text.trim()) submit()
+        if (fields.check()) submit()
+        else focusFirstProblem(e.currentTarget)
       }}
     >
       <TextField
@@ -245,11 +249,11 @@ function KeyRow({ provider, saved, remote }: { provider: Hosted; saved: boolean;
         value={text}
         onChange={(e) => setText(e.target.value)}
         autoFocus={replacing}
-        error={error ?? undefined}
+        error={fields.error("key") ?? error ?? undefined}
         helper={`${provider === "anthropic" ? "Make one in the Claude Console, under API keys. " : ""}Kept in ${where}, never in Vale's database, and never shown again.`}
       />
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={!text.trim()} loading={setKey.isPending}>
+        <Button type="submit" loading={setKey.isPending}>
           Save
         </Button>
         {replacing && (

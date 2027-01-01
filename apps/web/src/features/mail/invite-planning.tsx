@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query"
-import { useRef, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
 import { Badge, Button, FieldRow, FieldRowAction, FieldRowValue, TextField, toast } from "@unicron/ui"
 import { DatePicker } from "@/components/date-picker"
@@ -7,6 +7,7 @@ import { FormLayer, FormLayerForm } from "@/components/editor-frame"
 import { useMailAction, useOccurrences } from "@/core/queries"
 import type { Invite, Occurrence } from "@/core/types"
 import { useLeaveGuard } from "@/lib/leave-guard"
+import { useFieldCheck } from "@/lib/field-check"
 
 import { dateInput, fromInputs, fromSecs, secs, timeInput } from "../calendar/dates"
 import { displayName } from "./format"
@@ -138,7 +139,6 @@ function ProposeBody({ invite, messageId, onDone }: { invite: Invite; messageId:
   const [to, setTo] = useState(first.to)
   const [note, setNote] = useState("")
   const [error, setError] = useState<string | null>(null)
-  const ends = useRef<HTMLInputElement>(null)
   useLeaveGuard(() => date !== first.date || from !== first.from || to !== first.to || note.trim() !== "")
   const s = secs(fromInputs(date, from))
   const e = secs(fromInputs(date, to))
@@ -147,8 +147,9 @@ function ProposeBody({ invite, messageId, onDone }: { invite: Invite; messageId:
   const clashes = backwards ? [] : busy.filter((o) => !o.allDay && o.start < e && o.end > s && o.eventId !== invite.eventId)
   const propose = useMailAction((c, a: { start: number; end: number; note: string }) => c.proposeTime(messageId, a.start, a.end, a.note || null))
   const organizer = invite.organizer ? displayName(invite.organizer) : "the organizer"
+  const fields = useFieldCheck({ from: !from && "Add a start time.", to: !to && "Add an end time." })
   const submit = async () => {
-    if (backwards) return ends.current?.focus()
+    if (!fields.check() || backwards) return
     setError(null)
     try {
       await propose.mutateAsync({ start: s, end: e, note: note.trim() })
@@ -169,8 +170,8 @@ function ProposeBody({ invite, messageId, onDone }: { invite: Invite; messageId:
         {folio(secs(fromInputs(date)))}
       </FieldRow>
       <div className="grid grid-cols-2 gap-4">
-        <TextField label="Starts" type="time" required value={from} onChange={(ev) => setFrom(ev.target.value)} data-form-focus="" />
-        <TextField ref={ends} label="Ends" type="time" required value={to} onChange={(ev) => setTo(ev.target.value)} error={backwards ? "The new time ends before it starts." : undefined} />
+        <TextField label="Starts" type="time" value={from} onChange={(ev) => setFrom(ev.target.value)} error={fields.error("from")} data-form-focus="" />
+        <TextField label="Ends" type="time" value={to} onChange={(ev) => setTo(ev.target.value)} error={from && to && backwards ? "The new time ends before it starts." : fields.error("to")} />
       </div>
       {!backwards && <YourCalendarRow conflicts={clashes} />}
       <TextField label={`Note to ${organizer}`} multiline minRows={3} helper="Optional" value={note} onChange={(ev) => setNote(ev.target.value)} />

@@ -3,6 +3,7 @@ import { useCallback, useContext, useId, useMemo, useState, type ComponentProps,
 import { FormStrip } from "@/app/status"
 import { Banner, Button, ConfirmDialog, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogOverline, DialogTitle, FloatButton, Sheet, SheetBody, SheetContent, TopBar, useAppFrame, type IconName } from "@unicron/ui"
 import { LayerContext, type Layer } from "./form-layer-context"
+import { focusFirstProblem } from "@/lib/field-check"
 import { LayerGuardContext, answerLeave, createLayerGuard, useLeaveQuestion } from "@/lib/leave-guard"
 
 /**
@@ -14,6 +15,9 @@ import { LayerGuardContext, answerLeave, createLayerGuard, useLeaveQuestion } fr
  *   Footer: Cancel, then the one primary.
  * - **The phone's shells:** the whole screen. Top row: close, the title, the
  *   one primary as a float button.
+ *
+ * The primary stays on (ADR-0131): pressing it with a field missing marks the
+ * field (`useFieldCheck`), and the first one marked takes focus.
  *
  * ⌘ or Ctrl + Enter runs the primary. Esc, the close button and Cancel
  * close it, and ask first when the form holds writing (`useLeaveGuard`).
@@ -124,11 +128,10 @@ export interface FormPrimary {
   label: string
   /** The phone's float button glyph: `checkmark` unless the form has its own (`send--alt` for mail). */
   icon?: IconName
+  /** Only while there is nothing to press yet (a link still being made). Never for a missing field (ADR-0131). */
   disabled?: boolean
   /** The save is running: the button keeps its word and shows it. */
   loading?: boolean
-  /** The id of the line that says why it is off (brief 4.0): the phone's float button points at it. */
-  describedBy?: string
   /** The phone's float button held (the composer's Send later); also Shift+Enter, the context-menu key or a right click. */
   onLongPress?: () => void
   /** What the long press does, in a few words ("Send later"). */
@@ -185,19 +188,21 @@ export function FormLayerForm({
   if (!layer) throw new Error("FormLayerForm must be inside a FormLayer.")
   const { phone, close, titleId } = layer
   const overlineId = title.trim().toLowerCase() === overline.trim().toLowerCase() ? undefined : layer.overlineId
-  const run = () => {
-    if (!primary.disabled && !primary.loading) onSubmit()
+  const run = (form: HTMLFormElement) => {
+    if (primary.disabled || primary.loading) return
+    onSubmit()
+    focusFirstProblem(form)
   }
-  const submit = (e: FormEvent) => {
+  const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    run()
+    run(e.currentTarget)
   }
   const keys = (e: KeyboardEvent<HTMLFormElement>) => {
     onKeyDown?.(e)
     // React's events cross portals: a key in a menu or a question the form opened is not the form's.
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && e.currentTarget.contains(e.target as Node)) {
       e.preventDefault()
-      run()
+      run(e.currentTarget)
     }
   }
   // The overline's first part: what the form is ("Reply · Saturday ferry" is a Reply).
@@ -206,7 +211,7 @@ export function FormLayerForm({
 
   if (phone) {
     return (
-      <form ref={ref} className="flex min-h-0 flex-1 flex-col gap-2" onSubmit={submit} onKeyDown={keys} {...form}>
+      <form ref={ref} noValidate className="flex min-h-0 flex-1 flex-col gap-2" onSubmit={submit} onKeyDown={keys} {...form}>
         <div className="shrink-0 px-4">
           {/* The hairline under the top row, inside the screen's 16 px edges (Mobile / 03, 10, 13). */}
           <div className="pb-2 rule-b">
@@ -223,9 +228,6 @@ export function FormLayerForm({
                   label={primary.label}
                   icon={primary.icon ?? "checkmark"}
                   disabled={primary.disabled || primary.loading}
-                  // Off with a reason: it points at the line that says why (brief 4.0). Unicron's FloatButton
-                  // cannot yet stay a Tab stop while disabled (gap in ADR-0094).
-                  aria-describedby={primary.disabled ? primary.describedBy : undefined}
                   onLongPress={primary.onLongPress}
                   longPressLabel={primary.longPressLabel}
                   aria-keyshortcuts={primary.onLongPress ? "Control+Enter Meta+Enter Shift+Enter" : "Control+Enter Meta+Enter"}
@@ -254,7 +256,7 @@ export function FormLayerForm({
     )
   }
   return (
-    <form ref={ref} className="contents" onSubmit={submit} onKeyDown={keys} {...form}>
+    <form ref={ref} noValidate className="contents" onSubmit={submit} onKeyDown={keys} {...form}>
       {headerActions ? (
         <DialogHeader data-one-line="">
           <DialogTitle id={overlineId ?? titleId}>

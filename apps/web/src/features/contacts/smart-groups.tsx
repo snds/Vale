@@ -7,6 +7,7 @@ import { useContactLabels, usePimAction } from "@/core/queries"
 import type { SmartGroup, SmartGroupInput } from "@/core/types"
 import { getCoreClient } from "@/core/client"
 import { useLeaveGuard } from "@/lib/leave-guard"
+import { useFieldCheck } from "@/lib/field-check"
 
 import { useSmartGroupEditor } from "./open-smart-group"
 
@@ -83,8 +84,10 @@ function SmartGroupForm({ group, onDone }: { group?: SmartGroup; onDone: (picked
   const inUse = labels.map((l) => l.name)
 
   const [error, setError] = useState<string | null>(null)
+  const fields = useFieldCheck({ name: !name.trim() && "Give the group a name." })
   const submit = async () => {
     setError(null)
+    if (!fields.check()) return
     try {
       const g = await save.mutateAsync({
         name,
@@ -126,7 +129,7 @@ function SmartGroupForm({ group, onDone }: { group?: SmartGroup; onDone: (picked
       }
     >
       <p className="type-body text-text-secondary">People join and leave as their cards change. They must match everything you fill in.</p>
-      <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} data-form-focus="" autoComplete="off" />
+      <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} data-form-focus="" autoComplete="off" error={fields.error("name")} />
       <ChipField
         label="Has any of these labels"
         value={picked}

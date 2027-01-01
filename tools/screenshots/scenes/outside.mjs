@@ -1,7 +1,7 @@
 // Outside the app, in the focus frame: first run (brief X8; ADR-0107) and the gateway's door, to sign
 // in or join the team (brief X9; ADR-0112). The demo plays a gateway's door through the scenarios
 // gateway-signin, gateway-join and invitation-ended (apps/web/src/core/demo-scenarios/settings.ts).
-import { button, ensure, press } from "./helpers.mjs"
+import { button, ensure, ensureMarks, press } from "./helpers.mjs"
 
 /** The focus frame's column, while first run shows. */
 const firstRun = (page) => page.getByRole("main", { name: "First run" })
@@ -164,6 +164,21 @@ export const scenes = [
         for (const field of ["Server", "Port", "Security"]) ensure(await box.getByLabel(field, { exact: true }).count(), `${group} has no ${field}`)
       }
       ensure(await page.getByLabel("Calendar server (CalDAV)").count(), "Other (IMAP) does not ask for a calendar server")
+    },
+  },
+  {
+    // ADD ACCOUNT stays on (ADR-0131): pressed with nothing typed, every field it needs says so at once.
+    name: "onboarding-imap-missing",
+    scenario: ["no-account", "accounts-addable"],
+    sizes: ["desktop", "phone"],
+    run: async (app) => {
+      const { page } = app
+      await step2(app, "Other (IMAP)")
+      await ensureMarks(app, page, button(page, "Add account"), page.getByRole("textbox", { name: "Email address" }), "Enter your email address.")
+      ensure(await page.getByText("Enter the password.").isVisible(), "the empty password is not marked")
+      ensure((await page.getByText("Enter the server.").count()) === 2, "the two empty servers are not marked")
+      await page.getByRole("textbox", { name: "Email address" }).fill("robin.ash")
+      ensure(await page.getByText("That isn't an email address.").isVisible(), "half an address is not marked")
     },
   },
   {

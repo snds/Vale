@@ -29,6 +29,7 @@ import { getCoreClient } from "@/core/client"
 import { useMailPrefs, useTeamThreads, useThread } from "@/core/queries"
 import type { TeamThread } from "@/core/types"
 import { useConfirm } from "@/lib/confirm"
+import { useFieldCheck } from "@/lib/field-check"
 import { longTime } from "@/lib/time"
 
 import { initials, replyDraft, replyTarget } from "../mail/format"
@@ -318,13 +319,14 @@ function OpenTeamLinkForm({ onDone }: { onDone: () => void }) {
   const openLink = useOpenTeamLink()
   const wrong = !!text.trim() && (!link || link.kind !== "thread")
   const ok = link?.kind === "thread"
+  const fields = useFieldCheck({ link: !text.trim() && "Paste the link first." })
   return (
     <FormLayerForm
       overline="Team"
       title="Open a shared conversation"
-      primary={{ label: "Open", icon: "link", disabled: !ok, loading: busy }}
+      primary={{ label: "Open", icon: "link", loading: busy }}
       onSubmit={() => {
-        if (!link || link.kind !== "thread") return
+        if (!fields.check() || !link || link.kind !== "thread") return
         setBusy(true)
         void openLink(link).then((done) => (done ? onDone() : setBusy(false)))
       }}
@@ -336,7 +338,7 @@ function OpenTeamLinkForm({ onDone }: { onDone: () => void }) {
         placeholder="https://…/share#…"
         value={text}
         onChange={(e) => setText(e.target.value)}
-        error={wrong ? (link?.kind === "note" ? "That's a shared note. Open it in Notes, with Open a shared note…" : "That isn't a shared-conversation link. It looks like https://…/share#…") : undefined}
+        error={wrong ? (link?.kind === "note" ? "That's a shared note. Open it in Notes, with Open a shared note…" : "That isn't a shared-conversation link. It looks like https://…/share#…") : fields.error("link")}
         helper={ok ? `${link.title || "A conversation"}${link.from ? ` · from ${link.from}` : ""}` : "Paste the link a teammate sent you."}
       />
     </FormLayerForm>
