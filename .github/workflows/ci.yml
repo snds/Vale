@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request replaces its older run, which frees the machines
+# it was waiting for. Every push to main keeps its own run (ADR-0130).
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   web:
     runs-on: ubuntu-latest

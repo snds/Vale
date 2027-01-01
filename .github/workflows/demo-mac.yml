@@ -24,9 +24,13 @@ on:
 permissions:
   contents: write
 
+# On main, a build that's running or waiting for a Mac keeps its place, and only
+# the newest push waits behind it. Cancelling it sent the next one to the back of
+# GitHub's queue, so a run of merges never got a Mac (ADR-0130). A pull request's
+# older build is still cancelled: it publishes nothing.
 concurrency:
   group: demo-mac-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
