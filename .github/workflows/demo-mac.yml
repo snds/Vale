@@ -23,6 +23,7 @@ on:
 
 permissions:
   contents: write
+  actions: read # is a newer build on its way?
 
 # On main, a build that's running or waiting for a Mac keeps its place, and only
 # the newest push waits behind it. Cancelling it sent the next one to the back of
@@ -85,12 +86,28 @@ jobs:
           NOTES
           echo "Built from $GITHUB_SHA." >> notes.md
           cat notes.md
+      # The download stays up throughout: the new build replaces the file on the
+      # release that's there. Deleting the release first left no demo at all when
+      # GitHub refused the new one (ADR-0130).
       - name: Publish the demo-mac pre-release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          gh release delete demo-mac --yes --cleanup-tag || true
-          gh release create demo-mac Vale-Demo-mac.dmg --prerelease --target "$GITHUB_SHA" \
-            --title "Vale Demo for Mac" --notes-file notes.md
+          newest=$(gh api -X GET "repos/$REPO/actions/workflows/demo-mac.yml/runs" \
+            -f branch="$GITHUB_REF_NAME" -F per_page=1 --jq '.workflow_runs[0].id')
+          if [ "$newest" != "$GITHUB_RUN_ID" ]; then
+            echo "::notice::Run $newest is newer and will publish the demo, so this one doesn't."
+            exit 0
+          fi
+          if gh release view demo-mac >/dev/null 2>&1; then
+            # First, so a refusal here stops before the download is touched.
+            gh api -X PATCH "repos/$REPO/git/refs/tags/demo-mac" -f sha="$GITHUB_SHA" -F force=true
+            gh release upload demo-mac Vale-Demo-mac.dmg --clobber
+            gh release edit demo-mac --target "$GITHUB_SHA" --notes-file notes.md
+          else
+            gh release create demo-mac Vale-Demo-mac.dmg --prerelease --target "$GITHUB_SHA" \
+              --title "Vale Demo for Mac" --notes-file notes.md
+          fi

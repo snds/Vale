@@ -16,6 +16,7 @@ Mac builds ended as cancelled with no failed step, for two reasons.
 - On main, a demo build that is running or waiting for a Mac keeps its place. Only the newest push waits behind it, so the last demo published is always the newest app.
 - A job that GitHub never started is tried again by itself, twice at most (`.github/workflows/retry-unstarted.yml`). It covers the demo and CI, which builds the release. A run with a real failure, or with a newer run after it, is left alone.
 - A new push to a pull request replaces its older checks. They were holding places in the same queue. Every push to main keeps its own run, because it publishes.
+- The demo's download stays up while it is replaced, and a build with a newer one behind it does not publish. On 2027-01-01 an [older build](https://github.com/snds/vale/actions/runs/53075646639) deleted the download, GitHub refused its new release, and there was no demo for half an hour.
 
 ## Trade-off
 
