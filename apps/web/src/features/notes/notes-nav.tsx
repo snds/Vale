@@ -13,8 +13,8 @@ import { useNotesPlace } from "./use-notes-place"
 type View = "list" | "cards" | "map"
 
 /**
- * Notes' second level (ADR-0084; brief X1): the folders, which are places,
- * and the tags, which narrow the open folder one at a time. `more` adds the
+ * Notes' second level (ADR-0084, ADR-0126): the places every note is in, then
+ * the smart folders, and the tags, which narrow the open folder one at a time. `more` adds the
  * phone sheet's last group: how the notes are drawn.
  */
 export function NotesNav({ more = false }: { more?: boolean }) {
@@ -32,6 +32,32 @@ export function NotesNav({ more = false }: { more?: boolean }) {
       <FirstGroup title="Folders">
         <NavItem label="All notes" icon="notebook" current={is("all")} onClick={() => go({ kind: "all" })} />
         <NavItem label="Pinned" icon="pin" current={is("pinned")} onClick={() => go({ kind: "pinned" })} />
+        <NavItem label="Shared with me" icon="user--multiple" current={is("shared")} onClick={() => go({ kind: "shared" })} />
+        <NavItem label="Locked" icon="locked" current={is("locked")} onClick={() => go({ kind: "locked" })} />
+        <NavItem label="Archive" icon="archive" current={is("archive")} onClick={() => go({ kind: "archive" })} />
+        <NavItem
+          label="Open a shared note…"
+          icon="user--follow"
+          onClick={() => {
+            picked()
+            openSharedNote()
+          }}
+        />
+      </FirstGroup>
+      <NavSection
+        title="Smart folders"
+        action={
+          <IconButton
+            label="New smart folder"
+            icon="add"
+            size="icon-xs"
+            onClick={() => {
+              picked()
+              openNoteFolderEditor()
+            }}
+          />
+        }
+      >
         {folders.map((f) => (
           <NavItem
             key={f.id}
@@ -53,24 +79,7 @@ export function NotesNav({ more = false }: { more?: boolean }) {
             }
           />
         ))}
-        <NavItem
-          label="New smart folder…"
-          icon="add"
-          onClick={() => {
-            picked()
-            openNoteFolderEditor()
-          }}
-        />
-        <NavItem label="Archive" icon="archive" current={is("archive")} onClick={() => go({ kind: "archive" })} />
-        <NavItem
-          label="Open a shared note…"
-          icon="user--follow"
-          onClick={() => {
-            picked()
-            openSharedNote()
-          }}
-        />
-      </FirstGroup>
+      </NavSection>
       {tags.length > 0 && (
         // Filters, one at a time: each a checkbox, so the tag in force clears on a second pick. Never "current".
         <NavSection title="Tags" count={tags.length} checkable="multiple">

@@ -64,6 +64,12 @@
 }
 
 @layer components {
+  /* From medium width up the checklist reads as lines of text (ADR-0126): no rule under a row, and 36 tall. */
+  [data-note-column] {
+    --c-note-check-pad: calc(var(--spacing) * 1.5);
+    --c-note-check-gap: calc(var(--spacing) * 3);
+    --c-note-check-rule: transparent;
+  }
   /* The note's text (brief N2). Preflight strips list and quote styling, so
      this puts back what a note needs, in the type roles. */
   .note-body {

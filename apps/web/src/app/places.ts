@@ -40,7 +40,7 @@ export type ContactsPlace = { kind: "all" } | { kind: "label"; name: string } | 
 
 /** Notes: a folder, narrowed by one tag. How they are drawn (list, cards, map) is the core's `NotesPrefs`. */
 export interface NotesPlace {
-  folder: { kind: "all" } | { kind: "pinned" } | { kind: "folder"; id: string } | { kind: "archive" }
+  folder: { kind: "all" } | { kind: "pinned" } | { kind: "shared" } | { kind: "locked" } | { kind: "folder"; id: string } | { kind: "archive" }
   tag: string | null
 }
 

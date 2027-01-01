@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type Ref } from "react"
 
+import { ColumnHead } from "@/components/column-head"
 import { useUi, type ContactEditorState } from "@/app/ui-store"
 import { DatePicker } from "@/components/date-picker"
 import { FormLayer, FormLayerForm } from "@/components/editor-frame"
@@ -8,8 +9,6 @@ import {
   AdaptiveMenuRadioGroup,
   AdaptiveMenuRadioItem,
   AdaptivePopover,
-  AppFrameInset,
-  AppFramePageHead,
   Banner,
   Button,
   ChipField,
@@ -309,8 +308,10 @@ function PaneForm({ state, onSaved }: { state: ContactEditorState; onSaved: (id:
     }
   }
   return (
-    <AppFrameInset>
-      <AppFramePageHead overline={what} title={form.fullName.trim() || what} size="sm" actions={<PasteSignature form={form} />} />
+    <>
+    <ColumnHead at="detail" sub={what} actions={<PasteSignature form={form} />} />
+    <div className="mx-auto flex w-full max-w-160 flex-col gap-6 px-8 pt-3 pb-8">
+      <h2 className="type-lead font-semibold break-words" data-slot="contact-form-title">{form.fullName.trim() || what}</h2>
       <form className="flex flex-col gap-8" aria-label={what} onSubmit={submit} onKeyDown={keys} data-slot="contact-form">
         <Fields form={form} nameRef={name} />
         {form.error && <Banner size="compact" tone="critical" body={form.error} />}
@@ -323,7 +324,8 @@ function PaneForm({ state, onSaved }: { state: ContactEditorState; onSaved: (id:
           </Button>
         </div>
       </form>
-    </AppFrameInset>
+    </div>
+    </>
   )
 }
 

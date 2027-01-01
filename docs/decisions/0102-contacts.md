@@ -2,6 +2,7 @@
 
 - **Status:** Accepted for the build. It cites DC11 (contact rows), recorded as a proposal in ADR-0113 by a1 (mail-search lane), and Q8 (no photo in the list rows, as drawn); the brief's pick stands until Sean answers.
 - **Date:** 2026-11-14
+- **Changed by:** [ADR-0126](0126-contacts-and-notes.md): the list's rows and a person's layout on a desktop.
 - **Builds on:** [ADR-0023](0023-contacts-that-keep-themselves.md) (smart groups), [ADR-0027](0027-faces-and-sources.md) (several address books, source names, copies), [ADR-0037](0037-quick-note.md) (Quick Note), [ADR-0084](0084-places.md) (Contacts' places), [ADR-0085](0085-search-place.md) (`PersonRow`), [ADR-0086](0086-status.md) (section banner, `lib/copy.ts`, `LoadState`), [ADR-0087](0087-forms-and-questions.md) (the form layer).
 - **Design:** briefs P1 and P2 of the undrawn-areas design; Figma's Mobile / 11, Mobile / 12 and Desktop / 09.
 

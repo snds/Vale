@@ -2,6 +2,7 @@
 
 - **Status:** Accepted for the list, cards, map and smart folder form. **Proposed** for one part: DC3 of the undrawn-areas design, a note's color as an edge and a square instead of a tinted pane (it replaces [ADR-0038](0038-note-cards.md)'s tinted cards and pane). The question for Sean is at the end.
 - **Date:** 2026-11-14
+- **Changed by:** [ADR-0126](0126-contacts-and-notes.md): a desktop's rows, section counts and view chips.
 - **Builds on:** [ADR-0038](0038-note-cards.md) (cards and colors), [ADR-0039](0039-note-reminders.md) (due notes), [ADR-0042](0042-smart-folders.md) (smart folders), [ADR-0053](0053-map-of-notes.md) (the map), [ADR-0084](0084-places.md) (folders and tags as places), [ADR-0085](0085-search-place.md) (the row adapter), [ADR-0086](0086-status.md) (the section banner, the load state), [ADR-0087](0087-forms-and-questions.md) (the form layer), [ADR-0088](0088-date-parts.md) (the swatches).
 - **Design:** Mobile / 14 Notes — List (`34:1139`) and Desktop / 11's list column (`36:2571`); brief N1 of the undrawn-areas design, with 1.3, 1.4, 5.2 and X1; cross-app decisions §1, §9, §12 and §13.
 

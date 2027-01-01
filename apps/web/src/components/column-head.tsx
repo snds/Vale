@@ -12,9 +12,11 @@ interface ColumnHeadProps {
   /** A mark before the title or what follows it: an event's calendar swatch. */
   lead?: ReactNode
   /** The filter in force, after the title ("All accounts"). */
-  sub?: string | null
+  sub?: ReactNode
   /** Makes the title the button that opens the section's second level, where the sidebar does not list it (`useSectionSwitcher`). */
   switcher?: PageHeadSwitcher
+  /** A list with no detail beside it, so what is live reads here. */
+  alone?: boolean
   /** The column's controls, at the end. */
   actions?: ReactNode
 }
@@ -24,7 +26,7 @@ interface ColumnHeadProps {
  * it is and holds its own controls, so the screen has no title row over both. It stays at the top while
  * the column scrolls under it. Where the detail is pushed over the list (medium width), its Back leads.
  */
-export function ColumnHead({ at, title, lead, sub, switcher, actions }: ColumnHeadProps) {
+export function ColumnHead({ at, title, lead, sub, switcher, alone = false, actions }: ColumnHeadProps) {
   const frame = useAppFrame()
   const fact = useScreen((s) => s.fact)
   const collapsed = useUi((s) => s.sidebarCollapsed)
@@ -33,7 +35,7 @@ export function ColumnHead({ at, title, lead, sub, switcher, actions }: ColumnHe
   const full = frame.layout === "expanded" && !collapsed && !frame.sidebarRail
   // A page's header is full of its own controls, so at rest it says nothing there.
   // What is live reads once: over the detail where both columns show, else over the one that does.
-  const says = at === "detail" || at === "page" || (at === "list" && !frame.split)
+  const says = at === "detail" || at === "page" || (at === "list" && (alone || !frame.split))
   const Heading = at === "side" ? "h2" : "h1"
   return (
     <header data-slot="column-head" data-at={at} className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 ps-5 pe-3">

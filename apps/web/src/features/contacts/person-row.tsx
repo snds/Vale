@@ -15,11 +15,12 @@ export interface PersonRowProps {
   /** The words a search matched: marked in the name and the line under it. */
   query?: string
   /**
-   * As the contacts list draws it (ADR-0102; brief P1, Mobile / 11, Q8): the
+   * As the contacts list draws it. `phone` (ADR-0102; brief P1, Mobile / 11, Q8): the
    * full height, no photo, the first email (else the first phone, else the
-   * company) in mono, `// {book}` after it, and the first label at the right.
+   * company), and the first label at the right. `column` (ADR-0126): a desktop's, with
+   * the photo or initials, the name, and the company where there is one.
    */
-  list?: boolean
+  list?: "phone" | "column"
   /** With `list`: the address book after the detail line, when more than one shows. */
   book?: string
   /** The row as another element: `<li />` in a list. */
@@ -34,6 +35,21 @@ export interface PersonRowProps {
  */
 export function PersonRow({ contact: c, onOpen, selected, source, query, list, book, render }: PersonRowProps) {
   const mark = (text: string) => (query ? <Highlight text={text} query={query} /> : text)
+  if (list === "column") {
+    const meta = [c.org !== c.fullName ? c.org : null, book].filter(Boolean).join(" · ")
+    return (
+      <ListRow
+        render={render}
+        size="compact"
+        selected={selected}
+        onClick={onOpen}
+        leading={<InitialTile size="s" initials={contactInitials(c.fullName)} src={c.photo ?? undefined} />}
+        title={mark(c.fullName)}
+        meta={meta ? mark(meta) : undefined}
+        metaStyle="plain"
+      />
+    )
+  }
   if (list) {
     const line = c.emails[0]?.value ?? c.phones[0]?.value ?? c.org
     const meta = [line, book].filter(Boolean).join(" · ")
