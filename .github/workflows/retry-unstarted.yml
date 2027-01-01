@@ -1,0 +1,53 @@
+# GitHub gives up on a job when no machine is free for about 15 minutes, which
+# happens with Macs. The job ends as "cancelled" with no steps, and its run as
+# "failure". This tries such a run again, twice at most (ADR-0130). It leaves a
+# run alone when any job really failed, or when a newer run has taken its place.
+name: Retry unstarted builds
+
+on:
+  workflow_run:
+    workflows: ["Demo app (Mac)", "CI"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # re-run the jobs
+      checks: read # read why a job ended
+    steps:
+      - name: Re-run jobs that never got a machine
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          EVENT: ${{ github.event.workflow_run.event }}
+        run: |
+          set -euo pipefail
+          newest=$(gh api -X GET "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs" \
+            -f branch="$BRANCH" -f event="$EVENT" -F per_page=1 --jq '.workflow_runs[0].id')
+          if [ "$newest" != "$RUN_ID" ]; then
+            echo "::notice::Run $newest is newer, so $RUN_ID is left alone."
+            exit 0
+          fi
+          jobs=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .id')
+          for job in $jobs; do
+            why=$(gh api "repos/$REPO/check-runs/$job/annotations" --jq '.[].message')
+            if ! grep -q 'not acquired by Runner' <<<"$why"; then
+              echo "::notice::Job $job ended for another reason, so $RUN_ID is left alone."
+              exit 0
+            fi
+          done
+          if [ -z "$jobs" ]; then
+            echo "::notice::Nothing in $RUN_ID to try again."
+            exit 0
+          fi
+          gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs"
+          echo "::notice::GitHub had no machine for $RUN_ID. Trying again."
