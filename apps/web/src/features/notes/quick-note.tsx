@@ -101,7 +101,7 @@ function QuickOverline({ target, linked, onToggle }: { target: QuickContext | nu
   if (!target) return <>Quick note</>
   return (
     <span className="quick-note-overline">
-      <span className="min-w-0 truncate" data-role="quick-note-about">
+      <span className="min-w-0 fade-truncate" data-role="quick-note-about">
         {linked && label ? `Quick note · ${label}` : "Quick note"}
       </span>
       <Button type="button" variant="ghost" size="xs" onClick={onToggle} aria-label={linked ? `Unlink ${label || "this"}` : `Link to ${label || "this"}`}>

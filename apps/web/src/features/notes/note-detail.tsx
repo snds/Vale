@@ -394,7 +394,7 @@ export function NoteDetailPane({ id, fresh, onClosed }: { id: string; fresh: boo
       {readOnly && <Banner tone="info" size="compact" title="Shared with you for reading." body={guest?.from ? `${guest.from} can change it. Their changes show up here.` : "Their changes show up here."} />}
       {phone && (
         <div className="flex h-4 items-center gap-4">
-          <p className="min-w-0 flex-1 truncate type-overline text-muted-foreground" data-role="note-overline">
+          <p className="min-w-0 flex-1 fade-truncate type-overline text-muted-foreground" data-role="note-overline">
             {["Note", ...states].join(" · ")}
           </p>
           {shared && <PeopleHere shareId={note.share!.id} tiles />}

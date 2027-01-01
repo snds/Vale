@@ -140,10 +140,10 @@ function SearchAndDo({ onCreate, close }: { onCreate: Create; close: () => void 
                 <CommandItem key={item.value} value={item.value} forceMount onSelect={run(item.open)}>
                   <Icon name={g.icon} />
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate">
+                    <span className="fade-truncate">
                       <Matched text={item.title} query={q} />
                     </span>
-                    <span className="truncate type-meta text-muted-foreground">{item.detail}</span>
+                    <span className="fade-truncate type-meta text-muted-foreground">{item.detail}</span>
                   </span>
                 </CommandItem>
               ))}
@@ -364,11 +364,11 @@ function ViewGroup({ run }: { run: Run }) {
       </CommandItem>
       <CommandItem onSelect={run(() => setTheme("light"))} keywords={["appearance", "light mode", "light", "day"]}>
         <Icon name="sun" />
-        Theme: Stone
+        Theme: Light
       </CommandItem>
       <CommandItem onSelect={run(() => setTheme("dark"))} keywords={["appearance", "dark mode", "dark", "night"]}>
         <Icon name="moon" />
-        Theme: Graphite
+        Theme: Dark
       </CommandItem>
       <CommandItem onSelect={run(() => setCalendarHours(!hours))} keywords={["calendar", "hours", "grid", "week", "day"]}>
         <Icon name="time" />

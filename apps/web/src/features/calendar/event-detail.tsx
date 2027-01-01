@@ -310,7 +310,7 @@ function Guests({ e, narrow = false }: { e: Detail; narrow?: boolean }) {
             <li key={p.email} className="flex items-center gap-2.5">
               <InitialTile size="s" initials={initials(p)} />
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate type-ui text-foreground">{displayName(p)}</span>
+                <span className="fade-truncate type-ui text-foreground">{displayName(p)}</span>
                 {isOrganizer(p.email) && <span className="type-meta text-muted-foreground">Organizer</span>}
               </span>
               {answer(p) && <span className="shrink-0 type-meta text-muted-foreground">{answer(p)}</span>}

@@ -34,7 +34,7 @@ export function WikiSuggest({ editor, q, choices, active, onPick }: { editor: Ed
           onClick={() => onPick(choice)}
         >
           <Icon name={choice.isNew ? "notebook" : "document"} tone="muted" size="sm" />
-          <span className="truncate">{choice.isNew ? `New note “${choice.title}”` : choice.title}</span>
+          <span className="fade-truncate">{choice.isNew ? `New note “${choice.title}”` : choice.title}</span>
         </div>
       ))}
     </div>

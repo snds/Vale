@@ -72,6 +72,29 @@
 [data-slot="column-head"] {
   background: var(--surface-ground);
 }
+/* Once the column has scrolled, what passes under the header fades into its ground (ADR-0129). */
+@supports (animation-timeline: scroll()) {
+  [data-slot="column-head"]::after {
+    content: "";
+    position: absolute;
+    inset: 100% 0 auto;
+    height: calc(var(--spacing) * 6);
+    pointer-events: none;
+    /* A column with nothing to scroll has no timeline, and keeps this. */
+    opacity: 0;
+    background: inherit;
+    -webkit-mask-image: linear-gradient(to bottom, black, transparent);
+    mask-image: linear-gradient(to bottom, black, transparent);
+    animation: vale-head-fade linear both;
+    animation-timeline: scroll(nearest block);
+    animation-range: 0 calc(var(--spacing) * 6);
+  }
+  @keyframes vale-head-fade {
+    to {
+      opacity: 1;
+    }
+  }
+}
 /* A later column's rule runs its full height, beside the header. */
 [data-slot="column-head"]:not([data-at="list"], [data-at="page"]) {
   margin-inline-start: var(--stroke-rule);

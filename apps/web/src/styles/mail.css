@@ -130,9 +130,6 @@
   & [data-one-line] [data-slot="dialog-title"] {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     font-size: var(--type-ui-emphasis-size);
     line-height: var(--type-ui-emphasis-leading);
     font-weight: var(--type-ui-emphasis-weight);

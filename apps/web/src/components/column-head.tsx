@@ -43,10 +43,10 @@ export function ColumnHead({ at, title, lead, sub, switcher, alone = false, acti
       {at === "detail" && frame.back && <IconButton icon="arrow--left" label={frame.back.label} size="icon-sm" onClick={frame.back.onBack} />}
       {lead}
       {title && (
-        <Heading data-slot="column-head-title" className={at === "side" ? "min-w-0 truncate type-ui-emphasis text-foreground" : "min-w-0 truncate type-subtitle text-foreground"}>
+        <Heading data-slot="column-head-title" className={at === "side" ? "min-w-0 fade-truncate type-ui-emphasis text-foreground" : "min-w-0 fade-truncate type-subtitle text-foreground"}>
           {switcher ? (
             <Button variant="ghost" size="sm" data-slot="page-head-switcher" aria-label={`${title}, ${switcher.label}`} aria-haspopup={switcher["aria-haspopup"]} aria-expanded={switcher["aria-expanded"]} onClick={switcher.onClick}>
-              <span className={at === "side" ? undefined : "truncate type-subtitle"}>{title}</span>
+              <span className={at === "side" ? undefined : "fade-truncate type-subtitle"}>{title}</span>
               <Icon name="chevron--down" size="sm" />
             </Button>
           ) : (
@@ -54,7 +54,7 @@ export function ColumnHead({ at, title, lead, sub, switcher, alone = false, acti
           )}
         </Heading>
       )}
-      {sub && <span data-slot="column-head-sub" className="min-w-0 truncate type-meta text-muted-foreground">{sub}</span>}
+      {sub && <span data-slot="column-head-sub" className="min-w-0 fade-truncate type-meta text-muted-foreground">{sub}</span>}
       <span className="ms-auto flex shrink-0 items-center gap-1">
         {says && <span data-slot="column-head-status"><LineStatus fact={fact} foot={full} rest={at !== "page"} /></span>}
         {actions}

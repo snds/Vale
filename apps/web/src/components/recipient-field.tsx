@@ -175,7 +175,7 @@ export function RecipientField({
               >
                 <InitialTile size="s" initials={initialsOf(s)} />
                 {s.name && <span className="shrink-0 type-ui text-text-body">{s.name}</span>}
-                <span className="min-w-0 truncate type-meta text-text-label">{s.email}</span>
+                <span className="min-w-0 fade-truncate type-meta text-text-label">{s.email}</span>
               </li>
             ))}
           </ul>

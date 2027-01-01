@@ -587,7 +587,7 @@ function WritingForm({ initial, onDone, onSaveTemplate, full, onFull }: { initia
           {fromChoices}
         </AdaptiveMenu>
       ) : (
-        <span className="truncate type-ui text-foreground">{fromWords}</span>
+        <span className="fade-truncate type-ui text-foreground">{fromWords}</span>
       )}
     </div>
   ) : account && (

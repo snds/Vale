@@ -825,8 +825,8 @@ function ThreadMessage({ message, mine, alone, open, onToggle, now, onUnsubscrib
         <InitialTile size="fill" initials={mine ? "Me" : initials(message.from)} src={photo} />
       </span>
       <span className="flex min-w-0 flex-col">
-        <span className="truncate type-ui-emphasis text-foreground">{name}</span>
-        <span className="truncate type-caption text-muted-foreground">
+        <span className="fade-truncate type-ui-emphasis text-foreground">{name}</span>
+        <span className="fade-truncate type-caption text-muted-foreground">
           to {message.to.map(displayName).join(", ") || "you"} · {longTime(message.date)}
         </span>
       </span>

@@ -256,7 +256,7 @@ function NoteTile({ note: n, due, selected, onOpen }: { note: NoteSummary; due: 
           </span>
           {!n.locked && n.snippet && <span className="line-clamp-6 type-caption break-words text-support-foreground">{n.snippet}</span>}
           <span className="flex items-baseline justify-between gap-2 type-meta text-muted-foreground">
-            <span className="truncate">{editedLabel(n)}</span>
+            <span className="fade-truncate">{editedLabel(n)}</span>
             {tag && <span className="shrink-0 type-overline">{tag}</span>}
           </span>
         </span>
