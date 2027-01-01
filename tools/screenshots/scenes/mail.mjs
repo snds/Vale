@@ -1,5 +1,5 @@
 // Mail: the lanes, a conversation, reading and writing. Search is in search.mjs.
-import { area, button, closeForm, tabBar, discardQuestion, ensure, formatBar, formLayer, formPrimary, goBack, groups, headTitle, sidebar, leaveLayer, oneCurrent, pick, press, switcher, switcherLayer, toastGone } from "./helpers.mjs"
+import { area, button, closeForm, tabBar, discardQuestion, ensure, formatBar, formLayer, formPrimary, goBack, groups, headSays, headTitle, liveEnd, sidebar, leaveLayer, oneCurrent, pick, press, switcher, switcherLayer, toastGone } from "./helpers.mjs"
 import { settings } from "./settings.mjs"
 
 /** Opens a conversation in the Inbox list by its subject. */
@@ -10,7 +10,11 @@ export const conversation = async (app, subject) => {
 }
 /** Opens a lane (Unread, Starred, Snoozed…) from Mail's folders: the sidebar, or the page head's sheet or popover. */
 export const lane = async (app, name) => {
-  await pick(app, name)
+  // On a desktop the lanes that narrow all mail are in the list header's Filter (ADR-0123); the folders are in the sidebar.
+  if (/^(Unread|Starred|Waiting)$/.test(name) && (await sidebar(app.page).count()) && !(await switcher(app.page).count())) {
+    await press(app, app.page.getByRole("button", { name: "Filter", exact: true }))
+    await press(app, app.page.getByRole("menuitemradio", { name, exact: true }))
+  } else await pick(app, name)
   // The press lands where a row now stands: the pointer leaves it, so no hover is in the picture by chance.
   await app.page.mouse.move(0, 0)
   await app.settle()
@@ -76,11 +80,11 @@ const openTeam = async (app, title) => {
 }
 /** A Field Row by its label, in the open conversation. */
 const fieldRow = (page, label) => reader(page).getByRole("group", { name: label, exact: true })
-/** The reply field pinned at the conversation's foot (a phone's bottom row). */
+/** The reply field pinned at the conversation's foot. A phone has a Reply button there instead (ADR-0124). */
 const replyField = (page) => page.getByRole("textbox", { name: /^Reply to / })
-/** A conversation's own action by name: in the toolbar on a desktop, in the top bar on a phone (ADR-0092). */
+/** A conversation's own action by name: in the toolbar on a desktop, in the pill at the foot on a phone (ADR-0124). */
 const action = (app, name) =>
-  (app.phone ? app.page.locator('[data-slot="app-frame-top-row"]') : app.page.getByRole("toolbar", { name: "Conversation" })).getByRole("button", { name, exact: true })
+  (app.phone ? app.page.getByRole("group", { name: "Conversation", exact: true }) : app.page.getByRole("toolbar", { name: "Conversation" })).getByRole("button", { name, exact: true })
 /** Opens the conversation's More: a menu on a desktop, a sheet on a phone. Returns it. */
 const more = async (app) => {
   await press(app, action(app, "More"))
@@ -90,10 +94,9 @@ const more = async (app) => {
 const row = (app, within, name) => within.getByRole(app.phone ? "button" : "menuitem", { name, exact: typeof name === "string" })
 /** More, then one of its rows. */
 const moreItem = async (app, name) => press(app, row(app, await more(app), name))
-/** The snooze times: the toolbar's Snooze on a desktop; More's Snooze… on a phone. */
+/** The snooze times, from the conversation's own Snooze. */
 const snoozeMenu = async (app) => {
-  if (app.phone) await moreItem(app, "Snooze…")
-  else await press(app, action(app, "Snooze"))
+  await press(app, action(app, "Snooze"))
   return app.page.getByRole(app.phone ? "dialog" : "menu", { name: "Snooze until" })
 }
 /** Opens a conversation and asks for its summary from More; `ready` waits for the points. */
@@ -125,10 +128,25 @@ const moreOf = (row) => row.getByRole("button", { name: /^More actions/ })
 const menu = (page) => page.getByRole("menu").last()
 /** The Inbox's chips (brief M2): a radio group named Show; a chip by its name (a split's count follows it). */
 const chips = (page) => page.getByRole("radiogroup", { name: "Show", exact: true })
-const chip = (page, name) => chips(page).getByRole("radio", { name: new RegExp(`^${name}(\\W|$)`) })
+// Chips that don't fit a desktop's list fold into a "+2" menu (ADR-0123): they are still in the group, hidden.
+const chip = (page, name) => chips(page).getByRole("radio", { name: new RegExp(`^${name}(\\W|$)`), includeHidden: true })
+/** Chooses a chip: a press on it, or its row in the "+2" menu when it is folded away. */
+const pickChip = async (app, name) => {
+  if (await chip(app.page, name).isVisible()) return press(app, chip(app.page, name))
+  await press(app, app.page.getByRole("button", { name: /^\d+ more(, one on)?$/ }))
+  await press(app, app.page.getByRole("menuitemradio", { name: new RegExp(`^${name}(\\W|$)`) }))
+  // Unicron's fold menu stays open after a choice.
+  await app.page.keyboard.press("Escape")
+  await app.settle()
+}
+/** New split and Edit split: beside the chips on a phone, in the list header's More elsewhere (ADR-0123). */
+const splitAction = async (app, name) => {
+  if (app.phone) return press(app, button(app.page, name))
+  await press(app, button(app.page, "List options"))
+  await press(app, app.page.getByRole("menuitem", { name: `${name}…`, exact: true }))
+}
 /** The Screener's pointer row at the top of the Inbox: its main control is the word Screener. */
 const screenerPointer = (page) => page.locator('[data-slot="list-row"]').filter({ hasText: "3 new senders waiting" }).getByRole("button", { name: /^Screener/ })
-const newSplit = (page) => page.getByRole("button", { name: "New split", exact: true })
 /** The newsletter bundle above the Inbox's conversations. */
 const bundle = (page) => page.locator('[data-slot="swipe-row"]').filter({ has: page.locator('[data-slot="list-row-sender"]', { hasText: /^Newsletters$/ }) })
 
@@ -236,15 +254,15 @@ export const scenes = [
       const { page } = app
       const list = page.getByRole("list", { name: "Inbox", exact: true })
       ensure(!(await list.locator('[data-slot="avatar"], [data-slot="initial-tile"]').count()), "a row shows a face (Q8: rows have none)")
-      for (const t of await list.locator('[data-slot="list-row-time"]').allInnerTexts()) ensure(/^(WORK|PERSONAL) · (\d+:\d\d|Yesterday|[A-Z]{3}|[A-Z]{3} \d+)$/i.test(t.trim()), `a row's time reads "${t.trim()}", not as the frames write it`)
-      ensure((await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()).trim().toUpperCase() === "INBOX · ALL ACCOUNTS", "the overline is not INBOX · ALL ACCOUNTS")
+      for (const t of await list.locator('[data-slot="list-row-time"]').allInnerTexts()) ensure(/^(\d+:\d\d|Yesterday|[A-Z]{3}|[A-Z]{3} \d+)$/i.test(t.trim()), `a row's time reads "${t.trim()}", not as the frames write it`)
+      ensure((await headSays(page)) === (app.phone ? "Inbox" : "Inbox · All accounts"), "the head does not say where you are")
       const more = list.getByRole("button", { name: /^More actions/ }).first()
       if (app.touch) ensure(await more.evaluate((el) => getComputedStyle(el.closest('[data-slot="list-row-menu"]')).opacity === "1"), "the overflow button is hidden on touch")
     },
   },
   {
     // What a row tells without opening it (brief M1), all from the demo's own data: the thread's count, a star,
-    // an attachment, the account, and NO REPLY YET on your own mail once its reminder came due.
+    // an attachment, and NO REPLY YET on your own mail once its reminder came due.
     name: "mail-row-facts",
     sizes: ["desktop", "phone"],
     scenario: "no-reply-yet",
@@ -254,7 +272,7 @@ export const scenes = [
       ensure(await rows.filter({ has: page.locator('[data-slot="list-row-count"]', { hasText: /^[2-9]$/ }) }).count(), "no row shows its thread's count")
       ensure(await rows.filter({ has: page.getByRole("img", { name: "Starred" }) }).count(), "no row shows a star")
       ensure(await rows.filter({ has: page.getByRole("img", { name: "Has attachments" }) }).count(), "no row shows an attachment")
-      ensure(await rows.filter({ has: page.locator('[data-slot="list-row-time"]', { hasText: /^Work ·/ }) }).count(), "no row names its account")
+      ensure(!(await rows.filter({ has: page.locator('[data-slot="list-row-time"]', { hasText: /Work|Personal/ }) }).count()), "a row names its account: the conversation does (ADR-0123)")
       const nudged = rows.filter({ has: page.locator('[data-slot="badge"]', { hasText: /no reply yet/i }) })
       ensure((await nudged.count()) === 1, `${await nudged.count()} rows say No reply yet, not one`)
       ensure(/^To /.test((await nudged.locator('[data-slot="list-row-sender"]').innerText()).trim()), "the row with No reply yet does not say who it went to")
@@ -275,26 +293,27 @@ export const scenes = [
     },
   },
   {
-    // Desktop / 01's detail column, Mobile / 02 (ADR-0092; brief M4): a thread of three. The meta line with the
-    // toolbar beside it on a desktop, the title, the messages as rows and rules, the reply field at the foot.
+    // Desktop / 01's detail column, Mobile / 02 (ADR-0092; brief M4): a thread of three. The toolbar in the column's
+    // header on a desktop (ADR-0123), the title and its one line of facts, the messages as rows and rules, the reply field at the foot.
     name: "mail-conversation",
     sizes: ["desktop", "phone", "medium"],
     run: (app) => conversation(app, /Token audit/),
     assert: async (app) => {
       const { page } = app
-      const meta = await reader(page).locator('[data-slot="meta-list"]').innerText()
-      for (const label of ["FROM", "MESSAGES", "LATEST"]) ensure(meta.toUpperCase().includes(label), `the meta line has no ${label}`)
-      ensure(/\b3\b/.test(meta), "the meta line does not count the thread's three messages")
+      const meta = await reader(page).locator('[data-slot="conversation-facts"]').innerText()
+      ensure(/^3 messages · /.test(meta), `the line under the title reads "${meta}", not its three messages and then its account`)
       ensure((await reader(page).getByRole("region", { name: /^Message from / }).count()) === 3, "the thread does not show its three messages")
-      ensure(await replyField(page).isVisible(), "no reply field")
-      ensure((await replyField(page).getAttribute("placeholder")) === "Reply to Priya", "the reply field does not say whom it answers")
-      ensure((await page.locator('[data-slot="composer"]:visible').count()) === 1, "more than one Composer on the screen")
       if (app.phone) {
-        for (const name of ["Back", "Archive", "More"]) ensure(await button(page, name).isVisible(), `the top bar has no ${name}`)
+        for (const name of ["Back", "About Priya Raman"]) ensure(await page.locator('[data-slot="top-bar"]').getByRole("button", { name, exact: true }).isVisible(), `the top bar has no ${name}`)
+        ensure((await page.locator('[data-slot="top-bar-back"]').innerText()).trim() === "Inbox", "Back does not say where it goes")
+        for (const name of ["Archive", "Snooze", "More"]) ensure(await action(app, name).isVisible(), `the pill at the foot has no ${name}`)
+        ensure(await button(page, "Reply").isVisible(), "no Reply beside the pill")
         ensure(!(await page.getByRole("toolbar", { name: "Conversation" }).count()), "a phone shows the desktop toolbar")
       } else {
+        ensure((await replyField(page).getAttribute("placeholder")) === "Reply to Priya", "the reply field does not say whom it answers")
+        ensure((await page.locator('[data-slot="composer"]:visible').count()) === 1, "more than one Composer on the screen")
         const bar = page.getByRole("toolbar", { name: "Conversation" })
-        for (const name of ["Archive", "Snooze", "Unstar", "Mark unread", "More"]) ensure(await bar.getByRole("button", { name, exact: true }).isVisible(), `the toolbar has no ${name}`)
+        for (const name of ["Archive", "Snooze", "Reply", "Forward", "More", "Sender panel"]) ensure(await bar.getByRole("button", { name, exact: true }).isVisible(), `the toolbar has no ${name}`)
         // One Tab stop: the arrow keys move along it.
         ensure((await bar.locator('button:not([tabindex="-1"])').count()) === 1, "the toolbar is more than one Tab stop")
       }
@@ -331,7 +350,7 @@ export const scenes = [
       // Four are read; the newest is unread.
       ensure((await closed.count()) === 4, `${await closed.count()} messages start closed, not the four older read ones`)
       ensure((await toggles(true).count()) === 1, "the newest does not start open")
-      const meta = await reader(page).locator('[data-slot="meta-list"]').innerText()
+      const meta = await reader(page).locator('[data-slot="conversation-facts"]').innerText()
       ensure(/\b5\b/.test(meta), "the meta line does not count five messages")
       await closed.first().focus()
       await page.keyboard.press("Enter")
@@ -400,47 +419,47 @@ export const scenes = [
     },
   },
   {
-    // The sender panel (ADR-0093; brief M5; DC5), from the FROM value: at 1440 the detail column is 648 wide, short of the
-    // 960 a third column needs, so it is a sheet from the side; a sheet on a phone and at medium width too.
+    // The sender panel (ADR-0093; ADR-0123). On a desktop it stands beside the conversation, 320 wide, until it is closed;
+    // ⌘. and the toolbar show and hide it, and the choice is kept. A sheet on a phone, from its top bar, and at medium width, from More.
     name: "mail-sender",
     sizes: ["desktop", "phone", "medium"],
-    sean: { kind: "undrawn", area: "mail", screen: "sender-panel" },
+    sean: { kind: "drawn", area: "mail", screen: "sender-panel" },
     run: async (app) => {
+      const { page } = app
       await conversation(app, /Token audit/)
-      await press(app, app.page.getByRole("button", { name: "About Priya Raman", exact: true }))
-      await app.page.getByRole("dialog", { name: "About Priya Raman" }).getByRole("region", { name: "Mail" }).waitFor()
-      await app.page.mouse.move(0, 0)
+      if (app.size === "desktop") {
+        const column = page.getByRole("complementary", { name: "About Priya Raman" })
+        ensure(await column.isVisible(), "the sender panel does not stand beside the conversation")
+        await page.keyboard.press("Control+.")
+        await app.settle()
+        ensure(!(await column.count()), "⌘. did not hide the sender panel")
+        await page.reload()
+        await app.settle()
+        await conversation(app, /Token audit/)
+        ensure(!(await column.count()), "the sender panel forgot that it was closed")
+        await press(app, button(page, "Sender panel"))
+        ensure(await column.isVisible(), "the toolbar did not bring the sender panel back")
+      } else {
+        ensure(!(await page.getByRole("dialog", { name: "About Priya Raman" }).count()), "with no room, the sender panel opened by itself")
+        if (app.phone) await press(app, button(page, "About Priya Raman"))
+        else await moreItem(app, "About Priya Raman")
+      }
+      await page.mouse.move(0, 0)
     },
     assert: async (app) => {
       const { page } = app
-      const panel = page.getByRole("dialog", { name: "About Priya Raman" })
-      ensure(await panel.isVisible(), "FROM did not open the sender panel as a sheet")
+      const panel = page.getByRole(app.size === "desktop" ? "complementary" : "dialog", { name: "About Priya Raman" })
+      await panel.getByRole("region", { name: "Recent with Priya" }).waitFor()
       for (const name of ["Write", "Open card"]) ensure(await panel.getByRole("button", { name, exact: true }).isVisible(), `the panel has no ${name}`)
       ensure(/there · /.test(await panel.locator('[data-slot="sender-local-time"]').innerText()), "the panel does not say the sender's local time")
+      ensure(await panel.getByRole("region", { name: "Next together" }).isVisible(), "the panel does not show the next meeting")
       ensure(await panel.getByRole("list", { name: /^Recent mail with / }).locator('[data-slot="list-row"]').count(), "the panel lists no recent mail")
       if (app.size === "desktop") {
-        // The sheet makes the page behind it inert, so the column is found by its label, not its role.
-        const detail = Math.round((await page.locator('[aria-label="Mail: what is open"] article').first().boundingBox()).width)
-        ensure(Math.abs(detail - 708) <= 2, `the detail column is ${detail} wide at 1440, not 708`)
-        const box = await panel.boundingBox()
-        ensure(Math.round(box.x + box.width) >= 1438 && box.x > 1000, "the panel is not a sheet at the right edge")
+        // The canvas's columns at 1440: 240, 360, 520, and 320.
+        const wide = async (part) => Math.round((await part.boundingBox()).width)
+        const columns = [await wide(page.getByRole("region", { name: "Mail", exact: true })), await wide(reader(page)), await wide(panel)]
+        ensure(JSON.stringify(columns) === "[360,520,320]", `the columns are ${columns.join(", ")} wide, not 360, 520, and 320`)
       }
-    },
-  },
-  {
-    // With room (a 2200 wide window), the sender panel stands as a third column beside the conversation, not a sheet (DC5).
-    name: "mail-sender-column",
-    sizes: ["desktop"],
-    viewport: { width: 2200, height: 1000 },
-    run: async (app) => {
-      await conversation(app, /Token audit/)
-      await press(app, app.page.getByRole("button", { name: "About Priya Raman", exact: true }))
-      await app.page.getByRole("complementary", { name: "About Priya Raman" }).waitFor()
-      await app.page.mouse.move(0, 0)
-    },
-    assert: async ({ page }) => {
-      ensure(!(await page.getByRole("dialog", { name: "About Priya Raman" }).count()), "with room, the sender panel is still a sheet")
-      ensure(Math.round((await reader(page).boundingBox()).width) >= 960, "the conversation keeps less than 960 beside the panel")
     },
   },
   {
@@ -490,7 +509,9 @@ export const scenes = [
       await block.getByRole("list", { name: "Suggested replies" }).waitFor()
       ensure(/REPLIES\s*·\s*3/i.test(await block.innerText()), "the replies' overline does not count them")
       await press(app, block.getByRole("button", { name: /^Thanks, Priya\. That works for me\./ }))
-      ensure((await replyField(page).inputValue()) === "Thanks, Priya. That works for me.", "picking a reply did not fill the reply field")
+      // A phone has no reply field: the pick opens the full message with the words in it.
+      const words = app.phone ? await page.getByRole("dialog", { name: /Re: Token audit/ }).getByRole("textbox", { name: "Message" }).innerText() : await replyField(page).inputValue()
+      ensure(words.startsWith("Thanks, Priya. That works for me."), "picking a reply did not write it")
       ensure(!(await strip(page).count()) && !(await page.getByText(/^Sending/i).count()), "picking a reply sent something")
     },
   },
@@ -569,10 +590,10 @@ export const scenes = [
         ensure(Math.round(box.x) === 16 && Math.round(box.x + box.width) === app.viewport.width - 16, `the toast spans ${Math.round(box.x)} to ${Math.round(box.x + box.width)}`)
         ensure((await bars(page)) === 2, `the foot holds ${await bars(page)} bars`)
       } else {
-        const content = await page.locator('[data-slot="title-row"]').boundingBox()
+        const content = await page.getByRole("region", { name: "Mail", exact: true }).boundingBox()
         ensure(Math.abs(box.x - content.x) <= 1, `the toast starts at ${Math.round(box.x)}, the content at ${Math.round(content.x)}`)
         ensure(app.viewport.height - (box.y + box.height) <= 48, "the toast is not at the bottom")
-        ensure(box.x + box.width / 2 < content.x + content.width / 2, "the toast is not at the left of the content")
+        ensure(box.x + box.width / 2 < (content.x + app.viewport.width) / 2, "the toast is not at the left of the content")
       }
     },
   },
@@ -663,7 +684,7 @@ export const scenes = [
     },
   },
   {
-    // OPEN on the Inbox's block opens the conversation, whose own block takes over: one yellow block on screen.
+    // OPEN on the Inbox's block opens the conversation, whose own block takes over: one block on screen.
     name: "mail-waiting-on-you-open",
     scenario: "follow-up-due",
     sizes: ["desktop", "phone"],
@@ -944,21 +965,30 @@ export const scenes = [
     run: async (app) => {
       const { page } = app
       await conversation(app, /Token audit/)
-      await replyField(page).fill("Thursday at 10 works. I'll bring the sheet.")
-      await press(app, page.locator('[data-slot="composer-send"]:visible'))
+      if (app.phone) {
+        await press(app, button(page, "Reply"))
+        const form = page.getByRole("dialog", { name: /Re: Token audit/ })
+        await form.getByRole("textbox", { name: "Message" }).click()
+        await page.keyboard.type("Thursday at 10 works. I'll bring the sheet.")
+        await press(app, form.getByRole("button", { name: "Send", exact: true }))
+      } else {
+        await replyField(page).fill("Thursday at 10 works. I'll bring the sheet.")
+        await press(app, page.locator('[data-slot="composer-send"]:visible'))
+      }
       await page.getByRole("button", { name: "Undo", exact: true }).first().waitFor()
       await page.mouse.move(0, 0)
     },
     assert: async (app) => {
       const { page } = app
-      ensure((await replyField(page).inputValue()) === "", "the reply field kept the text after Send")
+      if (!app.phone) ensure((await replyField(page).inputValue()) === "", "the reply field kept the text after Send")
       if (app.phone) ensure(/SENDING/i.test(await strip(page).first().innerText()), "the sending strip did not appear")
-      else ensure(/SENDING/i.test(await page.locator('[data-slot="title-row"]').innerText()), "the status line does not say it is sending")
+      else ensure(/SENDING/i.test(await page.locator('[data-slot="column-head-status"]:visible').innerText()), "the status line does not say it is sending")
     },
   },
   {
     // Expand (the reply field's second leading action) opens the full message with the words carried over.
     name: "mail-reply-expand",
+    sizes: ["desktop"],
     run: async (app) => {
       const { page } = app
       await conversation(app, /Token audit/)
@@ -971,7 +1001,7 @@ export const scenes = [
     },
   },
   {
-    // More (brief M4) on a desktop's toolbar and a phone's top bar; a phone's sheet starts with Star, Snooze and Mark unread.
+    // More (brief M4) on a desktop's toolbar and in a phone's pill; both start with Star and Mark unread.
     name: "mail-more-menu",
     sean: { kind: "undrawn", area: "mail", screen: "more-menu" },
     run: async (app) => {
@@ -981,9 +1011,9 @@ export const scenes = [
     },
     assert: async (app) => {
       const menu = app.page.getByRole(app.phone ? "dialog" : "menu", { name: "More" })
-      const rows = ["Reply in full", "Forward", "Remind me if no reply…", "Share with teammates…", "About Priya Raman", "Quick note about this", "Screen out sender", "Block sender", "New split for studio.example"]
-      // The token audit is starred, so a phone's sheet offers Unstar.
-      for (const name of app.phone ? ["Unstar", "Snooze…", "Mark unread", ...rows] : rows)
+      const rows = ["Reply in full", "Forward", "Remind me if no reply…", "Share with teammates…", "Quick note about this", "Screen out sender", "Block sender", "New split for studio.example"]
+      // The token audit is starred, so More offers Unstar.
+      for (const name of ["Unstar", "Mark unread", ...rows])
         ensure(await row(app, menu, name).count(), `More has no ${name}`)
       ensure(!(await row(app, menu, "Summarize").count()), "Summarize is offered with AI not set up")
       ensure(!(await row(app, menu, "Unsubscribe…").count()), "Unsubscribe… is offered where the sender offers none")
@@ -1040,9 +1070,12 @@ export const scenes = [
       await moreItem(app, "Share with teammates…")
       ensure(await page.getByRole("dialog").filter({ hasText: /teammates/i }).first().isVisible(), "Share with teammates… opened nothing")
       await closeDialog()
-      await moreItem(app, "About Priya Raman")
-      ensure(await dialog("About Priya Raman").isVisible(), "About did not open the sender's panel")
-      await closeDialog()
+      // On a desktop the sender already stands beside the conversation (ADR-0123); a phone's top bar opens them (ADR-0124).
+      if (app.phone) {
+        await press(app, button(page, "About Priya Raman"))
+        ensure(await dialog("About Priya Raman").isVisible(), "About did not open the sender's panel")
+        await closeDialog()
+      }
       await moreItem(app, "Quick note about this")
       ensure(await page.getByRole("dialog").filter({ hasText: /Token audit/ }).first().isVisible(), "Quick note about this opened nothing")
       await closeDialog()
@@ -1215,7 +1248,7 @@ export const scenes = [
     name: "mail-send-undo",
     run: async (app) => {
       const { page } = app
-      const undo = () => (app.phone ? page.locator('[data-slot="accessory"]') : page.locator('[data-slot="title-row"]')).getByRole("button", { name: "Undo", exact: true })
+      const undo = () => (app.phone ? page.locator('[data-slot="accessory"]') : liveEnd(page)).getByRole("button", { name: "Undo", exact: true })
       await send(app, "Saturday ferry")
       ensure(await undo().isVisible(), "the send shows no UNDO")
       await press(app, undo())
@@ -1743,7 +1776,7 @@ export const scenes = [
     run: async (app) => {
       const { page } = app
       const open = async () => {
-        await press(app, newSplit(page))
+        await splitAction(app, "New split")
         return page.getByRole("dialog", { name: "New split" })
       }
       const write = async (form) => {
@@ -1752,9 +1785,9 @@ export const scenes = [
       }
       await formLayer(app, { open, write, primary: "Create split" })
       await toastGone(app)
-      ensure(await chip(page, "Bills").isVisible(), "Ctrl+Enter did not add the split")
+      ensure(await chip(page, "Bills").count(), "Ctrl+Enter did not add the split")
       ensure(await chip(page, "Bills").isChecked(), "the new split is not the chosen chip")
-      await press(app, button(page, "Edit split"))
+      await splitAction(app, "Edit split")
       ensure(await page.getByRole("dialog", { name: "Edit split" }).getByRole("button", { name: "Delete", exact: true }).isVisible(), "an edited split has no Delete")
     },
   },
@@ -1768,11 +1801,11 @@ export const scenes = [
     scenario: ["splits", "screener-waiting"],
     run: async (app) => {
       const { page } = app
-      const names = (await chips(page).getByRole("radio").allInnerTexts()).map((t) => t.trim().split(/\s+/)[0])
-      ensure(JSON.stringify(names) === JSON.stringify(["All", "People", "Updates", "Newsletters", "Studio", "Travel"]), `the chips read ${JSON.stringify(names)}`)
-      ensure(await chip(page, "All").isChecked(), "All is not the chosen chip")
-      ensure(!(await button(page, "Edit split").count()), "Edit split shows with no split chosen")
-      ensure(/\b1\b|\b2\b/.test(await chip(page, "Studio").innerText()), "the Studio chip has no unread count")
+      const names = (await chips(page).getByRole("radio", { includeHidden: true }).allTextContents()).map((t) => t.trim().match(/^[A-Za-z]+/)[0])
+      ensure(JSON.stringify(names) === JSON.stringify(["Everything", "People", "Updates", "Newsletters", "Studio", "Travel"]), `the chips read ${JSON.stringify(names)}`)
+      ensure(await chip(page, "Everything").isChecked(), "Everything is not the chosen chip")
+      if (app.phone) ensure(!(await button(page, "Edit split").count()), "Edit split shows with no split chosen")
+      ensure(/[12]$/.test(await chip(page, "Studio").textContent()), "the Studio chip has no unread count")
       ensure(await bundle(page).isVisible(), "the newsletter bundle is not above the conversations")
       const pointer = screenerPointer(page)
       if (app.size === "desktop") {
@@ -1780,14 +1813,19 @@ export const scenes = [
         ensure(await page.getByRole("navigation", { name: "Vale" }).getByRole("button", { name: /^Screener, 3 new senders waiting/ }).count(), "the sidebar's Screener item does not carry the count")
       } else ensure(await pointer.isVisible(), "no Screener pointer row on the Inbox")
       // Studio's chip filters the Inbox: only the studio's mail, no bundle, and Edit split appears.
-      await press(app, chip(page, "Studio"))
+      await pickChip(app, "Studio")
       const list = page.getByRole("list", { name: "Inbox", exact: true })
       await list.getByRole("button", { name: /Token audit/ }).first().waitFor()
       ensure(!(await list.getByRole("button", { name: /Your booking is confirmed/ }).count()), "the Studio chip still lists the ferry's mail")
       ensure(!(await bundle(page).count()), "the bundle shows inside a split")
-      ensure(await button(page, "Edit split").isVisible(), "a chosen split has no Edit split")
+      if (app.phone) ensure(await button(page, "Edit split").isVisible(), "a chosen split has no Edit split")
+      else {
+        await press(app, button(page, "List options"))
+        ensure(await page.getByRole("menuitem", { name: "Edit split…", exact: true }).isVisible(), "a chosen split has no Edit split")
+        await page.keyboard.press("Escape")
+      }
       // Back to All for the picture.
-      await press(app, chip(page, "All"))
+      await pickChip(app, "Everything")
       await page.mouse.move(0, 0)
       await app.settle()
     },
@@ -1855,7 +1893,7 @@ export const scenes = [
     sean: { kind: "undrawn", area: "mail", screen: "split-form" },
     run: async (app) => {
       const { page } = app
-      await press(app, newSplit(page))
+      await splitAction(app, "New split")
       const form = page.getByRole("dialog", { name: "New split" })
       ensure(await form.getByText("Mail must match everything you fill in.").isVisible(), "the form has no line saying how it matches")
       ensure(await form.getByText("An address, or a domain with @ in front.").isVisible(), "From has no helper")
@@ -1873,8 +1911,8 @@ export const scenes = [
       const { page } = app
       const form = page.getByRole("dialog", { name: "Edit split" })
       const edit = async (name) => {
-        await press(app, chip(page, name))
-        await press(app, button(page, "Edit split"))
+        await pickChip(app, name)
+        await splitAction(app, "Edit split")
         await form.waitFor()
       }
       await edit("Studio")
@@ -1892,15 +1930,15 @@ export const scenes = [
       await toastGone(app)
       ensure(await chip(page, "Studio crew").isChecked(), "the saved split is not the chosen chip under its new name")
       // DELETE, then UNDO: the split comes back, chosen.
-      await press(app, button(page, "Edit split"))
+      await splitAction(app, "Edit split")
       await press(app, form.getByRole("button", { name: "Delete", exact: true }))
       await form.waitFor({ state: "detached" })
       const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Deleted Studio crew" })
       await toast.waitFor()
       ensure(!(await chip(page, "Studio crew").count()), "Delete left the chip")
-      ensure(await chip(page, "All").isChecked(), "after Delete the Inbox is not on All")
+      ensure(await chip(page, "Everything").isChecked(), "after Delete the Inbox is not on Everything")
       await press(app, toast.getByRole("button", { name: "Undo", exact: true }))
-      await chip(page, "Studio crew").waitFor()
+      await chip(page, "Studio crew").waitFor({ state: "attached" })
       ensure(await chip(page, "Studio crew").isChecked(), "Undo did not bring the split back as the chosen chip")
       for (const t of await page.locator("[data-sonner-toast]").all()) await t.waitFor({ state: "detached", timeout: 15_000 }).catch(() => {})
       // The picture: Travel's form.
@@ -1920,7 +1958,7 @@ export const scenes = [
     run: async (app) => {
       const { page } = app
       await lane(app, "Screener")
-      const head = (await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()).trim()
+      const head = (await headSays(page)).trim()
       ensure(/^SCREENER\s*·\s*3 WAITING/i.test(head), `the Screener's overline reads ${head}`)
       const list = page.getByRole("list", { name: "Screener", exact: true })
       const toast = (text) => page.locator("[data-sonner-toast]").filter({ hasText: text })
@@ -2007,7 +2045,7 @@ export const scenes = [
       await lane(app, "Snoozed")
     },
     // The lane says when each row comes back, after the glyph that says why.
-    assert: async ({ page }) => ensure(/^PERSONAL\s*·\s*FRI 8:00 AM$/i.test((await page.getByRole("list", { name: "Snoozed" }).locator('[data-slot="list-row-time"]').first().innerText()).trim()), "a snoozed row does not say when it comes back"),
+    assert: async ({ page }) => ensure(/^FRI 8:00 AM$/i.test((await page.getByRole("list", { name: "Snoozed" }).locator('[data-slot="list-row-time"]').first().innerText()).trim()), "a snoozed row does not say when it comes back"),
   },
   { name: "mail-waiting", sean: { kind: "undrawn", area: "mail", screen: "lane-waiting" }, run: (app) => lane(app, "Waiting") },
   {
@@ -2029,7 +2067,7 @@ export const scenes = [
     assert: async (app) => {
       const { page } = app
       ensure((await headTitle(page)) === "Outbox", "the lane is not called Outbox")
-      ensure(/^OUTBOX\s*·\s*3/i.test(await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()), "the overline does not count what waits")
+      ensure(/^OUTBOX\s*·\s*3/i.test(await headSays(page)), "the overline does not count what waits")
       const heads = (await page.locator('[data-slot="section-header"]:visible').allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim().toUpperCase())
       ensure(JSON.stringify(heads.map((h) => h.replace(/\s*\d+$/, ""))) === JSON.stringify(["SENDING", "NOT SENT", "SCHEDULED"]), `the sections read ${heads.join(", ")}`)
       const list = (name) => page.getByRole("list", { name, exact: true })
@@ -2200,7 +2238,7 @@ export const scenes = [
       ensure(/You shared/.test(await rows.filter({ hasText: "Token audit" }).innerText()), "your own share does not say You shared")
       ensure(/From Noor Haddad/.test(await rows.filter({ hasText: "Supplier contract" }).innerText()), "a teammate's share does not say who it is from")
       ensure(/stopped/i.test(await rows.filter({ hasText: "Venue shortlist" }).innerText()), "the stopped share has no STOPPED")
-      ensure(/TEAM · 3/i.test((await page.locator('[data-slot="page-head"]:visible').first().innerText()).toUpperCase()), "the overline is not TEAM · 3")
+      ensure((await headSays(page)) === "Team · 3", "the head does not say Team · 3")
     },
   },
   {
@@ -2318,7 +2356,7 @@ export const scenes = [
       const tabs = team.getByRole("tablist", { name: "Team" })
       const names = (await tabs.getByRole("tab").allInnerTexts()).map((t) => t.trim().toUpperCase())
       ensure(names.join(" ").toUpperCase() === "COMMENTS 3 REPLY FILES", `the owner's tabs read ${names.join(", ")}`)
-      ensure((await page.locator('[data-slot="composer"]:visible').count()) === 1, "the owner's copy has more or fewer than one Composer")
+      ensure((await page.locator('[data-slot="composer"]:visible').count()) === (app.phone ? 0 : 1), "the owner's copy has more or fewer than one Composer")
       await press(app, tabs.getByRole("tab", { name: "Files", exact: true }))
       ensure((await team.locator('[data-role="team-file"]').count()) === 2, "FILES does not list the two attachments")
       ensure(/too big to share/i.test(await team.innerText()), "the recording over 10 MB is not in the critical state")
@@ -2373,7 +2411,7 @@ export const scenes = [
       ensure((await team.locator('[data-role="team-comment"]').count()) === 2, "the two team notes are not shown")
       ensure(/Notes stay with the team\. They never go to anyone on the conversation\./.test(await team.innerText()), "the notes have no caption")
       ensure((await team.getByRole("button", { name: "Delete note" }).count()) === 1, "a member can delete a note that is not theirs")
-      ensure((await page.locator('[data-slot="composer"]:visible').count()) === 1, "the conversation has more or fewer than one Composer")
+      ensure((await page.locator('[data-slot="composer"]:visible').count()) === (app.phone ? 0 : 1), "the conversation has more or fewer than one Composer")
       await press(app, team.getByRole("button", { name: "Assign", exact: true }))
       const menu = page.getByRole(app.phone ? "dialog" : "menu", { name: "Assign" })
       for (const n of ["Me", "Nobody"]) ensure(await menu.getByText(n, { exact: true }).isVisible(), `ASSIGN has no ${n}`)
@@ -2669,13 +2707,13 @@ export const scenes = [
       ensure(!(await switcherLayer(page).count()), "picking an account left the layer open")
       const work = await rows.count()
       ensure(work > 0 && work < everyone, `the Work account shows ${work} of ${everyone} conversations: it did not filter the list`)
-      ensure(/Inbox\s*·\s*Work/i.test(await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()), "the page head does not name the account")
+      ensure(/Inbox\s*·\s*Work/i.test(await headSays(page)), "the page head does not name the account")
       // A place is a history entry: another folder, then Back, is the Inbox again, still on Work.
       await lane(app, "Starred")
       ensure((await headTitle(page)) === "Starred", "Starred did not open from the folders")
       ensure(!(await switcherLayer(page).count()), "picking a folder left the layer open")
       await goBack(app)
-      ensure((await headTitle(page)) === "Today", "Back from Starred did not return to the Inbox")
+      ensure((await headTitle(page)) === "Inbox", "Back from Starred did not return to the Inbox")
       ensure((await rows.count()) === work, "Back from Starred lost the account")
       await goBack(app)
       ensure((await rows.count()) === everyone, "Back from the Work account did not return to all accounts")
@@ -2685,7 +2723,7 @@ export const scenes = [
         ensure(await page.getByRole("button", { name: "Back", exact: true }).first().isVisible(), "the conversation is not a pushed screen")
         await goBack(app)
         ensure(await page.getByRole("list", { name: "Inbox" }).isVisible(), "Back from a conversation did not return to the list")
-        ensure((await headTitle(page)) === "Today", "Back from a conversation changed the place")
+        ensure((await headTitle(page)) === "Inbox", "Back from a conversation changed the place")
       }
       if (app.size === "phone") {
         // Scrolled, the small title the head collapses to is the same button (cross-app decisions §7).
@@ -2707,10 +2745,10 @@ export const scenes = [
         await switcher(page).first().focus()
         await page.keyboard.press("ArrowRight")
         await app.settle()
-        ensure(/Inbox\s*·\s*Personal/i.test(await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()), "stepping the account from the head did not go from All to the first account")
+        ensure(/Inbox\s*·\s*Personal/i.test(await headSays(page)), "stepping the account from the head did not go from All to the first account")
         await page.keyboard.press("ArrowLeft")
         await app.settle()
-        ensure(/Inbox\s*·\s*All accounts/i.test(await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()), "stepping back did not return to all accounts")
+        ensure((await headSays(page)) === "Inbox", "stepping back did not return to all accounts")
         await page.evaluate(() => document.activeElement?.blur())
       }
       // Vale 1: while an account is chosen, the ACCOUNTS heading has ALL, the visible way back to every account.
@@ -2727,7 +2765,9 @@ export const scenes = [
       const list = await groups(app)
       ensure((await oneCurrent(list, "Mail's folders")) === "Inbox", "the Inbox is not the current place")
       for (const gone of ["Drafts", "Sent", "Spam"]) ensure(!(await list.getByRole("button", { name: gone, exact: true }).count()), `${gone} is listed, and the core has no such folder`)
-      for (const row of ["Unread", "Starred", "Snoozed", "Waiting", "Outbox", "Archive", "Team", "Add an account…"]) ensure(await list.getByRole("button", { name: row, exact: true }).count(), `${row} is not in Mail's folders`)
+      // A desktop has Unread, Starred and Waiting in the list header's Filter (ADR-0123).
+      const filters = app.size === "desktop" ? [] : ["Unread", "Starred", "Waiting"]
+      for (const row of [...filters, "Snoozed", "Outbox", "Archive", "Team", "Add an account…"]) ensure(await list.getByRole("button", { name: row, exact: true }).count(), `${row} is not in Mail's folders`)
       const accounts = list.getByRole("radiogroup", { name: /Account/ })
       // As drawn (Mobile / 05): the two accounts and no "All" row; none chosen is all of them.
       ensure((await accounts.getByRole("radio").count()) === 2, "the Account group is not the two accounts")

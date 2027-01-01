@@ -8,6 +8,7 @@ import { useKeyBindings } from "@/core/queries"
 import { commandFor } from "@/lib/keys"
 
 import type { useTriage } from "./actions"
+import { showSenderPanel, useSenderPanel } from "./sender-panel"
 import type { useMailVerbs } from "./vocabulary"
 
 /**
@@ -28,6 +29,13 @@ export function useMailShortcuts(opts: {
 }) {
   const { data: keys } = useKeyBindings()
   const onKey = useEffectEvent((e: KeyboardEvent) => {
+    // ⌘. shows or hides the sender panel, from a field too: it takes nothing away from what is being written.
+    if (e.key === "." && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
+      const panel = useSenderPanel.getState()
+      if (!panel.from || useUi.getState().composer) return
+      e.preventDefault()
+      return showSenderPanel(!panel.open)
+    }
     if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return
     const t = e.target as HTMLElement
     if (t.closest("input, textarea, select, [contenteditable=true], [role=dialog], [role=menu]")) return

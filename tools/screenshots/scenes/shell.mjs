@@ -1,6 +1,6 @@
 // The shell: its chrome (sidebar, rail, top and bottom rows, tab bar), the scrolled state, quick
 // create, the limited shells (a team member, the demo), and the ways around the app.
-import { area, button, closeForm, ensure, groups, oneCurrent, press, settingsButton, sidebar, switcher, switcherLayer, tabBar } from "./helpers.mjs"
+import { area, button, closeForm, ensure, groups, headSays, headTitle, liveEnd, oneCurrent, press, settingsButton, sidebar, switcher, switcherLayer, tabBar } from "./helpers.mjs"
 import { send } from "./mail.mjs"
 import { noteAction } from "./notes.mjs"
 
@@ -26,18 +26,18 @@ const statusLine = (page) => page.locator('[data-slot="title-row"]')
 /** The sync state's place on a desktop: the sidebar's foot, or the title row beside the rail. */
 const foot = (page) => page.locator('[data-slot="sidebar-foot-status"]')
 const syncState = async ({ page, phone }) => (phone ? strip(page) : (await foot(page).count()) ? foot(page) : statusItems(page).first())
-const statusItems = (page) => statusLine(page).locator('[data-slot="status-item"]')
+const statusItems = (page) => liveEnd(page).locator('[data-slot="status-item"]')
 const toasts = (page) => page.locator("[data-sonner-toast]")
 /** Where live status shows: the phone's strip, the desktop's status line. */
-const live = ({ page, phone }) => (phone ? strip(page) : statusLine(page).locator('[data-slot="title-row-end"]'))
+const live = ({ page, phone }) => (phone ? strip(page) : liveEnd(page))
 /** What a part says, on one line. */
 const said = async (part) => ((await part.count()) ? (await part.first().innerText()).replace(/\s+/g, " ").trim() : "")
 /** The place a phone names: the page head's title, or the small title once it has collapsed. */
-const smallOrHead = async (page) => (await page.locator('[data-slot="page-head-title"]:visible').first().innerText()).trim()
+const smallOrHead = headTitle
 /** Scrolls Mail's list the way a finger would, far enough for the chrome to minimize. The demo's mail
     fits a tall phone, so this is a short one (an iPhone SE's height). */
 const scrollMail = async (app, top) => {
-  if (app.phone) await app.page.setViewportSize({ width: 390, height: 667 })
+  if (app.phone) await app.page.setViewportSize({ width: 390, height: 600 })
   await listOf(app.page, "Mail").evaluate((el, y) => el.scrollTo(0, y), top)
   await app.settle()
 }
@@ -57,7 +57,10 @@ const rest = async (page) => {
 const leave = closeForm
 /** The section showing, as the shell names it: the breadcrumb's first part, or the phone's active tab. */
 const showing = async ({ page }) =>
-  (await sidebar(page).count()) ? (await crumbs(page).getByRole("listitem").first().textContent()).trim() : await tabBar(page).getByRole("tab", { selected: true }).getAttribute("aria-label")
+  (await sidebar(page).count())
+    ? // Mail has no title row over its columns (ADR-0123): there the sidebar's open area says it.
+      (await ((await crumbs(page).count()) ? crumbs(page).getByRole("listitem").first() : sidebar(page).locator('[data-open-area], [aria-current="page"]').first()).evaluate((el) => el.textContent || el.getAttribute("aria-label"))).trim()
+    : await tabBar(page).getByRole("tab", { selected: true }).getAttribute("aria-label")
 
 export const scenes = [
   {
@@ -195,7 +198,7 @@ export const scenes = [
       ensure((await sidebar(page).getAttribute("data-state")) === "rail", "the sidebar is not its rail at medium width")
       await press(app, listOf(page, "Mail").getByRole("button", { name: /Token audit/ }).first())
       ensure(!(await listOf(page, "Mail").isVisible()), "an open conversation did not push over the list at medium width")
-      await press(app, page.getByRole("banner").getByRole("button", { name: "Back" }))
+      await press(app, page.locator('[data-slot="title-row"], [data-slot="column-head"]').getByRole("button", { name: "Back" }))
       ensure(await listOf(page, "Mail").isVisible(), "the status line's back button did not return to the list")
     },
   },
@@ -280,10 +283,10 @@ export const scenes = [
       // A header control carried into the page head still works: Mail's account choice.
       // Mail's account choice, now a radio group in Mail's folders (ADR-0084): the sidebar, or the page head's layer.
       await press(app, (await groups(app)).getByRole("radio", { name: "Work", exact: true }))
-      ensure(/Inbox\s*·\s*Work/i.test(await page.locator('[data-slot="page-head-overline"]').first().innerText()), "choosing an account did not change the page head")
+      ensure(/Inbox\s*·\s*Work/i.test(await headSays(page)), "choosing an account did not change the page head")
       // Pressing the chosen account again goes back to all of them (there is no "All" row, as drawn).
       await press(app, (await groups(app)).getByRole("radio", { name: "Work", exact: true }))
-      ensure(/Inbox\s*·\s*All accounts/i.test(await page.locator('[data-slot="page-head-overline"]').first().innerText()), "pressing the chosen account again did not go back to all accounts")
+      ensure((await headSays(page)) === (app.phone ? "Inbox" : "Inbox · All accounts"), "pressing the chosen account again did not go back to all accounts")
     },
   },
   {
@@ -468,9 +471,10 @@ export const scenes = [
         ensure(/^Work · Not syncing since 8:36$/i.test(words), `the sync state says “${words}”`)
         if (app.size === "desktop") ensure(await foot(page).locator(".text-critical-text").count(), "the sync state's mark is not critical")
         else ensure((await statusItems(page).first().getAttribute("data-tone")) === "critical", "the item is not critical")
-        const line = await statusLine(page).boundingBox()
+        // Mail's columns have their own headers (ADR-0123): the banner stands over them both.
+        const column = await listOf(page, "Mail").boundingBox()
         const box = await banner.boundingBox()
-        ensure(box.y >= line.y + line.height && Math.abs(box.x - line.x) < 1 && Math.abs(box.width - line.width) < 1, "the banner does not stand under the title row, across the content")
+        ensure(box.y + box.height <= column.y + 1 && Math.abs(box.x - column.x) < 1 && Math.abs(box.x + box.width - app.viewport.width) < 1, "the banner does not stand over the columns, across the content")
       }
       // The banner belongs to Mail: another section shows none, and the sync state still says what stopped.
       await area(app, "Contacts")

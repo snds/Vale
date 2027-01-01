@@ -95,3 +95,20 @@
 [data-slot="rich-editor"][data-bare] .composer-body {
   padding-inline: 0;
 }
+
+/* An account in the sidebar is a colored dot and a name (the canvas). It is still
+   one of a radio group: the chosen one takes the selected row's fill, in place
+   of the box unicron draws before it. */
+[data-slot="mail-accounts"] {
+  [data-slot="nav-item-check"] {
+    display: none;
+  }
+  [data-slot="nav-item-swatch"] > * {
+    width: calc(var(--spacing) * 2);
+    height: calc(var(--spacing) * 2);
+    border-radius: 9999px;
+  }
+  [data-slot="nav-item"]:has([aria-checked="true"]) {
+    background: var(--surface-selected);
+  }
+}

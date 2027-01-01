@@ -23,6 +23,8 @@ interface ScreenState {
 }
 
 export interface PushedChrome {
+  /** The name of the list Back goes to, beside the chevron ("Inbox"). */
+  back?: string
   /** Up to two icon actions and More, as float buttons (size l), at the end of the top bar. */
   actions?: ReactNode
   /** The detail bottom row: up to two neutral float buttons, what fills the middle (a reply field), one primary. */

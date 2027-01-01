@@ -2,6 +2,7 @@
 
 - **Status:** Accepted for the build. It records no change to a decision on record of its own. It cites [DC11](0113-mail-lists.md) (message heads keep their faces, ADR-0027) and builds what brief 6.3 adds to Mobile / 02 and Desktop / 01 (the toolbar on the meta line, Star, Snooze and Mark unread in a phone's More, the reply field's expand, the notice slot, SUGGEST REPLIES, a face per message head). The sender's column beside a wide conversation ([ADR-0036](0036-sender-profile.md)) gives way to a layer opened from FROM until a4 builds DC5's third column.
 - **Date:** 2026-11-14
+- **Changed by:** [ADR-0123](0123-mail-columns.md): the meta line, and where the toolbar stands. [ADR-0124](0124-mail-phone.md): the phone's top bar and bottom row.
 - **Builds on:** [ADR-0059](0059-opt-in-ai.md) (AI asked for, never sent unasked), [ADR-0083](0083-shell.md) (the pushed screen's top bar and bottom row), [ADR-0086](0086-status.md) (the sending strip and status line), [ADR-0087](0087-forms-and-questions.md) (`useConfirm`, the leave guard), [ADR-0088](0088-date-parts.md) (the date and time picker), [ADR-0113](0113-mail-lists.md) (row times), [ADR-0114](0114-inbox-filters.md) (the split form, the Screener).
 - **Design:** brief M4, and M5's AI part, of the undrawn-areas design; Mobile / 02 and Desktop / 01's detail column, the two frames that draw a message; brief 4.0 (states, keys), X6 (questions); cross-app decisions §9, §10, §12 and §13.
 

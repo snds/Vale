@@ -2,6 +2,7 @@
 
 - **Status:** Accepted for the build. It records **DC5 as Proposed** (below) and cites **Q9** (may a needs-you block hold two text actions). Everything else builds brief M5 as written.
 - **Date:** 2026-11-14
+- **Changed by:** [ADR-0123](0123-mail-columns.md): the sender panel's width, order, and when it opens.
 - **Builds on:** [ADR-0036](0036-sender-profile.md) (the sender's profile beside a message), [ADR-0040](0040-sender-local-time.md) (their local time), [ADR-0056](0056-shared-notes.md) and [ADR-0060](0060-team-conversations.md) (share links), [ADR-0085](0085-search-place.md) (the `MessageRow` and `OccurrenceCard` adapters), [ADR-0087](0087-forms-and-questions.md) (the form layer, `useConfirm`, the leave guard), [ADR-0088](0088-date-parts.md) (the date picker), [ADR-0092](0092-conversation.md) (the conversation and its notice slot).
 - **Design:** brief M5 of the undrawn-areas design; brief 3.2 (the side panel), 4.0 (states, Field Rows stacked on a phone); cross-app decisions §1, §2, §9, §10, §12 and §13. No Figma frame draws these.
 

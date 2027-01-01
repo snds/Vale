@@ -50,9 +50,48 @@
 /* ── Page margins beside the flush sidebar ───────────────────────────────── */
 /* The flush sidebar takes the frame's page gutters away: each page keeps its
    own. These are the canvas's 20, for the first and the last column. */
-[data-flush] [data-column][data-shown]:not([data-column][data-shown] + *) {
+[data-flush] [data-column][data-shown]:not([data-column][data-shown] + *, :has([data-slot="column-head"])) {
   padding-inline-start: calc(var(--spacing) * 5);
 }
-[data-flush] [data-column][data-shown]:not(:has(~ [data-column][data-shown])) {
+[data-flush] [data-column][data-shown]:not(:has(~ [data-column][data-shown]), :has([data-slot="column-head"])) {
   padding-inline-end: calc(var(--spacing) * 5);
+}
+
+/* ── Columns with their own 48 px header (ADR-0123) ──────────────────────── */
+/* The header and the rows reach the column's edges, and each part keeps its own
+   room. The canvas's list is 360 wide, 320 where there is less room; unicron
+   adds 12 to its knob. */
+[data-flush] [data-column]:has([data-slot="column-head"]) {
+  padding-inline: 0;
+  --column-start-room: 0px;
+}
+[data-slot="app-frame-list"]:has([data-slot="column-head"]) {
+  --c-app-frame-list: calc(var(--spacing) * 87);
+  --c-app-frame-list-compact: calc(var(--spacing) * 77);
+}
+[data-slot="column-head"] {
+  background: var(--surface-ground);
+}
+/* A later column's rule runs its full height, beside the header. */
+[data-slot="column-head"]:not([data-at="list"]) {
+  margin-inline-start: var(--stroke-rule);
+}
+/* The third column (a sender, an event): 320 on the raised ground, its header at the top edge. */
+:root {
+  --c-app-frame-side-panel: calc(var(--spacing) * 77);
+}
+[data-slot="app-frame-side-panel"]:has([data-slot="column-head"]) {
+  padding-block: 0;
+  mask-image: none;
+  background: var(--surface-raised);
+}
+[data-slot="app-frame-side-panel"] [data-slot="column-head"] {
+  background: var(--surface-raised);
+}
+/* As a sheet the panel has its own title and close. */
+[role="dialog"] [data-slot="column-head"][data-at="side"] {
+  display: none;
+}
+[data-slot="app-frame-side-panel"] [data-slot="sender-panel-body"] {
+  padding: calc(var(--spacing) * 2) calc(var(--spacing) * 5) calc(var(--spacing) * 6);
 }

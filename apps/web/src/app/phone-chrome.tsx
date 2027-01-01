@@ -1,4 +1,4 @@
-import { AppFrameBottomRow, AppFrameTopRow, FloatButton, TabBar, TabBarItem, TopBar, useAppFrame } from "@unicron/ui"
+import { AppFrameBottomRow, AppFrameTopRow, Button, FloatButton, Icon, TabBar, TabBarItem, TopBar, useAppFrame } from "@unicron/ui"
 
 import { QuickCreateButton, type CreateHandlers } from "./quick-create"
 import { returnToRoot, useScreen } from "./screen"
@@ -46,6 +46,17 @@ export function PhoneTopRow({ active, settingsOpen, searchOpen, onSettings, onCl
         <TopBar
           title={settingsOpen && !frame.detailOpen ? "Settings" : undefined}
           titleAs={settingsOpen && !frame.detailOpen ? "h1" : undefined}
+          // A pushed item says where Back goes, in the accent (ADR-0124).
+          start={
+            frame.detailOpen && pushed?.back && frame.back ? (
+              <span className="-ms-3">
+                <Button variant="link" size="lg" data-slot="top-bar-back" aria-label={frame.back.label} onClick={frame.back.onBack}>
+                  <Icon name="chevron--left" />
+                  {pushed.back}
+                </Button>
+              </span>
+            ) : undefined
+          }
           onBack={frame.back?.onBack ?? (settingsOpen ? onCloseSettings : undefined)}
           backLabel={frame.back?.label}
           actions={frame.detailOpen ? pushed?.actions : undefined}

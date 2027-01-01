@@ -8,7 +8,9 @@ import { isMember } from "@/core/client"
 import { useCore } from "@/core/queries"
 import { startAddAccount } from "@/features/onboarding/start-add-account"
 
-import { LANES, type MailTab } from "./lanes"
+import type { SwatchNumber } from "@/lib/swatches"
+
+import { FILTERS, LANES, type MailTab } from "./lanes"
 import { useFailedSends } from "./outbox"
 import { useMailPlace } from "./use-mail-place"
 
@@ -24,15 +26,17 @@ const ICONS: Record<MailTab, IconName> = {
   mine: "user",
   team: "user--multiple",
 }
+/** An account's dot, by its place in the list: teal first, then colors that stand apart from it. */
+const ACCOUNT_SWATCHES: SwatchNumber[] = [7, 3, 10, 5, 12, 1]
 const lane = (id: MailTab) => LANES.find((l) => l.id === id)!
 
 /**
  * Mail's second level (ADR-0084; brief X1): the folders, the team's two
  * lists, and the accounts as a filter. In the sidebar on a desktop; in the
- * page head's sheet or popover elsewhere, where `more` adds the
+ * page head's sheet or popover elsewhere (`layer`), where `more` adds the
  * phone's own last group.
  */
-export function MailNav({ more = false }: { more?: boolean }) {
+export function MailNav({ layer = false, more = false }: { layer?: boolean; more?: boolean }) {
   const { tab, account, accounts, folders, team, waiting } = useMailPlace()
   // Settings or Search stands in the section's place: then none of its rows is the current one.
   const settings = useUi((s) => !!s.settings || !!s.search)
@@ -59,17 +63,16 @@ export function MailNav({ more = false }: { more?: boolean }) {
   return (
     <>
       <FirstGroup title="Folders">
-        {folders.map(row)}
+        {(layer ? folders : folders.filter((id) => !FILTERS.includes(id) || id === tab)).map(row)}
       </FirstGroup>
       {accounts.length > 1 && (
-        <div className="flex flex-col gap-1">
+        <div data-slot="mail-accounts" className="flex flex-col gap-1">
           {/* A filter, not a place: a radio group, so no row here is ever "current". No "All" row, as
               Mobile / 05 and Desktop / 01 draw it: none chosen is all of them. While one is chosen, the
               heading's ALL goes back to all of them (Vale 1): unpicking a radio by pressing it again is
               hidden from most people and from screen readers. Pressing the chosen account still works. */}
           <NavSection
             title="Accounts"
-            count={accounts.length}
             checkable="single"
             aria-label="Account"
             action={
@@ -88,12 +91,12 @@ export function MailNav({ more = false }: { more?: boolean }) {
               ) : undefined
             }
           >
-            {accounts.map((a) => (
+            {accounts.map((a, i) => (
               <NavItem
                 key={a.id}
                 ref={a.lastError ? showBroken : undefined}
                 label={a.displayName}
-                icon="user--avatar"
+                swatch={ACCOUNT_SWATCHES[i % ACCOUNT_SWATCHES.length]}
                 checked={account?.id === a.id}
                 tone={a.lastError ? "critical" : undefined}
                 toneLabel="sync problem"
