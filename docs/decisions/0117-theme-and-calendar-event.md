@@ -2,6 +2,7 @@
 
 - **Status:** Accepted (Sean's rulings on Unicron 1 and Unicron 2, 2026-11-16).
 - **Date:** 2026-11-16
+- **Changed by:** [ADR-0125](0125-calendar.md): the selected event's edge.
 - **Builds on:** [ADR-0116](0116-unicron-1-1.md) (Unicron 1.1), [ADR-0082](0082-unicron-1-0.md) (`data-theme="vale"`, the `dark` class for graphite), [ADR-0098](0098-calendar-views.md) (the calendar's cards and their emphasis).
 - **Design:** Unicron's `docs/05-consuming.md` → *Declare your app's theme* and `docs/08-migrating-to-1.1.md` → *CalendarEvent moves to Vale*; Figma's `vale / graphite` and `vale / stone` modes; Calendar Event (32:116).
 

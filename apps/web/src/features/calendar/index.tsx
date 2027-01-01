@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react"
 
 import { useSectionSwitcher } from "@/app/places"
 import { useSectionBanner, type SectionBanner } from "@/app/section-banner"
@@ -7,21 +7,22 @@ import { SectionSwitcher } from "@/app/section-switcher"
 import { pendingJump, useUi } from "@/app/ui-store"
 import { vertical } from "@/app/verticals"
 import {
-  AdaptivePopover,
+  AdaptiveMenu,
+  AdaptiveMenuCheckboxItem,
+  AdaptiveMenuItem,
   AppFrameColumn,
   AppFrameInset,
   Button,
   EmptyState,
-  FilterChip,
-  FilterChipGroup,
   IconButton,
-  Toggle,
+  SegmentedToggle,
+  SegmentedToggleItem,
   toast,
   useAppFrame,
 } from "@unicron/ui"
 import { DemoBar } from "@/app/demo-bar"
-import { useRefresh, useScreenFact, useScreenPlace, useScreenRoot } from "@/app/screen"
-import { MonthGrid as MonthPicker } from "@/components/month-grid"
+import { useRefresh, useScreen, useScreenPlace, useScreenRoot } from "@/app/screen"
+import { ColumnHead } from "@/components/column-head"
 import { MasterDetail } from "@/components/master-detail"
 import { ScreenHead } from "@/components/page"
 import { useAccounts, useBookingLinks, useCollections, useKeyBindings, useOccurrences, usePimAction } from "@/core/queries"
@@ -30,12 +31,13 @@ import { useNowSecs } from "@/hooks/use-now"
 import { ariaKey, commandFor } from "@/lib/keys"
 import { calendarSwatches } from "@/lib/swatches"
 
-import { DayCards, PhoneWeek, Upcoming, WeekCards } from "./agenda"
+import { PhoneWeek, Upcoming, WeekCards } from "./agenda"
 import { moveBetweenEvents, type CardContext } from "./card-context"
 import { CalendarNav } from "./calendar-nav"
 import { SaveSetLayer } from "./calendar-sets"
-import { addDays, addMonths, dateInput, eventsOn, folio, fromSecs, monthDay, rangeFact, sameDay, secs, startOfDay, startOfWeek, timeInput, useWeekStarts, weekNumber } from "./dates"
-import { EventDetailPane, EventReview } from "./event-detail"
+import { setCalendarDay, useCalendarDay } from "./calendar-day"
+import { addDays, addMonths, dateInput, eventsOn, fmt, folio, fromSecs, monthDay, rangeFact, rangeTitle, sameDay, secs, startOfDay, startOfWeek, timeInput, useWeekStarts } from "./dates"
+import { EventDetailPane, EventPanel } from "./event-detail"
 import { useCalendars } from "./use-calendars"
 import { MonthGrid } from "./month-grid"
 import { BookingLinkPane, BookingLinks, BookingHeadAction } from "./booking-links"
@@ -47,7 +49,7 @@ import { nextUp } from "./next-up"
 import { occurrenceKey } from "./layout"
 import { TimeGrid } from "./time-grid"
 import { WeekStrip } from "./week-strip"
-import { setCalendarHours, setCalendarRange, useCalendarViewPrefs, type CalendarRange } from "./view-prefs"
+import { rangeOn, setCalendarHours, setCalendarRange, useCalendarViewPrefs, type CalendarRange } from "./view-prefs"
 
 type View = CalendarRange
 
@@ -58,52 +60,27 @@ interface Selected {
 
 /** The ranges as their chips name them (brief C1): the code's `agenda` is Upcoming. */
 const RANGE_NAME: Record<View, string> = { agenda: "Upcoming", day: "Day", week: "Week", month: "Month" }
-const STEP_NAME: Record<View, string> = { agenda: "days", day: "day", week: "week", month: "month" }
+const STEP_NAME: Record<View, string> = { agenda: "week", day: "day", week: "week", month: "month" }
 
-/** The four ranges as chips (brief C1): UPCOMING · DAY · WEEK · MONTH; a phone has no Upcoming, which is the lower half of its Day. */
-function RangeChips({ view, phone, onChange, keys }: { view: View; phone: boolean; onChange: (v: View) => void; keys: Record<string, string> | undefined }) {
-  const ranges: View[] = phone ? ["day", "week", "month"] : ["agenda", "day", "week", "month"]
+/** The four ranges (the canvas), in the header. A phone has them in its title's sheet. */
+function Ranges({ view, onChange, keys }: { view: View; onChange: (v: View) => void; keys: Record<string, string> | undefined }) {
   const defaults: Record<View, string> = { agenda: "a", day: "d", week: "w", month: "m" }
   return (
-    <FilterChipGroup type="single" label="View" value={view} onValueChange={(v) => onChange(v as View)}>
-      {ranges.map((r) => (
-        <FilterChip key={r} value={r} aria-keyshortcuts={ariaKey(keys?.[`calendar.${r}`] ?? defaults[r])}>
+    <SegmentedToggle size="sm" aria-label="View" value={view} onValueChange={(v) => onChange(v as View)}>
+      {(["agenda", "day", "week", "month"] as const).map((r) => (
+        <SegmentedToggleItem key={r} value={r} aria-keyshortcuts={ariaKey(keys?.[`calendar.${r}`] ?? defaults[r])}>
           {RANGE_NAME[r]}
-        </FilterChip>
+        </SegmentedToggleItem>
       ))}
-    </FilterChipGroup>
+    </SegmentedToggle>
   )
 }
 
-/** "Go to date" (brief C1): the shared month grid in a popover, a square on each day with events. */
-function GoToDate({ value, onPick }: { value: Date; onPick: (d: Date) => void }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <AdaptivePopover open={open} onOpenChange={setOpen} title="Go to date" align="end" trigger={<IconButton label="Go to date" icon="calendar" size="icon-sm" />}>
-      <GoToDateBody
-        value={value}
-        onPick={(d) => {
-          setOpen(false)
-          onPick(d)
-        }}
-      />
-    </AdaptivePopover>
-  )
-}
-
-// Mounted while the popover is open: it opens on the day in view, and reads that month's events then.
-function GoToDateBody({ value, onPick }: { value: Date; onPick: (d: Date) => void }) {
-  const [month, setMonth] = useState(value)
-  const start = startOfWeek(new Date(month.getFullYear(), month.getMonth(), 1))
-  const { data = [] } = useOccurrences(secs(start), secs(addDays(start, 42)))
-  return <MonthPicker month={month} onMonthChange={setMonth} selected={value} onPick={onPick} marks={(d) => ({ events: eventsOn(data, d).length })} />
-}
-
-/** The way back to today, and the steps of the range: TODAY (only while today is out of view), previous, next. */
-function PagingSteps({ view, todayInView, onToday, onStep, keys }: { view: View; todayInView: boolean; onToday: () => void; onStep: (n: number) => void; keys: Record<string, string> | undefined }) {
+/** The way back to today, and the steps of the range. A phone shows Today only while today is out of view. */
+function PagingSteps({ view, today, onToday, onStep, keys }: { view: View; today: boolean; onToday: () => void; onStep: (n: number) => void; keys: Record<string, string> | undefined }) {
   return (
     <>
-      {!todayInView && (
+      {today && (
         <Button variant="secondary" size="sm" onClick={onToday} aria-keyshortcuts={ariaKey(keys?.["calendar.today"] ?? "t")}>
           Today
         </Button>
@@ -114,15 +91,36 @@ function PagingSteps({ view, todayInView, onToday, onStep, keys }: { view: View;
   )
 }
 
+/** What the header has no room to name: the hours, and the sidebar. */
+function ViewOptions({ hours }: { hours: boolean | null }) {
+  const frame = useAppFrame()
+  const collapsed = useUi((s) => s.sidebarCollapsed)
+  const sidebar = frame.layout === "expanded" && !collapsed && !frame.sidebarRail
+  if (hours === null && !sidebar) return null
+  return (
+    <AdaptiveMenu title="More" align="end" trigger={<IconButton icon="overflow-menu--horizontal" label="View options" size="icon-sm" />}>
+      {hours !== null && (
+        <AdaptiveMenuCheckboxItem checked={hours} onCheckedChange={setCalendarHours}>
+          Show hours
+        </AdaptiveMenuCheckboxItem>
+      )}
+      {sidebar && (
+        <AdaptiveMenuItem icon="open-panel--left" onSelect={() => useUi.getState().setSidebarCollapsed(true)}>
+          Hide sidebar
+        </AdaptiveMenuItem>
+      )}
+    </AdaptiveMenu>
+  )
+}
+
 /**
- * The calendar (ADR-0098; brief C1, Mobile / 08, Desktop / 06 and the list
- * of Desktop / 07). Four ranges, Upcoming, Day, Week and Month, as cards;
- * one switch, Hours, turns the Day and the Week into the time grid.
+ * The calendar (ADR-0125, the approved canvas). Four ranges, Upcoming, Day, Week and Month, under one
+ * 48 px header; the Day and the Week draw their hours unless someone turns them off. The day in view is
+ * shared with the sidebar's month (calendar-day.ts).
  *
- * Expanded: Upcoming and the Day's cards stand in the list column, the open
- * event beside them. The Week, the Month and the Day's hours take the full
- * width; an event opens over the right of it. Medium and phone: one column,
- * and every event opens as a pushed screen.
+ * From medium width up every range takes the full width, and an event opens in a panel beside it (a
+ * sheet where there is no room). On a phone an event opens as a pushed screen. Tasks and Booking links
+ * keep their list and detail.
  */
 export function CalendarView() {
   // WEEK STARTS (Vale 46): a change in Settings redraws every week and month at once.
@@ -130,10 +128,9 @@ export function CalendarView() {
   const frame = useAppFrame()
   const phone = frame.phone
   const prefs = useCalendarViewPrefs()
-  // A phone has no Upcoming: its Day carries what is coming (brief C1).
-  const view: View = phone && prefs.range === "agenda" ? "day" : prefs.range
+  const view: View = rangeOn(phone, prefs)
   // Hours apply to the Day and the Week, and on a phone to the Day only: seven hour columns at 390 are too narrow to read.
-  const hours = prefs.hours && (view === "day" || (view === "week" && !phone))
+  const hours = phone ? view === "day" : prefs.hours && (view === "day" || view === "week")
   const setView = (v: View) => {
     setCalendarRange(v)
     setPlace("calendar")
@@ -146,10 +143,23 @@ export function CalendarView() {
   useEffect(() => void useUi.getState().takeJump("event"), [])
   const nowSecs = useNowSecs()
   const today = startOfDay(fromSecs(nowSecs))
-  const [focus, setFocus] = useState(() => startOfDay(jumped?.start ? fromSecs(jumped.start) : new Date()))
+  const focus = useCalendarDay((s) => s.day) ?? today
+  const setFocus = (d: Date) => setCalendarDay(sameDay(d, today) ? null : startOfDay(d))
+  // Before the first paint: the day of the event a link opened. Leaving the calendar returns it to today.
+  useLayoutEffect(() => {
+    if (jumped?.start) setCalendarDay(startOfDay(fromSecs(jumped.start)))
+    return () => setCalendarDay(null)
+  }, [jumped])
   const [upcomingDays, setUpcomingDays] = useState(30)
-  const [comingDays, setComingDays] = useState(30)
   const [selected, setSelected] = useState<Selected | null>(jumped?.start != null ? { eventId: jumped.id, start: jumped.start } : null)
+  // The event panel stands until it is closed; closed, it keeps its event, so the toggle brings it back.
+  // An event that a link opens rises after the first paint: a sheet opens only from closed.
+  const [panelOpen, setPanelOpen] = useState(false)
+  useEffect(() => {
+    if (!jumped) return
+    const t = window.setTimeout(() => setPanelOpen(true))
+    return () => window.clearTimeout(t)
+  }, [jumped])
   const openEditor = useUi((s) => s.openEventEditor)
   const calendars = useCalendars()
   const { isPending: calendarsPending } = useCollections("calendar")
@@ -165,35 +175,44 @@ export function CalendarView() {
   const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
   const monthFirst = new Date(focus.getFullYear(), focus.getMonth(), 1)
   const monthStart = startOfWeek(monthFirst)
-  // What to read: the range in view, and for the Day its week strip and what is coming after it.
+  // What to read: the range in view, and on a phone the whole week strip over it.
   const [from, to] =
-    view === "agenda"
-      ? [today, addDays(today, upcomingDays)]
-      : view === "month"
-        ? [monthStart, addDays(monthStart, 42)]
-        : view === "week"
-          ? [weekStart, addDays(weekStart, 7)]
-          : [weekStart < focus ? weekStart : focus, addDays(focus, 1 + Math.max(comingDays, 7))]
+    view === "month"
+      ? [monthStart, addDays(monthStart, 42)]
+      : view === "week"
+        ? [weekStart, addDays(weekStart, 7)]
+        : [phone ? weekStart : focus, addDays(focus, view === "agenda" ? Math.max(upcomingDays, 7) : 7)]
   const { data: occurrences = [], isPending, refetch } = useOccurrences(secs(from), secs(to))
   const loading = isPending && occurrences.length === 0
 
-  // The list layouts: Upcoming and the Day's cards. Beside a detail column (expanded) they are the views that select.
-  const listView = view === "agenda" || (view === "day" && !hours)
-  const wide = frame.split && !listView
+  // Everything but a phone: one full-width column, and the event panel.
+  const wide = !phone && place === "calendar"
+  const panelShows = wide && !!selected && panelOpen
   const selectedKey = selected ? occurrenceKey(selected) : null
+  const open = (eventId: string, start: number) => {
+    setSelected({ eventId, start })
+    setPanelOpen(true)
+  }
   // A birthday is the contact's: open the card, not an event view.
-  const select = (o: Occurrence) => (o.contactId ? useUi.getState().jumpTo({ kind: "contact", id: o.contactId }) : setSelected({ eventId: o.eventId, start: o.start }))
+  const select = (o: Occurrence) => (o.contactId ? useUi.getState().jumpTo({ kind: "contact", id: o.contactId }) : open(o.eventId, o.start))
   const swatches = useMemo(() => calendarSwatches(calendars.values()), [calendars])
   const ctx: CardContext = {
     swatches,
-    selecting: frame.split && listView,
-    selected: selectedKey,
+    selected: panelShows ? selectedKey : null,
     next: nextUp(occurrences, nowSecs),
     now: nowSecs,
     onOpen: select,
   }
 
-  const step = (n: number) => setFocus(view === "week" ? addDays(focus, 7 * n) : view === "month" ? addMonths(focus, n) : addDays(focus, n))
+  // What the panel's toggle opens with nothing picked yet: what is next, else the first event in view.
+  const first = ctx.next ?? occurrences.find((o) => !o.contactId) ?? null
+  const togglePanel = () => {
+    if (panelShows) setPanelOpen(false)
+    else if (selected) setPanelOpen(true)
+    else if (first) open(first.eventId, first.start)
+  }
+
+  const step = (n: number) => setFocus(view === "week" || view === "agenda" ? addDays(focus, 7 * n) : view === "month" ? addMonths(focus, n) : addDays(focus, n))
   const goToday = () => setFocus(today)
   const todayInView = view === "week" ? week.some((d) => sameDay(d, today)) : view === "month" ? today.getMonth() === focus.getMonth() && today.getFullYear() === focus.getFullYear() : sameDay(focus, today)
 
@@ -201,6 +220,12 @@ export function CalendarView() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
+      // ⌘. shows and hides the event panel, as it does Mail's sender panel (ADR-0123).
+      if (wide && e.key === "." && (e.metaKey || e.ctrlKey) && !t.closest("[role=dialog]")) {
+        e.preventDefault()
+        togglePanel()
+        return
+      }
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || t.closest("input, textarea, select, [contenteditable=true], [role=dialog]")) return
       // Settings and Search cover the calendar (ADR-0075, ADR-0085); its keys wait.
       if (useUi.getState().settings || useUi.getState().search) return
@@ -210,11 +235,12 @@ export function CalendarView() {
         "calendar.week": () => setView("week"),
         "calendar.agenda": () => setView("agenda"),
         "calendar.month": () => setView("month"),
-        "calendar.previous": () => view !== "agenda" && step(-1),
-        "calendar.next": () => view !== "agenda" && step(1),
+        "calendar.previous": () => step(-1),
+        "calendar.next": () => step(1),
       }
       const command = commandFor(keys, "calendar", e.key)
-      if (command) run[command]?.()
+      if (e.key === "Escape" && panelShows) setPanelOpen(false)
+      else if (command) run[command]?.()
       else if (e.key === "?") useUi.getState().setShortcutsOpen(true)
       else return
       e.preventDefault()
@@ -228,32 +254,34 @@ export function CalendarView() {
     openEditor({ initial: { start: `${dateInput(at)}T${timeInput(at)}`, end: `${dateInput(end)}T${timeInput(end)}` } })
   }
   const openEvent = (eventId: string, start: number) => {
-    setFocus(startOfDay(fromSecs(start)))
-    setSelected({ eventId, start })
+    setFocus(fromSecs(start))
+    open(eventId, start)
   }
 
-  // The head (brief C1): the month in view as the overline, the range as the title.
   const tool = place === "tasks" ? "Tasks" : place === "booking" ? "Booking links" : null
-  const inMonth = view === "week" ? addDays(weekStart, 3) : focus
-  const overline = view === "agenda" ? `Upcoming · ${upcomingDays} days` : `Calendar · ${inMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" })}`
+  const last = addDays(weekStart, 6)
+  // The days in view are the title; a phone's is shorter, with the rest beside it, and so is a narrow header's.
+  const short = frame.layout !== "expanded"
   const title =
-    view === "agenda" ? "Coming up" : view === "day" ? focus.toLocaleDateString(undefined, { weekday: "long" }) : view === "week" ? `Week ${weekNumber(weekStart)}` : focus.toLocaleDateString(undefined, { month: "long" })
+    view === "agenda"
+      ? "Upcoming"
+      : view === "day"
+        ? phone
+          ? focus.toLocaleDateString(undefined, { weekday: "long" })
+          : short
+            ? folio(focus)
+            : fmt.dayLong(focus)
+        : view === "week"
+          ? phone || short
+            ? rangeFact(weekStart, last)
+            : rangeTitle(weekStart, last)
+          : phone
+            ? focus.toLocaleDateString(undefined, { month: "long" })
+            : fmt.monthYear(focus)
   const meta = view === "day" ? monthDay(focus) : view === "month" ? String(focus.getFullYear()) : undefined
-
-  // What the shell says about this screen (ADR-0083): the range as the place, its dates as the fact.
-  useScreenPlace(tool ?? (view === "agenda" ? "Upcoming" : title))
-  useScreenFact(
-    tool
-      ? null
-      : view === "agenda"
-        ? rangeFact(today, addDays(today, upcomingDays - 1))
-        : view === "day"
-          ? folio(focus)
-          : view === "week"
-            ? rangeFact(weekStart, addDays(weekStart, 6))
-            : rangeFact(monthFirst, new Date(focus.getFullYear(), focus.getMonth() + 1, 0)),
-  )
+  useScreenPlace(tool ?? title)
   useRefresh(refetch)
+  const refresh = useScreen((s) => s.refresh)
   // A second tap on Calendar's tab, or its breadcrumb: back to the calendar itself, with nothing open.
   const toRoot = () => {
     setPlace("calendar")
@@ -298,90 +326,62 @@ export function CalendarView() {
     )
   }
 
-  const chips = <RangeChips view={view} phone={phone} onChange={setView} keys={keys} />
-  const hoursToggle = (view === "day" || view === "week") && (
-    <IconButton label="Hours" icon="time" size="icon-sm" render={<Toggle pressed={prefs.hours} onPressedChange={setCalendarHours} />} />
-  )
-  const steps = view !== "agenda" && <PagingSteps view={view} todayInView={todayInView} onToday={goToday} onStep={step} keys={keys} />
-  // Under the head. A phone: the chips, with TODAY, previous and next at their right. Wider: a paging row, under
-  // the chips in the list column; under the head where the chips stand in its actions.
-  const paging = view !== "agenda" && (
-    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Paging">
-      {steps}
-      <GoToDate value={focus} onPick={(d) => setFocus(startOfDay(d))} />
-      {hoursToggle}
-    </div>
-  )
-  const below: ReactNode = phone ? (
-    <>
-      {switcherLayer}
-      <div className="flex items-center justify-between gap-2">
-        {chips}
-        <div className="flex items-center gap-1">{steps}</div>
-      </div>
-    </>
-  ) : wide ? (
-    <>
-      {switcherLayer}
-      {paging}
-    </>
-  ) : (
-    <>
-      {switcherLayer}
-      <div className="flex flex-col gap-3">
-        {chips}
-        {paging}
-      </div>
-    </>
-  )
+  const steps = <PagingSteps view={view} today={!phone || !todayInView} onToday={goToday} onStep={step} keys={keys} />
   const head = tool ? (
-    <>
-      {/* Tasks counts its open items (brief C6): `TASKS · 07`; Booking links its links, with NEW LINK (brief C7). */}
-      <ScreenHead
-        overline={place === "tasks" ? tasksOverline(openTasks.length) : bookingOverline(bookingLinks?.length)}
-        title={tool}
-        switcher={switching.switcher}
-        actions={place === "booking" ? <BookingHeadAction /> : undefined}
-        below={switcherLayer}
-      />
-    </>
+    // Tasks counts its open items (brief C6): `TASKS · 07`; Booking links its links, with NEW LINK (brief C7).
+    <ScreenHead
+      overline={place === "tasks" ? tasksOverline(openTasks.length) : bookingOverline(bookingLinks?.length)}
+      title={tool}
+      switcher={switching.switcher}
+      actions={place === "booking" ? <BookingHeadAction /> : undefined}
+      below={switcherLayer}
+    />
   ) : (
-    <ScreenHead overline={overline} title={title} meta={meta} switcher={switching.switcher} actions={wide ? chips : undefined} below={below} />
+    // A phone. Upcoming's steps stand beside its first day, under the strip they move.
+    <ScreenHead
+      title={title}
+      meta={meta}
+      switcher={switching.switcher}
+      below={
+        <>
+          {switcherLayer}
+          {view !== "agenda" && (
+            <div className="flex items-center gap-1" role="group" aria-label="Paging">
+              {steps}
+            </div>
+          )}
+        </>
+      }
+    />
   )
 
   // The view itself.
-  const strip = <WeekStrip start={weekStart} picked={focus} today={today} onPick={(d) => setFocus(startOfDay(d))} count={(d) => eventsOn(occurrences, d).length} />
+  const strip = <WeekStrip start={weekStart} picked={focus} today={today} onPick={setFocus} count={(d) => eventsOn(occurrences, d).length} />
+  const upcoming = <Upcoming from={focus} today={today} days={upcomingDays} occurrences={occurrences} ctx={ctx} loading={loading} onMore={() => setUpcomingDays((d) => d + 30)} action={phone ? steps : undefined} />
   const body: ReactNode = allHidden ? (
     <EmptyState overline="Calendar" title="Every calendar is hidden." body="Show a calendar to see its events here." actionLabel="Show calendars" onAction={showCalendars} />
-  ) : view === "agenda" ? (
-    <Upcoming from={today} days={upcomingDays} occurrences={occurrences} ctx={ctx} loading={loading} onMore={() => setUpcomingDays((d) => d + 30)} />
-  ) : view === "day" && !hours ? (
-    <div className="flex flex-col gap-6">
-      {strip}
-      <DayCards
-        day={focus}
-        today={today}
-        occurrences={occurrences}
-        coming={occurrences.filter((o) => o.start >= secs(addDays(focus, 1)) && o.start < secs(addDays(focus, 1 + comingDays)))}
-        ctx={ctx}
-        loading={loading}
-        onMore={() => setComingDays((d) => d + 30)}
-      />
-    </div>
-  ) : view === "day" && phone ? (
-    <div className="flex flex-col gap-6">
-      {strip}
-      <TimeGrid days={[focus]} occurrences={occurrences} ctx={ctx} header={false} loading={loading} />
-    </div>
   ) : view === "month" ? (
-    <MonthGrid month={focus} occurrences={occurrences} ctx={ctx} loading={loading} onPickDay={(d) => setFocus(startOfDay(d))} onDay={(d) => (setFocus(startOfDay(d)), setView("day"))} />
-  ) : view === "week" && phone ? (
-    <PhoneWeek days={week} today={today} occurrences={occurrences} ctx={ctx} loading={loading} />
+    <MonthGrid month={focus} occurrences={occurrences} ctx={ctx} loading={loading} onPickDay={setFocus} onDay={(d) => (setFocus(d), setView("day"))} />
+  ) : phone ? (
+    view === "week" ? (
+      <PhoneWeek days={week} today={today} occurrences={occurrences} ctx={ctx} loading={loading} />
+    ) : (
+      <div className="flex flex-col gap-4">
+        {strip}
+        {view === "day" ? <TimeGrid days={[focus]} occurrences={occurrences} ctx={ctx} header={false} loading={loading} /> : upcoming}
+      </div>
+    )
   ) : hours ? (
-    <TimeGrid days={view === "day" ? [focus] : week} occurrences={occurrences} ctx={ctx} onCreateAt={phone ? undefined : createAt} loading={loading} fill={wide} />
-  ) : (
+    <TimeGrid days={view === "day" ? [focus] : week} occurrences={occurrences} ctx={ctx} onCreateAt={createAt} loading={loading} fill />
+  ) : view === "week" ? (
     <WeekCards days={week} today={today} occurrences={occurrences} ctx={ctx} loading={loading} onKeyDown={moveBetweenEvents} />
+  ) : view === "day" ? (
+    <Upcoming from={focus} today={today} days={1} occurrences={occurrences} ctx={ctx} loading={loading} />
+  ) : (
+    upcoming
   )
+  // A list reads in a column of its own; the grids take the width.
+  const list = allHidden || view === "agenda" || (view === "day" && !hours)
 
   // A task's plan stands in the detail column on a desktop (brief C6); an event opened from Tasks, otherwise.
   const detail =
@@ -400,22 +400,40 @@ export function CalendarView() {
     </>
   )
 
-  if (wide && !tool) {
+  if (wide) {
     return (
       <>
-        <AppFrameColumn aria-label="Calendar" data-scroll-root="">
-          {/* The time grid fills the column and scrolls its hours inside it; the cards and the month scroll with the column. */}
-          <div className={hours ? "flex h-full min-h-0 flex-col" : "flex flex-col"}>
+        <AppFrameColumn aria-label="Calendar" data-scroll-root="" bleed onRefresh={refresh ?? undefined}>
+          {/* The time grid fills the column and scrolls its hours inside it; the rest scrolls with the column, under the header. */}
+          <div className={hours && !allHidden ? "flex h-full min-h-0 flex-col" : "flex min-h-full flex-col"}>
             <DemoBar in="column" />
-            {head}
+            <ColumnHead
+              at="page"
+              title={title}
+              switcher={switching.switcher}
+              actions={
+                <>
+                  <Ranges view={view} onChange={setView} keys={keys} />
+                  <div className="ms-2 flex items-center gap-1" role="group" aria-label="Paging">
+                    {steps}
+                  </div>
+                  <span className="mx-1 h-4.5 w-px bg-line-rule" aria-hidden />
+                  <IconButton icon="open-panel--right" label="Event panel" shortcut="⌘." size="icon-sm" aria-pressed={panelShows} disabled={!selected && !first} onClick={togglePanel} />
+                  <ViewOptions hours={view === "day" || view === "week" ? prefs.hours : null} />
+                </>
+              }
+            />
+            {switcherLayer}
             <SectionNotice in="column" />
-            <div className={hours ? "flex min-h-0 flex-1 flex-col" : undefined} aria-busy={loading || calendarsPending || undefined}>
+            <div
+              className={hours && !allHidden ? "flex min-h-0 flex-1 flex-col" : view === "month" && !allHidden ? undefined : list ? "mx-auto w-full max-w-180 px-5 pb-6" : "px-5 pb-6"}
+              aria-busy={loading || calendarsPending || undefined}
+            >
               {body}
             </div>
           </div>
         </AppFrameColumn>
-        {/* An event from the Week, the Month or the Day's hours: the review dialog of 560 (brief C2, Q2). */}
-        <EventReview eventId={selected?.eventId ?? null} start={selected?.start ?? 0} calendars={calendars} onClose={() => setSelected(null)} />
+        <EventPanel selected={selected} calendars={calendars} open={panelOpen} onOpenChange={setPanelOpen} onDeleted={() => setSelected(null)} />
         {forms}
       </>
     )

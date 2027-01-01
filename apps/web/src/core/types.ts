@@ -438,6 +438,8 @@ export interface EventDetail extends Occurrence {
   reminders: number[]
   meeting?: MeetingInfo | null
   manage?: ManageLink[]
+  /** The mail that invited you, while it is on this device, and your answer so far (ADR-0125). */
+  invite?: { messageId: string; threadId: string; myStatus: string | null } | null
 }
 
 export interface DueReminder {

@@ -1,43 +1,30 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import { Button, SectionHeader, Skeleton } from "@unicron/ui"
+import type { CalendarEventForm } from "@/components/calendar-event"
 import type { Occurrence } from "@/core/types"
 
-import { cardLook, dayHeading, dayOrder, spokenEvent, type CardContext } from "./card-context"
-import { addDays, eventsOn, fmt, sameDay } from "./dates"
+import { cardLook, dayOrder, spokenEvent, type CardContext } from "./card-context"
+import { addDays, eventsOn, fmt, monthDay, sameDay } from "./dates"
 import { occurrenceKey } from "./layout"
-import { placeLabel } from "./meeting"
 import { OccurrenceCard } from "./occurrence-card"
 
-// The card views (ADR-0098; brief C1): Upcoming, the Day's lists, and the
-// Week as cards, on Vale's CalendarEvent (components/calendar-event.tsx) through OccurrenceCard. The time
-// grid is time-grid.tsx; the Month is month-grid.tsx.
+// The list views (ADR-0125): Upcoming and a day's list, and the Week without its hours, on Vale's
+// CalendarEvent (components/calendar-event.tsx) through OccurrenceCard. The time grid is time-grid.tsx;
+// the Month is month-grid.tsx.
 
-/** One event as a card, in the look its view gives it (card-context.ts). */
-export function EventCard({ o, ctx, date, compact }: { o: Occurrence; ctx: CardContext; date?: boolean; compact?: boolean }) {
+/** One event in the look its view gives it (card-context.ts). */
+export function EventCard({ o, ctx, form = "row", tight }: { o: Occurrence; ctx: CardContext; form?: CalendarEventForm; tight?: boolean }) {
   const look = cardLook(o, ctx)
-  return (
-    <OccurrenceCard
-      occurrence={o}
-      onOpen={() => ctx.onOpen(o)}
-      selected={look.selected}
-      next={look.next}
-      swatch={look.swatch}
-      // A bare meeting link reads as its service ("Google Meet"), not a long address.
-      note={compact ? undefined : (look.note ?? placeLabel(o) ?? undefined)}
-      date={date}
-      compact={compact}
-      label={spokenEvent(o)}
-    />
-  )
+  return <OccurrenceCard occurrence={o} onOpen={() => ctx.onOpen(o)} selected={look.selected} swatch={look.swatch} note={look.note} form={form} tight={tight} label={spokenEvent(o)} />
 }
 
-/** Three cards' worth of loading, for one day (brief C1, States). */
-export function CardSkeletons({ compact = false }: { compact?: boolean }) {
+/** Three events' worth of loading. */
+export function CardSkeletons() {
   return (
     <div className="flex flex-col gap-2" aria-hidden>
       {[0, 1, 2].map((i) => (
-        <div key={i} className={compact ? "grid h-6" : "grid h-20"}>
+        <div key={i} className="grid h-16">
           <Skeleton />
         </div>
       ))}
@@ -47,104 +34,65 @@ export function CardSkeletons({ compact = false }: { compact?: boolean }) {
 
 /** "Nothing planned", under a day with no events. */
 export function NothingPlanned() {
-  return <p className="type-caption text-text-secondary">Nothing planned</p>
+  return <p className="type-ui text-text-secondary">Nothing planned</p>
 }
 
-/** A list of cards under one section header. */
-function CardSection({ title, count, loading, children, empty, after }: { title: string; count?: number; loading: boolean; children: ReactNode; empty: boolean; after?: ReactNode }) {
+/** A day over its events: "Today · Thursday", "Tomorrow", "Saturday"; past a week, or behind today, its date too. */
+function dayName(d: Date, today: Date) {
+  const weekday = d.toLocaleDateString(undefined, { weekday: "long" })
+  if (sameDay(d, today)) return `Today · ${weekday}`
+  if (sameDay(d, addDays(today, 1))) return "Tomorrow"
+  return d > today && d < addDays(today, 7) ? weekday : `${weekday}, ${monthDay(d)}`
+}
+
+/** One day: its name, then its events. `action` stands at the end of the name's line. */
+function DaySection({ day, today, list, ctx, action, form }: { day: Date; today: Date; list: Occurrence[]; ctx: CardContext; action?: ReactNode; form?: CalendarEventForm }) {
+  const title = dayName(day, today)
   return (
-    <section className="flex flex-col gap-4" aria-label={title.replace(" · ", ", ")} aria-busy={loading || undefined}>
-      <SectionHeader title={title} count={loading ? undefined : count} />
-      {loading ? (
-        <CardSkeletons />
-      ) : (
-        <div className="flex flex-col gap-2">
-          {empty ? <NothingPlanned /> : children}
-          {after}
-        </div>
-      )}
+    <section className="flex flex-col gap-2" aria-label={title.replace(" · ", ", ")} data-slot="agenda-day">
+      <div className="flex min-h-8 items-center justify-between gap-2">
+        <SectionHeader title={title} />
+        {action && <div className="flex shrink-0 items-center gap-1">{action}</div>}
+      </div>
+      {list.length === 0 ? <NothingPlanned /> : list.map((o) => <EventCard key={occurrenceKey(o)} o={o} ctx={ctx} form={form} />)}
     </section>
   )
 }
 
 /**
- * The Day as cards (Mobile / 08; Desktop: the list column): the picked day's
- * events, then COMING UP, the next `ahead` days after it, with MORE.
+ * Upcoming (the canvas): from `from`, a section for each day that has something. The first day always
+ * shows, so you know where you are. An event that runs over several days is listed once, on its first
+ * day here. `onMore` adds days; without it the list is those days alone (the Day without its hours).
  */
-export function DayCards({ day, today, occurrences, coming, ctx, loading, onMore }: { day: Date; today: Date; occurrences: Occurrence[]; coming: Occurrence[]; ctx: CardContext; loading: boolean; onMore: () => void }) {
-  const list = dayOrder(eventsOn(occurrences, day))
-  // What is on the picked day already stands above; an event that runs on past it is not listed twice.
-  const ahead = dayOrder(coming).filter((o) => o.start >= +addDays(day, 1) / 1000)
+export function Upcoming({ from, today, days, occurrences, ctx, loading, onMore, action }: { from: Date; today: Date; days: number; occurrences: Occurrence[]; ctx: CardContext; loading: boolean; onMore?: () => void; action?: ReactNode }) {
+  const seen = new Set<string>()
+  const groups = Array.from({ length: days }, (_, i) => {
+    const day = addDays(from, i)
+    return { day, list: dayOrder(eventsOn(occurrences, day)).filter((o) => !seen.has(occurrenceKey(o)) && !!seen.add(occurrenceKey(o))) }
+  }).filter((g, i) => i === 0 || g.list.length > 0)
   return (
-    <div className="flex flex-col gap-6">
-      <CardSection title={dayHeading(day, today)} count={list.length} loading={loading} empty={list.length === 0}>
-        {list.map((o) => (
-          <EventCard key={occurrenceKey(o)} o={o} ctx={ctx} />
-        ))}
-      </CardSection>
-      <CardSection
-        title="Coming up"
-        count={ahead.length}
-        loading={loading}
-        empty={ahead.length === 0}
-        after={
-          <div>
-            <Button variant="link" size="inline" onClick={onMore}>
-              More
-            </Button>
-          </div>
-        }
-      >
-        {ahead.map((o) => (
-          <EventCard key={occurrenceKey(o)} o={o} ctx={ctx} date />
-        ))}
-      </CardSection>
+    <div className="flex flex-col gap-5" data-slot="upcoming" role="group" aria-label={onMore ? "Upcoming" : fmt.dayLong(from)} aria-busy={loading || undefined}>
+      {loading ? <CardSkeletons /> : groups.map((g, i) => <DaySection key={g.day.toDateString()} day={g.day} today={today} list={g.list} ctx={ctx} action={i === 0 ? action : undefined} />)}
+      {!loading && onMore && (
+        <div>
+          <Button variant="link" size="inline" onClick={onMore}>
+            More
+          </Button>
+        </div>
+      )}
     </div>
   )
 }
 
-/**
- * Upcoming (Desktop / 07's list): from today for `days` days, one list of cards with no day headers,
- * as Desktop / 07 draws it (Vale 45): each card's mono line carries its day ("THU 11.12 · 12:30 –
- * 13:30"), so a header would say the date twice. A free today says "Nothing planned today" above
- * the rest, so you know where you are. MORE adds 30 days.
- */
-export function Upcoming({ from, days, occurrences, ctx, loading, onMore }: { from: Date; days: number; occurrences: Occurrence[]; ctx: CardContext; loading: boolean; onMore: () => void }) {
-  const byDay = Array.from({ length: days }, (_, i) => dayOrder(eventsOn(occurrences, addDays(from, i))))
-  const freeToday = byDay[0]!.length === 0
-  // An event that runs over several days is listed once, on its first day here.
-  const seen = new Set<string>()
-  const items = byDay.flat().filter((o) => !seen.has(occurrenceKey(o)) && !!seen.add(occurrenceKey(o)))
-  return (
-    <section className="flex flex-col gap-2" data-slot="upcoming" aria-label="Upcoming" aria-busy={loading || undefined}>
-      {loading ? (
-        <CardSkeletons />
-      ) : (
-        <>
-          {freeToday && <p className="type-caption text-text-secondary">Nothing planned today</p>}
-          {items.map((o) => (
-            <EventCard key={occurrenceKey(o)} o={o} ctx={ctx} date />
-          ))}
-          <div>
-            <Button variant="link" size="inline" onClick={onMore}>
-              More
-            </Button>
-          </div>
-        </>
-      )}
-    </section>
-  )
-}
-
-/** A day's head in the card week (Desktop / 06): a mono weekday over the date; today is the primary block. */
+/** A day's head over its column: the weekday and the date on one line; today's date on the accent. */
 export function WeekDayHead({ day, today }: { day: Date; today: Date }) {
   const isToday = sameDay(day, today)
   return (
     <h3 className="week-day-head" data-today={isToday ? "" : undefined} aria-label={`${fmt.dayLong(day)}${isToday ? ", today" : ""}`}>
-      <span className="type-overline" aria-hidden>
+      <span className="week-day-head-name type-caption" aria-hidden>
         {day.toLocaleDateString(undefined, { weekday: "short" })}
       </span>
-      <span className="type-number-index" aria-hidden>
+      <span className="week-day-head-date type-ui-emphasis" aria-hidden>
         {day.getDate()}
       </span>
     </h3>
@@ -155,8 +103,8 @@ export function WeekDayHead({ day, today }: { day: Date; today: Date }) {
 const SEVEN_COLUMNS = 720
 
 /**
- * The Week as cards (Desktop / 06): seven day columns, each its events
- * stacked in time order, all-day first, "Nothing planned" under a free day.
+ * The Week without its hours: seven day columns, each its events stacked in
+ * time order, all-day first, "Nothing planned" under a free day.
  * Narrower than 720 px of content the days stand as sections, as on a phone
  * (brief C1, medium width).
  */
@@ -185,7 +133,7 @@ export function WeekCards({ days, today, occurrences, ctx, loading, onKeyDown }:
               <section key={d.toDateString()} className="week-cards-day" aria-label={fmt.dayLong(d)} data-col="">
                 <WeekDayHead day={d} today={today} />
                 <div className="flex flex-col gap-2">
-                  {loading ? <CardSkeletons /> : list.length === 0 ? <NothingPlanned /> : list.map((o) => <EventCard key={occurrenceKey(o)} o={o} ctx={ctx} />)}
+                  {loading ? <CardSkeletons /> : list.length === 0 ? <NothingPlanned /> : list.map((o) => <EventCard key={occurrenceKey(o)} o={o} ctx={ctx} form="card" />)}
                 </div>
               </section>
             )
@@ -196,21 +144,11 @@ export function WeekCards({ days, today, occurrences, ctx, loading, onKeyDown }:
   )
 }
 
-/** The Week on a phone (brief C1): the seven days as sections down the screen, "Thu 12 · Today", then cards. */
+/** The Week on a phone: the seven days as sections down the screen. */
 export function PhoneWeek({ days, today, occurrences, ctx, loading }: { days: Date[]; today: Date; occurrences: Occurrence[]; ctx: CardContext; loading: boolean }) {
   return (
-    <div className="flex flex-col gap-6" data-slot="week-sections">
-      {days.map((d) => {
-        const list = dayOrder(eventsOn(occurrences, d))
-        const name = `${d.toLocaleDateString(undefined, { weekday: "short" })} ${d.getDate()}`
-        return (
-          <CardSection key={d.toDateString()} title={sameDay(d, today) ? `${name} · Today` : name} count={list.length} loading={loading} empty={list.length === 0}>
-            {list.map((o) => (
-              <EventCard key={occurrenceKey(o)} o={o} ctx={ctx} />
-            ))}
-          </CardSection>
-        )
-      })}
+    <div className="flex flex-col gap-5" data-slot="week-sections" aria-busy={loading || undefined}>
+      {loading ? <CardSkeletons /> : days.map((d) => <DaySection key={d.toDateString()} day={d} today={today} list={dayOrder(eventsOn(occurrences, d))} ctx={ctx} />)}
     </div>
   )
 }

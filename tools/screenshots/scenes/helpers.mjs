@@ -79,12 +79,18 @@ export const oneCurrent = async (list, where) => {
   if (n !== 1) throw new Error(`${where}: ${n} items say they are current, not one`)
   return current.getAttribute("aria-label")
 }
+/** The head over the section's first column on a desktop: a list's, or Calendar's one page (ADR-0123, ADR-0125). */
+const FIRST_HEAD = ["list", "page"].map((at) => `[data-slot="column-head"][data-at="${at}"]:visible`).join(", ")
 /** The page head's title, as the open list column shows it. */
-export const headTitle = async (page) => (await page.locator('[data-slot="page-head-title"]:visible, [data-slot="column-head"][data-at="list"] [data-slot="column-head-title"]:visible').first().innerText()).trim()
+export const headTitle = async (page) => {
+  const column = page.locator(FIRST_HEAD).first()
+  const title = (await column.count()) ? column.locator('[data-slot="column-head-title"]') : page.locator('[data-slot="page-head-title"]:visible').first()
+  return (await title.innerText()).trim()
+}
 /** What the list's head says, as "Inbox · All accounts": the page head's title and overline on a phone, the column's own header on a desktop (ADR-0123). */
 export const headSays = async (page) => {
-  const column = page.locator('[data-slot="column-head"][data-at="list"]:visible').first()
-  const sub = page.locator((await column.count()) ? '[data-slot="column-head"][data-at="list"] [data-slot="column-head-sub"]' : '[data-slot="page-head-overline"]:visible').first()
+  const column = page.locator(FIRST_HEAD).first()
+  const sub = (await column.count()) ? column.locator('[data-slot="column-head-sub"]') : page.locator('[data-slot="page-head-overline"]:visible').first()
   return [await headTitle(page), (await sub.count()) ? (await sub.innerText()).trim() : null].filter(Boolean).join(" · ")
 }
 /** Where a desktop says what is live: the end of the title row, or of a column's own header where the screen has no title row (ADR-0123). */

@@ -324,6 +324,8 @@ impl Store {
         let texts: Vec<&str> = meta.conference.iter().map(String::as_str).chain([inst.location.as_deref(), meta.url.as_deref(), meta.notes.as_deref()].into_iter().flatten()).collect();
         let meeting = crate::meeting::meeting_info(texts.iter().copied());
         let manage = crate::meeting::manage_links([meta.notes.as_deref(), meta.url.as_deref(), inst.location.as_deref()].into_iter().flatten());
+        let writable = self.collection(&calendar_id)?.writable;
+        let invite = if writable { self.invite_of(&ics)? } else { None };
         Ok(EventDetail {
             occurrence: Occurrence {
                 event_id: id.to_string(),
@@ -346,10 +348,11 @@ impl Store {
             organizer: meta.organizer,
             attendees: meta.attendees,
             url: meta.url,
-            writable: self.collection(&calendar_id)?.writable,
+            writable,
             reminders: meta.reminders,
             meeting,
             manage,
+            invite,
         })
     }
 

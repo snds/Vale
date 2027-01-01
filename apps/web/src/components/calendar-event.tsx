@@ -7,136 +7,119 @@ import { swatchFillClasses, type SwatchId } from "@unicron/ui"
 import { cn } from "@/lib/utils"
 
 /**
- * One event in a day, a week or a list: a 2px bar, its time, title and place (Figma's Calendar
- * Event, 32:116). Vale's own part since Unicron 1.1 took it out of the core, as only Vale has a
- * calendar (Unicron 2; ADR-0117). Built from core parts only: the surface and primary roles, the
- * hover and press washes, the type roles, Tile's swatch fills, `hit-area` and the selected row's
- * `edge-l`. It draws as Unicron 1.0 drew it, with one change: a selected event has a look of its
- * own (Unicron 89).
+ * One event, wherever Vale draws one (ADR-0125, from the approved canvas; ADR-0117 made it Vale's own).
+ * A raised chip with a hairline edge and a bar in its calendar's color, inset from the left. The bar is
+ * the one calendar marker in every form, and a selected event keeps it: selected is the neutral fill.
  */
 
-/** `primary`: the event that matters now (the next one). `neutral`: every other. */
+/** `primary`: the menu-bar window's next event. `neutral`: every other. */
 export type CalendarEventTone = "primary" | "neutral"
 
+/**
+ * - `card`: time, title and place, stacked (the sender panel, a contact, search).
+ * - `row`: the start in a column of its own, then the title and the place (Upcoming, a day's list).
+ * - `line`: one line, title first (a month's cell, the all-day row).
+ * - `block`: fills its slot in the time grid; `tight` when that slot holds one line.
+ */
+export type CalendarEventForm = "card" | "row" | "line" | "block"
+
 const event = cva(
-  // The bar sits inside the top and bottom padding, as drawn: it stops 8px short of both ends.
-  // No left padding: the bar is the left edge. No radius. The hover and press washes are laid
-  // over the fill, so it stays opaque.
-  "group/calendar-event relative flex w-full min-w-0 items-stretch text-left select-none after:pointer-events-none after:absolute after:inset-0 hover:after:bg-state-hover active:after:bg-state-pressed disabled:pointer-events-none disabled:opacity-50",
+  // The hover and press washes are laid over the fill, so it stays opaque over the grid's lines.
+  "group/calendar-event rule-box relative flex w-full min-w-0 text-left select-none after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] hover:after:bg-state-hover active:after:bg-state-pressed disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
-      look: {
-        primary: "bg-primary-soft",
-        neutral: "bg-surface-raised",
+      look: { primary: "bg-primary-soft", neutral: "bg-surface-raised", selected: "bg-surface-selected" },
+      form: {
+        card: "rounded-(--radius) py-2 ps-4 pe-3",
+        row: "rounded-lg gap-3 p-3",
+        // 24 tall, so on a coarse pointer its target widens to 44 (`hit-area`; the washes use ::after).
+        line: "hit-area h-6 items-center rounded-(--radius) ps-3.5 pe-2",
+        block: "h-full overflow-hidden rounded-(--radius) ps-3.5 pe-1.5",
       },
-      // The event open beside the list (Unicron 89): drawn as a selected ListRow is, the soft fill
-      // and the 2px edge in --primary-mark the full height, in place of the bar. In 1.0 it took the
-      // next event's look exactly (soft fill, primary bar inside the padding), so the two could not
-      // be told apart.
-      selected: {
-        true: "edge-l",
-        false: "",
-      },
-      compact: {
-        // As drawn: 8 top and bottom, 12 right, 12 between the bar and the text.
-        false: "gap-3 py-2 pr-3",
-        // In a week strip, a time grid or a month cell: one line, title first. 24 tall, so on a
-        // coarse pointer its target widens to 44 (`hit-area`; the washes use ::after).
-        true: "hit-area gap-2 py-0.5 pr-2",
-      },
+      tight: { true: "items-center", false: "" },
     },
-    defaultVariants: { look: "neutral", compact: false, selected: false },
+    compoundVariants: [{ form: "block", tight: false, className: "py-1" }],
+    defaultVariants: { look: "neutral", form: "card", tight: false },
   }
 )
-
-const BAR: Record<CalendarEventTone, string> = {
-  primary: "bg-primary-fill",
-  neutral: "bg-line-rule",
-}
 
 export type CalendarEventProps = Omit<useRender.ComponentProps<"button">, "children" | "title" | "className"> & {
   /** Default `neutral`. */
   tone?: CalendarEventTone
-  /** When, in the meta role ("16:30 – 17:15", "All day", "WED 11.18 · 16:30 – 17:15"). */
+  /** When ("4:30 – 5:15 PM", "All day"; a `row` has the start alone). */
   time: React.ReactNode
-  /** What, in ui/emphasis ("Dentist"). */
+  /** What ("Dentist"). */
   title: React.ReactNode
-  /** Where, or the next step, in the caption role. Not shown when compact. */
+  /** Where. Not shown on one line. */
   place?: React.ReactNode
-  /** The bar in the calendar's swatch instead of the tone's colour. The fill stays the tone's. */
+  /** What the event is now, over its title in a `row` and in the place's line of a `card`: "Next · in 40 min". */
+  note?: React.ReactNode
+  /** The calendar's color, for the bar. */
   swatch?: SwatchId
-  /** One line, title first, then time: for a week strip, a time grid or a month cell. */
-  compact?: boolean
-  /**
-   * The event open in the detail beside the list: a selected row's look (the soft fill and the
-   * full-height edge in place of the bar), and `aria-current`.
-   */
+  form?: CalendarEventForm
+  /** A `block` with room for one line only. */
+  tight?: boolean
+  /** The event open in the panel beside it: the neutral selected fill, and `aria-current`. */
   selected?: boolean
-  /** A small mark at the end of the first line. */
-  mark?: React.ReactNode
   /** Makes the event a link. Without it, it is a button. */
   href?: string
 }
 
-/**
- * A button (or a link with `href`, or anything with `render`), named by its text in reading order:
- * "16:30 – 17:15 Dentist Sierra Dental, Roseville".
- */
-export function CalendarEvent({
-  tone = "neutral",
-  time,
-  title,
-  place,
-  swatch,
-  compact = false,
-  selected = false,
-  mark,
-  href,
-  render,
-  ...props
-}: CalendarEventProps) {
-  const look: CalendarEventTone = selected ? "primary" : tone
-  // Selected, the edge stands where the bar was; the bar keeps its room so nothing shifts.
-  const bar = selected ? "invisible" : swatch ? swatchFillClasses[swatch] : BAR[look]
-  const markNode = mark ? (
-    <span data-slot="calendar-event-mark" className="ml-auto inline-flex shrink-0 items-center self-center">
-      {mark}
+/** A button (or a link with `href`), named by its text in reading order unless the caller names it. */
+export function CalendarEvent({ tone = "neutral", time, title, place, note, swatch, form = "card", tight = false, selected = false, href, render, ...props }: CalendarEventProps) {
+  const timeNode = (className: string) => (
+    <span data-slot="calendar-event-time" className={className}>
+      {time}
     </span>
-  ) : null
+  )
+  const titleNode = (className: string) => (
+    <span data-slot="calendar-event-title" className={cn("text-foreground", className)}>
+      {title}
+    </span>
+  )
+  const placeNode = (className: string, what: React.ReactNode = place) =>
+    what ? (
+      <span data-slot="calendar-event-place" className={cn("text-muted-foreground", className)}>
+        {what}
+      </span>
+    ) : null
 
   // The spaces between the parts are not drawn (they sit between flex items); they keep the words
   // apart in the event's name.
   const content = (
     <>
-      <span aria-hidden="true" data-slot="calendar-event-bar" className={cn("w-0.5 shrink-0 self-stretch", bar)} />
-      {compact ? (
-        // Two sizes share a baseline here, which makes the line box a pixel taller than 20; the
-        // line is held to 20 so the event stays 24 tall, on the grid.
-        <span data-slot="calendar-event-text" className="flex h-5 min-w-0 flex-1 items-baseline gap-2">
-          <span data-slot="calendar-event-title" className="type-ui-emphasis text-foreground min-w-0 truncate">
-            {title}
-          </span>{" "}
-          <span data-slot="calendar-event-time" className="type-meta text-muted-foreground shrink-0">
-            {time}
+      <span
+        aria-hidden="true"
+        data-slot="calendar-event-bar"
+        className={cn(
+          "shrink-0 rounded-full",
+          form === "row" ? "w-0.75 self-stretch" : cn("absolute start-1.5 w-0.5", form === "line" || tight ? "inset-y-1" : "inset-y-1.5"),
+          swatch ? swatchFillClasses[swatch] : tone === "primary" ? "bg-primary-fill" : "bg-line-strong"
+        )}
+      />
+      {form === "row" ? (
+        <>
+          {timeNode("w-16 shrink-0 type-ui text-text-secondary tabular-nums")}{" "}
+          <span data-slot="calendar-event-text" className="flex min-w-0 flex-1 flex-col gap-0.5">
+            {note ? (
+              <span data-slot="calendar-event-note" className="type-caption font-semibold text-muted-foreground">
+                {note}
+              </span>
+            ) : null}{" "}
+            {titleNode("type-body font-medium leading-5")} {placeNode("type-ui")}
           </span>
-          {markNode}
+        </>
+      ) : form === "card" ? (
+        <span data-slot="calendar-event-text" className="flex min-w-0 flex-1 flex-col gap-0.5">
+          {timeNode("type-caption text-muted-foreground tabular-nums")} {titleNode("type-ui-emphasis")} {placeNode("type-caption", note ?? place)}
+        </span>
+      ) : form === "line" || tight ? (
+        <span data-slot="calendar-event-text" className="flex min-w-0 flex-1 items-baseline gap-2">
+          {titleNode("min-w-0 truncate type-meta font-medium")} {form === "line" ? timeNode("shrink-0 type-meta text-muted-foreground") : null}
         </span>
       ) : (
-        <span data-slot="calendar-event-text" className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="flex min-w-0 items-baseline gap-2">
-            <span data-slot="calendar-event-time" className="type-meta text-muted-foreground min-w-0">
-              {time}
-            </span>
-            {markNode}
-          </span>{" "}
-          <span data-slot="calendar-event-title" className="type-ui-emphasis text-foreground">
-            {title}
-          </span>{" "}
-          {place ? (
-            <span data-slot="calendar-event-place" className="type-caption text-support-foreground">
-              {place}
-            </span>
-          ) : null}
+        <span data-slot="calendar-event-text" className="flex min-w-0 flex-1 flex-col">
+          {titleNode("truncate type-meta font-medium")} {placeNode("truncate type-meta", note ?? place ?? time)}
         </span>
       )}
     </>
@@ -149,11 +132,11 @@ export function CalendarEvent({
       {
         ...(href ? { href } : render ? null : { type: "button" }),
         "aria-current": selected ? "true" : undefined,
-        className: event({ look, compact, selected }),
+        className: event({ look: selected ? "selected" : tone, form, tight }),
         children: content,
       },
       props
     ),
-    state: { slot: "calendar-event", tone: look, selected, compact },
+    state: { slot: "calendar-event", tone, selected, form },
   })
 }

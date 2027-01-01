@@ -1,6 +1,6 @@
 import type { CoreClient, CoreEvent } from "./client"
 import type {
-  Account, AttachmentInfo, Capabilities, Draft, Lane, MessageDetail, MessageQuery, MessageSummary, OAuthClientInfo, OAuthIssuer, OutboxItem, Provider, PushSettings,
+  Account, AttachmentInfo, Capabilities, Draft, EventDetail, Lane, MessageDetail, MessageQuery, MessageSummary, OAuthClientInfo, OAuthIssuer, OutboxItem, Provider, PushSettings,
   Signature, Template, Category, Sender, SenderDecision,
   Split,
   SplitInput,
@@ -422,6 +422,15 @@ export function createDemoClient(): CoreClient {
       return k && { kind: "contact", key: k.id, label: k.fullName }
     },
   })
+  // An event you were invited to knows the mail that did it, as the core's does.
+  const inviteOf = async (e: EventDetail): Promise<EventDetail> => {
+    for (const m of state.messages) {
+      if (!m.inviteSeed || m.inviteSeed.method === "counter") continue
+      const inv = pim.inviteFor(m.inviteSeed, address(m.accountId))
+      if (inv.eventId === e.eventId) return { ...e, invite: { messageId: m.id, threadId: m.threadId, myStatus: inv.myStatus } }
+    }
+    return e
+  }
   const withInvite = ({ files: _f, inviteSeed, ...m }: DemoMessage): MessageDetail => ({
     ...m,
     invite: inviteSeed ? pim.inviteFor(inviteSeed, address(m.accountId)) : null,
@@ -482,6 +491,7 @@ export function createDemoClient(): CoreClient {
       throw new Error("Connecting calendars needs the desktop app for now. The web version runs on sample data.")
     },
     ...pimApi,
+    getEvent: async (id, start) => inviteOf(await pim.getEvent(id, start)),
     saveContactVcard: async (id) => downloadVcard(await pimApi.contactVcard(id)),
     contactSuggestion: async (messageId) => {
       const m = state.messages.find((x) => x.id === messageId)

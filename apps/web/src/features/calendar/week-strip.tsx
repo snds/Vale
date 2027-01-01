@@ -4,9 +4,8 @@ import { addDays, fmt, sameDay } from "./dates"
 
 
 /**
- * The week strip (ADR-0098; brief C1, Mobile / 08): seven cells of a mono
- * weekday over the date. The picked day is the primary block; today, while
- * another day is picked, keeps its ink and takes the 2 px edge under it.
+ * The week strip (ADR-0125): seven cells of a weekday over the date, with a dot under a day that has
+ * something. The picked day takes the neutral selected fill; today's date is in the accent.
  *
  * App-level (contract 5.1a): plain cells drawn from tokens in
  * `styles/calendar.css`. It is a radio group, as a choice of one day is: one
@@ -49,17 +48,18 @@ export function WeekStrip({ start, picked, today, onPick, count }: { start: Date
             aria-current={isToday ? "date" : undefined}
             aria-label={[fmt.dayLong(d), isToday ? "today" : null, n ? `${n} ${n === 1 ? "event" : "events"}` : null].filter(Boolean).join(", ")}
             tabIndex={isPicked ? 0 : -1}
-            data-block={isPicked ? "" : undefined}
+            data-picked={isPicked ? "" : undefined}
             data-today={isToday ? "" : undefined}
             className="week-strip-day"
             onClick={() => onPick(d)}
           >
-            <span className="type-overline" aria-hidden>
+            <span className="week-strip-name type-caption" aria-hidden>
               {d.toLocaleDateString(undefined, { weekday: "narrow" })}
             </span>
-            <span className="type-subtitle" aria-hidden>
+            <span className={isPicked || isToday ? "week-strip-date type-subtitle" : "week-strip-date type-body leading-5"} aria-hidden>
               {d.getDate()}
             </span>
+            <span className="week-strip-dot" data-busy={n ? "" : undefined} aria-hidden />
           </div>
         )
       })}

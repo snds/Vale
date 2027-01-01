@@ -14,7 +14,7 @@
   /* The time grid (ADR-0098; brief C1): 48 px an hour, the gutter's width, and the height of its
      box of hours where it scrolls inside a list (a phone's Day, medium width): ten hours. */
   --c-calendar-hour-height: calc(var(--spacing) * 12);
-  --c-calendar-gutter: calc(var(--spacing) * 16);
+  --c-calendar-gutter: calc(var(--spacing) * 14);
   --c-calendar-grid-height: calc(var(--c-calendar-hour-height) * 10);
   /* Today's label as text, and its date chip: a filled block with its number (the invitation card, the menu bar). */
   --c-calendar-today-text: var(--primary-text);
@@ -50,21 +50,23 @@
   }
 }
 
-/* ── The week strip (features/calendar/week-strip.tsx; ADR-0098) ───────────
-   Mobile / 08: seven cells, a mono weekday over the date. The picked day is
-   the primary block; today, while another day is picked, has the 2 px edge
-   under it. */
+/* ── The week strip (features/calendar/week-strip.tsx; ADR-0125) ───────────
+   Seven cells, a weekday over the date over a dot. The picked day takes the
+   neutral selected fill; today's date is in the accent. */
 @layer components {
   .week-strip {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: calc(var(--spacing) * 0.5);
   }
   .week-strip-day {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    height: calc(var(--spacing) * 14);
+    gap: var(--spacing);
+    height: calc(var(--spacing) * 15);
+    border-radius: var(--radius-lg);
     color: var(--text-body);
     cursor: pointer;
     outline: none;
@@ -76,18 +78,9 @@
         background: var(--state-hover);
       }
     }
-    &:active {
-      background: var(--state-pressed);
-    }
-    &[data-today] {
-      box-shadow: inset 0 calc(var(--stroke-emphasis) * -1) 0 0 var(--primary-fill);
-    }
-    &[data-block],
-    &[data-block]:hover,
-    &[data-block]:active {
-      background: var(--primary-fill);
-      color: var(--primary-on-fill);
-      box-shadow: none;
+    &:active,
+    &[data-picked] {
+      background: var(--surface-selected);
     }
     &:focus-visible {
       outline: var(--stroke-emphasis) solid var(--ring);
@@ -95,23 +88,36 @@
       z-index: 1;
     }
   }
+  .week-strip-dot {
+    width: var(--spacing);
+    height: var(--spacing);
+    border-radius: var(--radius-round);
+    &[data-busy] {
+      background: var(--text-label);
+    }
+  }
 }
 
-/* ── A day's head (the card week, the time grid; ADR-0098) ──────────────────
-   Desktop / 06: a mono weekday over the date in the index role; today is the
-   primary block. */
+/* ── A day's head (the week's columns, the time grid; ADR-0125) ─────────────
+   44 px: the weekday and the date on one line; today's date on the accent. */
 @layer components {
   .week-day-head {
     display: flex;
-    flex-direction: column;
-    gap: var(--spacing);
-    padding: calc(var(--spacing) * 2);
-    color: var(--text-body);
+    align-items: center;
+    gap: calc(var(--spacing) * 1.5);
+    min-width: 0;
+    height: calc(var(--spacing) * 11);
+    padding-inline: calc(var(--spacing) * 2);
     font-variant-numeric: tabular-nums;
-    &[data-today] {
-      background: var(--primary-fill);
-      color: var(--primary-on-fill);
-    }
+  }
+  .week-day-head[data-today] .week-day-head-date,
+  .month-cell-date[data-today] {
+    display: inline-grid;
+    place-items: center;
+    min-width: calc(var(--spacing) * 6);
+    height: calc(var(--spacing) * 6);
+    border-radius: var(--radius-round);
+    background: var(--primary-fill);
   }
 
   /* The card week: seven columns (under 720 px of content WeekCards draws the phone's sections instead). */
@@ -120,6 +126,9 @@
     grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: var(--c-week-cards-gap);
     align-items: start;
+  }
+  .week-cards-day .week-day-head {
+    padding-inline: 0;
   }
   .week-cards-day {
     display: flex;
@@ -148,23 +157,18 @@
     overflow-y: hidden;
     scrollbar-gutter: stable;
   }
-  .time-grid-head {
-    padding-bottom: calc(var(--spacing) * 2);
-  }
-  /* One day across the full width: its head keeps a week column's size, so today's block is not a band of color. */
-  .time-grid[data-one-day] .week-day-head {
-    justify-self: start;
-    min-width: calc(var(--spacing) * 36);
+  .time-grid-head .week-day-head,
+  .time-grid-all-day-day {
+    box-shadow: inset var(--stroke-rule) 0 0 0 var(--line-rule);
   }
   .time-grid-zone {
-    align-self: end;
+    align-self: center;
     padding-inline-end: calc(var(--spacing) * 2);
     text-align: end;
     color: var(--text-label);
   }
   .time-grid-all-day {
-    box-shadow: inset 0 calc(var(--stroke-rule) * -1) 0 0 var(--line-rule);
-    padding-block: var(--spacing);
+    position: relative;
   }
   .time-grid-all-day-label {
     grid-column: span var(--time-grid-gutters);
@@ -178,7 +182,7 @@
     flex-direction: column;
     gap: var(--spacing);
     min-width: 0;
-    padding-inline: calc(var(--spacing) * 0.5);
+    padding: calc(var(--spacing) * 0.75);
   }
   .time-grid-scroll {
     height: var(--c-calendar-grid-height);
@@ -215,21 +219,33 @@
   .time-grid-line {
     position: absolute;
     inset-inline: 0;
-    height: 0;
-    box-shadow: 0 calc(var(--stroke-rule) * -1) 0 0 var(--line-rule);
+    height: var(--stroke-rule);
+    background: var(--line-rule);
+    pointer-events: none;
+    &[data-strong] {
+      background: var(--line-strong);
+    }
+  }
+  /* Outside the working day. The column's own rule stays over it. */
+  .time-grid-off {
+    position: absolute;
+    inset-inline: var(--stroke-rule) 0;
+    background: var(--surface-sunken);
     pointer-events: none;
   }
   .time-grid-event {
     position: absolute;
     display: flex;
-    padding: var(--stroke-rule) calc(var(--spacing) * 0.5);
-    overflow: hidden;
+    padding: calc(var(--spacing) * 0.5) calc(var(--spacing) * 0.75);
     z-index: 1;
   }
   .time-grid-travel {
     position: absolute;
+    /* In line with the event under it, which keeps the same room at each side. */
+    margin-inline: calc(var(--spacing) * 0.75);
     padding: 0 calc(var(--spacing) * 2);
-    border: var(--stroke-rule) dashed var(--line-rule);
+    border: var(--stroke-rule) dashed var(--line-strong);
+    border-radius: var(--radius-control);
     color: var(--text-label);
     overflow: hidden;
     pointer-events: none;
@@ -239,7 +255,7 @@
     inset-inline: 0;
     height: var(--stroke-emphasis);
     translate: 0 -50%;
-    background: var(--primary-fill);
+    background: var(--primary-text);
     pointer-events: none;
     z-index: 2;
   }
@@ -250,11 +266,12 @@
     width: calc(var(--spacing) * 2);
     height: calc(var(--spacing) * 2);
     translate: 0 -50%;
-    background: var(--primary-fill);
+    border-radius: var(--radius-round);
+    background: var(--primary-text);
   }
 }
 
-/* On the primary block every line takes the on-fill ink, the overline and meta roles too. Outside a
+/* Inks beside and on the accent. Outside a
    layer, because those roles set their own ink as utilities, which win over components. */
 .month-cell-date {
   color: var(--text-body);
@@ -267,8 +284,18 @@
 .month-cell[data-outside] .month-cell-date {
   color: var(--text-secondary);
 }
-.week-strip-day[data-block] > *,
-.week-day-head[data-today] > *,
+.week-day-head-name {
+  color: var(--text-label);
+}
+.week-strip-name {
+  color: var(--text-label);
+}
+.week-day-head[data-today] .week-day-head-name,
+.week-strip-day[data-today] .week-strip-date {
+  color: var(--primary-text);
+}
+.week-day-head[data-today] .week-day-head-date,
+.month-cell[data-outside] .month-cell-date[data-today],
 .month-cell-date[data-today] {
   color: var(--primary-on-fill);
 }
@@ -280,8 +307,7 @@
 }
 
 /* ── The desktop Month (features/calendar/month-grid.tsx; ADR-0098) ─────────
-   Six weeks of cells: the date in mono at the top left (today on the primary
-   block), up to three compact events, then "+2 more". Days outside the month
+   Six weeks of cells: the date at the top left (today on the accent), up to three compact events, then "+2 more". Days outside the month
    are in secondary ink. */
 @layer components {
   .month-cells {
@@ -312,8 +338,14 @@
     align-self: flex-start;
     padding: 0 var(--spacing);
     font-variant-numeric: tabular-nums;
-    &[data-today] {
-      background: var(--primary-fill);
+  }
+  /* Beside an event panel the cells narrow: an event keeps its title and drops its time. */
+  .month-cells {
+    container-type: inline-size;
+  }
+  @container (max-width: 52rem) {
+    .month-cell [data-slot="calendar-event-time"] {
+      display: none;
     }
   }
 }
@@ -466,6 +498,76 @@
     }
     .month-grid[data-variant="compact"] .month-grid-marks {
       bottom: var(--spacing);
+    }
+  }
+}
+
+/* ── The sidebar's month (features/calendar/calendar-nav.tsx; ADR-0125) ─────
+   26 px cells. The days in view are one band in the selected fill, its two
+   ends stronger; today is on the accent, in the band or not. */
+@layer components {
+  .month-grid[data-variant="sidebar"] {
+    padding-inline: var(--spacing);
+    row-gap: var(--spacing);
+    .month-grid-title {
+      padding-inline-start: calc(var(--spacing) * 2);
+      color: var(--text-body);
+    }
+    .month-grid-days {
+      row-gap: calc(var(--spacing) * 0.5);
+    }
+    .month-grid-day {
+      height: calc(var(--spacing) * 6.5);
+      border-radius: 0;
+      box-shadow: none;
+      color: var(--text-secondary);
+      &:hover,
+      &:active,
+      &[data-block] {
+        background: none;
+      }
+    }
+    .month-grid-day[data-outside] {
+      color: var(--text-label);
+    }
+    .month-grid-day[data-band] {
+      background: var(--surface-selected);
+      color: var(--text-body);
+    }
+    .month-grid-week > :first-child {
+      border-start-start-radius: var(--radius-control);
+      border-end-start-radius: var(--radius-control);
+    }
+    .month-grid-week > :last-child {
+      border-start-end-radius: var(--radius-control);
+      border-end-end-radius: var(--radius-control);
+    }
+    .month-grid-date {
+      display: grid;
+      place-items: center;
+      width: calc(var(--spacing) * 6.5);
+      height: calc(var(--spacing) * 6.5);
+      border-radius: var(--radius-control);
+    }
+    .month-grid-day:hover .month-grid-date {
+      background: var(--state-hover);
+    }
+    .month-grid-day[data-band-end] .month-grid-date,
+    .month-grid-day[data-block] .month-grid-date {
+      background: var(--surface-selected);
+      color: var(--text-body);
+      font-weight: 600;
+    }
+    .month-grid-day[data-today] .month-grid-date {
+      background: var(--primary-fill);
+      color: var(--primary-on-fill);
+      font-weight: 600;
+    }
+    @media (pointer: coarse) {
+      .month-grid-day,
+      .month-grid-date {
+        height: calc(var(--spacing) * 9);
+      }
     }
   }
 }

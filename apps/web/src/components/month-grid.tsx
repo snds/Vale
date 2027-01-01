@@ -24,8 +24,11 @@ export interface MonthGridProps {
    * `picker` (the default): the date pickers, Go to date, the calendar's list column.
    * `month`: the phone's Month, with taller cells and up to three swatch squares a day.
    * `compact`: the 320 px menu-bar window.
+   * `sidebar`: the calendar's month in the sidebar, 26 px cells, today on the accent and `band` marked.
    */
-  variant?: "picker" | "month" | "compact"
+  variant?: "picker" | "month" | "compact" | "sidebar"
+  /** The days the view beside it shows, as one band (`sidebar`). */
+  band?: { from: Date; last: Date } | null
   /** The month's name over the grid, with the two paging buttons. Off where the page head already has both. */
   paging?: boolean
   /** A day's events, for its mark and its spoken name. */
@@ -52,7 +55,7 @@ const key = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
  *
  * The cells are plain elements drawn from tokens in `styles/calendar.css`.
  */
-export function MonthGrid({ month, onMonthChange, selected = null, onPick, variant = "picker", paging = true, marks, min }: MonthGridProps) {
+export function MonthGrid({ month, onMonthChange, selected = null, onPick, variant = "picker", band = null, paging = true, marks, min }: MonthGridProps) {
   const first = new Date(month.getFullYear(), month.getMonth(), 1)
   const start = startOfWeek(first)
   const weeks = Array.from({ length: 6 }, (_, w) => Array.from({ length: 7 }, (_, d) => addDays(start, w * 7 + d)))
@@ -125,6 +128,7 @@ export function MonthGrid({ month, onMonthChange, selected = null, onPick, varia
               const isToday = sameDay(d, today)
               const picked = !!selected && sameDay(d, selected)
               const off = tooEarly(d)
+              const inBand = !!band && d >= band.from && d <= band.last
               const squares = variant === "month" ? (mark?.swatches ?? []).slice(0, 3) : []
               return (
                 <div
@@ -142,12 +146,14 @@ export function MonthGrid({ month, onMonthChange, selected = null, onPick, varia
                   data-outside={inMonth(d) ? undefined : ""}
                   data-today={isToday ? "" : undefined}
                   // The block: the picked day, or today where no day can be picked.
+                  data-band={inBand ? "" : undefined}
+                  data-band-end={inBand && (sameDay(d, band.from) || sameDay(d, band.last)) ? "" : undefined}
                   data-block={picked || (!onPick && isToday) ? "" : undefined}
                   data-pick={onPick && !off ? "" : undefined}
                   className="month-grid-day"
                   onClick={() => pick(d)}
                 >
-                  <span className={variant === "compact" ? "type-label" : "type-body-strong"}>{d.getDate()}</span>
+                  <span className={variant === "sidebar" ? "month-grid-date type-caption" : variant === "compact" ? "type-label" : "type-body-strong"}>{d.getDate()}</span>
                   {squares.length > 0 ? (
                     <span className="month-grid-marks" aria-hidden>
                       {squares.map((s, i) => (

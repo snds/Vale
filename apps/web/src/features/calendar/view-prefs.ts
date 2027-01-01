@@ -13,7 +13,7 @@ export type CalendarRange = "agenda" | "day" | "week" | "month"
  */
 export interface CalendarViewPrefs {
   range: CalendarRange
-  /** The week and the day as a grid of hours, not cards (brief C1, Q1: cards by default). A phone applies it to the day only. */
+  /** The week and the day as a grid of hours, not cards: on by default from medium width up (ADR-0125). A phone's Day is always hours. */
   hours: boolean
 }
 
@@ -22,21 +22,23 @@ const RANGES: readonly CalendarRange[] = ["agenda", "day", "week", "month"]
 const listeners = new Set<() => void>()
 let current: CalendarViewPrefs | null = null
 
-/** With nothing chosen yet: the day on a phone's shells (Mobile / 08), the week from medium up (Desktop / 06); cards, not hours (Q1). */
+/** With nothing chosen yet: Upcoming on a phone's shells, the week as a grid of hours from medium up (ADR-0125). */
 function first(): CalendarViewPrefs {
   const width = viewportWidthFor(window.innerWidth)
   // The frame's phone shells: the compact width, or a short screen under the expanded width.
   const phone = width === "compact" || (window.innerHeight < SHORT_HEIGHT && !isExpandedWidth(width))
-  return { range: phone ? "day" : "week", hours: false }
+  return { range: phone ? "agenda" : "week", hours: !phone }
 }
 
 function load(): CalendarViewPrefs {
   const start = first()
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<CalendarViewPrefs> | null
+    // `hours` was saved as off beside every range before the grid was the default, so a saved "off" says
+    // nothing; the choice since is `grid`.
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as { range?: unknown; grid?: unknown } | null
     return {
       range: saved && RANGES.includes(saved.range as CalendarRange) ? (saved.range as CalendarRange) : start.range,
-      hours: typeof saved?.hours === "boolean" ? saved.hours : start.hours,
+      hours: typeof saved?.grid === "boolean" ? saved.grid : start.hours,
     }
   } catch {
     // No storage, or a bad entry: the first choice.
@@ -52,7 +54,7 @@ export function calendarViewPrefs(): CalendarViewPrefs {
 function save(next: CalendarViewPrefs) {
   current = next
   try {
-    localStorage.setItem(KEY, JSON.stringify(next))
+    localStorage.setItem(KEY, JSON.stringify({ range: next.range, grid: next.hours }))
   } catch {
     // Kept for this session instead.
   }
@@ -65,6 +67,14 @@ export function setCalendarRange(range: CalendarRange) {
 
 export function setCalendarHours(hours: boolean) {
   if (calendarViewPrefs().hours !== hours) save({ ...calendarViewPrefs(), hours })
+}
+
+/** The range a screen shows. A phone's Day is the grid of hours; its list of days is Upcoming, so a Day without hours is that. */
+export const rangeOn = (phone: boolean, prefs: CalendarViewPrefs): CalendarRange => (phone && prefs.range === "day" && !prefs.hours ? "agenda" : prefs.range)
+
+/** A range picked on a phone: its Day comes with the hours. */
+export function showPhoneRange(range: CalendarRange) {
+  save({ range, hours: range === "day" || calendarViewPrefs().hours })
 }
 
 export function subscribeCalendarViewPrefs(listener: () => void) {
