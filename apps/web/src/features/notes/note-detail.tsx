@@ -8,7 +8,6 @@ import {
   AdaptiveMenuItem,
   AdaptiveMenuSeparator,
   AdaptivePopover,
-  AppFrameInset,
   Banner,
   Button,
   Chip,
@@ -28,6 +27,7 @@ import {
   toast,
   useAppFrame,
 } from "@unicron/ui"
+import { ColumnHead } from "@/components/column-head"
 import { getCoreClient } from "@/core/client"
 import { useLockedNote, useNote, useNoteAction, useNoteBacklinks, useNotesLock, useNotesPrefs, useNoteTags } from "@/core/queries"
 import type { NoteColor, NoteLink, NoteMeta, NotesPrefs } from "@/core/types"
@@ -48,6 +48,8 @@ import { remindLabel, rowTime } from "./note-meta"
 import { RemindMenu, RemindSheet } from "./remind-menu"
 import { ShareNote } from "./share-dialog"
 import { useLiveShareModes } from "./shared-docs"
+import { NoteInset } from "./note-inset"
+import { useNotesPlace } from "./use-notes-place"
 import { NoteEditor, type NoteEditorHandle } from "./note-editor"
 import { askRename, renameLinks, useRenameQuestions } from "./rename-links"
 import { LINK_ICON, useOpenLink } from "./use-open-link"
@@ -62,9 +64,10 @@ const named = (title: string) => title.trim() || "note"
  * The note (brief N2; Mobile / 15, Desktop / 11's detail column). Its props
  * are kept for the places that open a note from outside the list (Search).
  *
- * - **Top line:** `NOTE · EDITED 08:40`, with `// SHARED` or `// LOCKED`;
- *   on a desktop, who else is here and the note's toolbar: Pin, Remind,
- *   Color, More. On a phone the top bar's More opens one sheet with all of it.
+ * - **Top line:** on a desktop the column's header: where the note is, its
+ *   title and when it was edited, who else is here, and Share, Lock, Pin,
+ *   Remind, Color and More (ADR-0126). On a phone `Note · Edited 8:40`, and
+ *   the top bar's More opens one sheet with all of it.
  * - **The title** as its own field, then the chips (the reminder, links,
  *   tags, TAG and LINK) and LINKED FROM, then the text and the format bar.
  * - Esc leaves the text; Esc again closes the note.
@@ -79,6 +82,7 @@ export function NoteDetailPane({ id, fresh, onClosed }: { id: string; fresh: boo
   const setPrefs = useNoteAction((c, change: Partial<NotesPrefs>) => c.setNotesPrefs({ sortChecked: true, ...prefs, ...change }))
   const open = useOpenLink()
   const phone = useAppFrame().phone
+  const { name: placeName } = useNotesPlace()
   const [meta, setLocal] = useState<NoteMeta | null>(null)
   const [picking, setPicking] = useState(false)
   const [colorOpen, setColorOpen] = useState(false)
@@ -303,36 +307,70 @@ export function NoteDetailPane({ id, fresh, onClosed }: { id: string; fresh: boo
 
   if (isPending) {
     return (
-      <AppFrameInset>
+      <>
+        <ColumnHead at="detail" />
+        <NoteInset className="pt-4">
         <div className="flex flex-col gap-5 pt-4" aria-busy="true" aria-label="Loading the note">
           <Skeleton variant="row" />
           <Skeleton variant="row" />
         </div>
-      </AppFrameInset>
+        </NoteInset>
+      </>
     )
   }
   if (!note || (error && gone(error))) {
     return (
-      <AppFrameInset>
+      <>
+        <ColumnHead at="detail" />
+        <NoteInset className="pt-4">
         <EmptyState size="sm" overline="Notes" title="That note is gone." body="It was deleted, or it was never on this device." />
-      </AppFrameInset>
+        </NoteInset>
+      </>
     )
   }
   if (error) {
     return (
-      <AppFrameInset>
+      <>
+        <ColumnHead at="detail" />
+        <NoteInset className="pt-4">
         <EmptyState size="sm" tone="critical" overline="Notes" title="Can’t open this note." body={error instanceof Error ? error.message : String(error)} actionLabel="Try again" onAction={() => void refetch()} />
-      </AppFrameInset>
+        </NoteInset>
+      </>
     )
   }
 
   const readOnly = !!guest && guestMode === "view"
-  const overline = [
-    "Note",
+  const states = [
     `Edited ${rowTime(note.updated)}`,
     ...(guest ? ["Shared", guestMode === "edit" ? "You can edit" : "You can read"] : shared ? ["Shared"] : note.locked ? ["Locked"] : []),
     ...(current?.archived ? ["Archived"] : []),
-  ].join(" · ")
+  ]
+  // On a desktop the note's header says where it is and when it was edited, and holds its controls (ADR-0126).
+  const head = !phone && (
+    <ColumnHead
+      at="detail"
+      sub={
+        <span data-role="note-overline">
+          {`${placeName} / ${note.title || "New note"}`} · {states.join(" · ").replace(/^Edited/, "edited")}
+        </span>
+      }
+      actions={
+        <>
+          {shared && <PeopleHere shareId={note.share!.id} tiles />}
+          <Toolbar aria-label="Note" size="sm">
+            {!locked && !guest && <ToolbarButton icon="user--follow" label={shared ? "Sharing" : "Share"} onClick={() => setSharing(true)} />}
+            {/* A shared note can't be locked. Lock now (brief N5) closes every locked note, so it shows only while they are open. */}
+            {!shared && !locked && <ToolbarButton icon="locked" label="Lock note" onClick={lock} />}
+            {locked && unlocked && <ToolbarButton icon="locked" label="Lock now" onClick={() => void lockNow()} />}
+            <ToolbarToggle icon={current?.pinned ? "pin--filled" : "pin"} label="Pin" pressed={!!current?.pinned} onPressedChange={pin} />
+            <RemindMenu value={remindAt} onPick={remind} trigger={<ToolbarButton icon={remindAt ? "notification--filled" : "notification"} label={remindLabel(remindAt)} />} />
+            <NoteColorMenu value={color} onChange={paint} open={colorOpen} onOpenChange={setColorOpen} trigger={<ToolbarButton icon="color-palette" label={colorLabel(color)} />} />
+            <NoteMore actions={moreRef} shows={{ archived, locked, unlocked, guest: isGuest, shared }} trigger={<ToolbarButton icon="overflow-menu--horizontal" label="Note actions" />} />
+          </Toolbar>
+        </>
+      }
+    />
+  )
 
   const top = (
     <>
@@ -354,23 +392,14 @@ export function NoteDetailPane({ id, fresh, onClosed }: { id: string; fresh: boo
         />
       )}
       {readOnly && <Banner tone="info" size="compact" title="Shared with you for reading." body={guest?.from ? `${guest.from} can change it. Their changes show up here.` : "Their changes show up here."} />}
-      {/* The overline's own 16 px line: the toolbar stands across it, as tall as it needs, so the title sits 4 px under the words. */}
-      <div className="flex h-4 items-center gap-4">
-        <p className="min-w-0 flex-1 truncate type-overline text-muted-foreground" data-role="note-overline">
-          {overline}
-        </p>
-        {shared && <PeopleHere shareId={note.share!.id} tiles />}
-        {!phone && (
-          <Toolbar aria-label="Note" size="sm">
-            <ToolbarToggle icon={current?.pinned ? "pin--filled" : "pin"} label="Pin" pressed={!!current?.pinned} onPressedChange={pin} />
-            <RemindMenu value={remindAt} onPick={remind} trigger={<ToolbarButton icon={remindAt ? "notification--filled" : "notification"} label={remindLabel(remindAt)} />} />
-            <NoteColorMenu value={color} onChange={paint} open={colorOpen} onOpenChange={setColorOpen} trigger={<ToolbarButton icon="color-palette" label={colorLabel(color)} />} />
-            {/* Lock now (brief N5): every locked note closes. Only while they are open. */}
-            {locked && unlocked && <ToolbarButton icon="locked" label="Lock now" onClick={() => void lockNow()} />}
-            <NoteMore actions={moreRef} shows={{ archived, locked, unlocked, guest: isGuest, shared }} trigger={<ToolbarButton icon="overflow-menu--horizontal" label="Note actions" />} />
-          </Toolbar>
-        )}
-      </div>
+      {phone && (
+        <div className="flex h-4 items-center gap-4">
+          <p className="min-w-0 flex-1 truncate type-overline text-muted-foreground" data-role="note-overline">
+            {["Note", ...states].join(" · ")}
+          </p>
+          {shared && <PeopleHere shareId={note.share!.id} tiles />}
+        </div>
+      )}
     </>
   )
   const afterTitle = (
@@ -397,17 +426,16 @@ export function NoteDetailPane({ id, fresh, onClosed }: { id: string; fresh: boo
 
   return (
     <article ref={article} aria-label="Note" tabIndex={-1} className="flex min-h-full flex-1 flex-col outline-none" onKeyDown={closeOnEsc} data-note-color={color ?? undefined}>
+      {head}
       {note.locked && !unlocked ? (
         <LockedNote top={top} title={note.title} />
       ) : note.locked && !openLocked ? (
         lockedError ? (
           <LockedNote top={top} title={note.title} />
         ) : (
-          <AppFrameInset>
-            <div className="pt-4">
-              <Skeleton variant="row" />
-            </div>
-          </AppFrameInset>
+          <NoteInset className="pt-4">
+            <Skeleton variant="row" />
+          </NoteInset>
         )
       ) : (
         <NoteEditor
@@ -476,12 +504,12 @@ function LockedNote({ top, title }: { top: ReactNode; title: string }) {
   return (
     <>
       {/* The title 4 px under the top line, as an open note has it (ADR-0106). */}
-      <AppFrameInset>
+      <NoteInset className="pt-3">
         <div className="flex flex-col gap-1">
           {top}
           <LockedPanel title={title} />
         </div>
-      </AppFrameInset>
+      </NoteInset>
     </>
   )
 }
@@ -510,8 +538,8 @@ interface MoreActions {
 
 /**
  * The note's More (brief N2): a menu on a desktop, a sheet on a phone. On a
- * phone it holds Pin, Remind and Color first, since the top bar has room for
- * More alone. Then: Archive or Unarchive · Share… · Keep as my own note (a
+ * phone it holds Pin, Remind and Color first, and Share and Lock, since the
+ * top bar has room for More alone; a desktop has those in the note's header. Then: Archive or Unarchive · Share… · Keep as my own note (a
  * guest) · Copy as Markdown · Show on the map · Lock note, Lock now or
  * Remove lock · Delete.
  */
@@ -556,7 +584,7 @@ function NoteMore({
       <AdaptiveMenuItem icon={a.archived ? "reset" : "archive"} onSelect={run("archive")}>
         {a.archived ? "Unarchive" : "Archive"}
       </AdaptiveMenuItem>
-      {!a.locked && !a.guest && (
+      {phone && !a.locked && !a.guest && (
         <AdaptiveMenuItem icon="user--follow" onSelect={run("share")}>
           {a.shared ? "Sharing…" : "Share…"}
         </AdaptiveMenuItem>
@@ -575,7 +603,7 @@ function NoteMore({
         Show on the map
       </AdaptiveMenuItem>
       {/* A shared note can't be locked, and a locked note can't be shared: only what applies shows. */}
-      {!a.shared && !a.locked && (
+      {phone && !a.shared && !a.locked && (
         <AdaptiveMenuItem icon="locked" onSelect={run("lock")}>
           Lock note
         </AdaptiveMenuItem>

@@ -2,6 +2,8 @@ import type { NotesPlace } from "@/app/places"
 import { useUi } from "@/app/ui-store"
 import { useNoteFolders, useNoteTags } from "@/core/queries"
 
+const NAME = { all: "All notes", pinned: "Pinned", shared: "Shared with me", locked: "Locked", archive: "Archive" } as const
+
 /**
  * Notes' place as it stands: the one in the store, unless its smart folder
  * or its tag is gone; then all notes, and no tag. The nav and the view both
@@ -18,6 +20,6 @@ export function useNotesPlace() {
     folder: kept.kind === "folder" && !folder && !foldersPending ? { kind: "all" } : kept,
     tag: stored.tag && (tagsPending || tags.some((t) => t.tag === stored.tag)) ? stored.tag : null,
   }
-  const name = place.folder.kind === "archive" ? "Archive" : place.folder.kind === "pinned" ? "Pinned" : place.folder.kind === "folder" ? (folder?.name ?? "Smart folder") : "All notes"
+  const name = place.folder.kind === "folder" ? (folder?.name ?? "Smart folder") : NAME[place.folder.kind]
   return { place, folder, folders, tags, name }
 }

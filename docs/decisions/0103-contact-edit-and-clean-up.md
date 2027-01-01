@@ -2,6 +2,7 @@
 
 - **Status:** Accepted for the build. It records **DC13** (merging duplicates asks first) as a **proposal** for Sean, with its question in the set of Q13; the brief's pick stands until he answers. It answers the app spec's question 11 (edit a contact in the pane or in a dialog) and cites DC4 (forms are dialogs on a desktop, recorded in ADR-0087), which this slice narrows for Contacts.
 - **Date:** 2026-11-15
+- **Changed by:** [ADR-0126](0126-contacts-and-notes.md): the form's head on a desktop.
 - **Builds on:** [ADR-0020](0020-contacts-depth.md) (the contact form, duplicates), [ADR-0023](0023-contacts-that-keep-themselves.md) (fill from a signature, Recently deleted, Restore contacts), [ADR-0027](0027-faces-and-sources.md) (address books and photos), [ADR-0084](0084-places.md) (Duplicates and Recently deleted as places, `openRestoreContacts()`), [ADR-0087](0087-forms-and-questions.md) (the form layer, the leave guard, `useConfirm`), [ADR-0102](0102-contacts.md) (the list and the person).
 - **Design:** briefs P3, P4 and P5 of the undrawn-areas design; Figma's Desktop / 10 and Mobile / 13.
 

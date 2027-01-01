@@ -1,5 +1,5 @@
 // Contacts: the list, a person, editing, groups, sharing, duplicates and restore.
-import { area, button, discardQuestion, ensure, formLayer, formPrimary, goBack, groups, headTitle, leaveLayer, oneCurrent, pick, press, sidebar, switcherLayer, toastGone } from "./helpers.mjs"
+import { area, button, discardQuestion, ensure, formLayer, formPrimary, goBack, groups, headSays, headTitle, leaveLayer, liveEnd, oneCurrent, pick, press, sidebar, switcherLayer, toastGone } from "./helpers.mjs"
 
 /** The people in the open list (ADR-0102): letter sections of rows. */
 const people = (page) => page.getByRole("group", { name: "People", exact: true })
@@ -35,16 +35,22 @@ const form = (page) => page.getByRole("dialog").last()
 const inPane = (app) => app.size === "desktop"
 /** The open contact form: the pane's form by its name, or the form layer's dialog. */
 const contactForm = (app, name = /^(Edit|New) contact$/) => (inPane(app) ? app.page.getByRole("form", { name }) : app.page.getByRole("dialog").last())
+/** What a desktop says is live; nothing when its place is empty. */
+const liveSays = async (page) => (await liveEnd(page).allInnerTexts()).join(" ")
 const field = (f, name) => f.getByRole("textbox", { name, exact: true })
 /** PASTE A SIGNATURE: at the head's right in the pane, at the form's top right in the layer. */
 const paster = (app, f) => (inPane(app) ? app.page : f).getByRole("button", { name: "Paste a signature", exact: true })
-const crumbs = (page) => page.getByRole("navigation", { name: "Breadcrumb" })
-const statusLine = (page) => page.locator('[data-slot="title-row"]')
+/** What the open person's or form's own header says (ADR-0126). */
+const detailHead = (page) => page.locator('[data-slot="column-head"][data-at="detail"]')
+/** The list of everyone's title: "All contacts" in a desktop's column (ADR-0126), "People" on a phone. */
+const everyone = (app) => (app.phone ? "People" : "All contacts")
 /** Opens a person, then EDIT: the button on a desktop, the top bar's on a phone. */
 const editPerson = async (app, name) => {
   await person(app, name)
   await press(app, button(app.page, "Edit"))
 }
+/** New contact: the list's own header button, not the sidebar's; a phone's add button. */
+const newContact = (app) => button(app.phone ? app.page : app.page.locator('[data-slot="column-head"][data-at="list"]'), "New contact")
 /** Takes focus and the pointer off the last control, so its ring and hover are not in the picture by chance. */
 const rest = async (page) => {
   await page.evaluate(() => document.activeElement?.blur())
@@ -60,15 +66,17 @@ export const scenes = [
     run: (app) => area(app, "Contacts"),
     assert: async (app) => {
       const { page } = app
-      ensure((await headTitle(page)) === "People", "the list's title is not People")
+      ensure((await headTitle(page)) === everyone(app), "the list's title is not People")
       const sections = people(page).locator('[data-slot="section-header"]')
       ensure((await sections.count()) >= 5, `the list has ${await sections.count()} letter sections`)
       // Vale 57: the letters are the drawn overline headers with a three-digit count, not the large letter.
       ensure(!(await people(page).locator('[data-slot="section-header"][data-variant="index"]').count()), "a letter is still the large index header")
-      ensure(/^[A-Z]\b.*\b\d+$/.test((await sections.first().innerText()).replace(/\s+/g, " ").trim()), `a letter header reads "${(await sections.first().innerText()).trim()}"`)
+      // A desktop's letters stand alone (ADR-0126); a phone's keep their count.
+      ensure((app.phone ? /^[A-Z]\b.*\b\d+$/ : /^[A-Z]$/).test((await sections.first().innerText()).replace(/\s+/g, " ").trim()), `a letter header reads "${(await sections.first().innerText()).trim()}"`)
       ensure(!(await people(page).getByText(/favorite/i).count()), "the list shows a Favorites section, which has no data")
       const priya = people(page).getByRole("listitem").filter({ hasText: "Priya Raman" })
-      ensure(/priya@studio\.example · Work/.test(await priya.innerText()), "Priya's row does not read her email, then her address book")
+      if (app.phone) ensure(/priya@studio\.example · Work/.test(await priya.innerText()), "Priya's row does not read her email, then her address book")
+      else ensure(/Priya Raman\s+Studio$/.test((await priya.innerText()).trim()), `Priya's row reads "${await priya.innerText()}", not her name and company`)
     },
   },
   {
@@ -79,7 +87,8 @@ export const scenes = [
     assert: async (app) => {
       const { page } = app
       await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
-      const work = row(page, "Work")
+      // A desktop names each way by what it is, with its kind after it (ADR-0126); a phone by its kind.
+      const work = row(page, app.phone ? "Work" : "Email").first()
       await work.getByRole("button", { name: "Copy", exact: true }).click()
       await work.getByRole("button", { name: "Copied", exact: true }).waitFor({ timeout: 1000 })
       ensure(!(await toasts(page).count()), "COPY raised a toast")
@@ -114,11 +123,11 @@ export const scenes = [
       const { page } = app
       const card = page.getByRole("article", { name: "Priya Raman" })
       ensure(await card.locator('[data-slot="initial-tile-image"]').first().isVisible(), "the card's photo does not show")
-      for (const label of ["Work", "Home", "Cell", "Birthday", "Note", "Saved in"]) ensure(await row(page, label).first().isVisible(), `the ${label} row is missing`)
+      for (const label of app.phone ? ["Work", "Home", "Cell", "Birthday", "Note", "Saved in"] : ["Email", "Phone", "Birthday", "Labels", "Saved in"]) ensure(await row(page, label).first().isVisible(), `the ${label} row is missing`)
       ensure((await details(page).getByRole("button", { name: "Copy", exact: true }).count()) === 2, "each email should have COPY")
       ensure((await details(page).getByRole("link", { name: /^Call / }).count()) === 2, "each phone should have CALL")
       ensure((await card.getByRole("list", { name: "Labels" }).getByRole("listitem").count()) === 2, "the two labels are not badges")
-      for (const section of ["Upcoming", "Recent mail", "Met recently"]) ensure(await card.getByRole("region", { name: section }).isVisible(), `${section} is missing`)
+      for (const section of app.phone ? ["Upcoming", "Recent mail", "Met recently"] : ["Note", "Upcoming", "Recent mail", "Met recently"]) ensure(await card.getByRole("region", { name: section, exact: true }).isVisible(), `${section} is missing`)
       ensure(/Design systems lead/.test(await card.innerText()), "the head does not say the job title")
     },
   },
@@ -147,8 +156,8 @@ export const scenes = [
         ensure(!(await page.getByRole("dialog").count()), "on a desktop the form opened as a dialog, not in the pane")
         ensure(await people(page).isVisible(), "the list is not beside the form")
         ensure((await people(page).locator('[aria-current="true"]').count()) === 1, "Priya's row is not the selected one while she is edited")
-        ensure(/contacts\s*priya raman\s*·\s*edit/i.test(await crumbs(page).innerText()), `the breadcrumb reads ${await crumbs(page).innerText()}`)
-        ensure(!/unsaved/i.test(await statusLine(page).innerText()), "an untouched form says it has unsaved changes")
+        ensure(/^Edit contact/.test((await detailHead(page).innerText()).trim()), `the form's header reads ${await detailHead(page).innerText()}`)
+        ensure(!/unsaved/i.test(await liveSays(page)), "an untouched form says it has unsaved changes")
         const words = (await f.getByRole("group", { name: "Form actions" }).getByRole("button").allInnerTexts()).map((w) => w.trim().toLowerCase())
         ensure(words.join() === "cancel,save", `the form's buttons read ${words.join(", ")}, not Cancel, Save`)
       } else if (app.phone) {
@@ -209,7 +218,7 @@ export const scenes = [
       ensure(await f.getByText("Use digits, spaces and +.", { exact: true }).isVisible(), "the wrong number has no error under it")
       ensure((await f.getByRole("textbox", { name: "Phone 3", exact: true }).getAttribute("aria-invalid")) === "true", "the wrong number's field is not marked invalid")
       ensure((await f.getByText("Use digits, spaces and +.").count()) === 1, "a number the card already had was questioned")
-      if (inPane(app)) ensure(/unsaved changes/i.test(await statusLine(page).innerText()), "the status line does not say UNSAVED CHANGES")
+      if (inPane(app)) ensure(/unsaved changes/i.test(await liveSays(page)), "the status line does not say UNSAVED CHANGES")
     },
   },
   {
@@ -218,7 +227,7 @@ export const scenes = [
     sean: { kind: "undrawn", area: "contacts", screen: "new" },
     run: async (app) => {
       await area(app, "Contacts")
-      await press(app, button(app.page, "New contact"))
+      await press(app, newContact(app))
       await rest(app.page)
     },
     assert: async (app) => {
@@ -227,7 +236,7 @@ export const scenes = [
       ensure(await f.isVisible(), "NEW CONTACT did not open the form")
       ensure(await f.getByRole("group", { name: "Saved in", exact: true }).isVisible(), "a new contact has no SAVED IN")
       ensure(await f.getByRole("button", { name: "Change", exact: true }).isVisible(), "SAVED IN has no CHANGE")
-      if (inPane(app)) ensure(/contacts\s*new/i.test(await crumbs(page).innerText()), `the breadcrumb reads ${await crumbs(page).innerText()}`)
+      if (inPane(app)) ensure(/^New contact/.test((await detailHead(page).innerText()).trim()), `the form's header reads ${await detailHead(page).innerText()}`)
     },
   },
   {
@@ -252,7 +261,7 @@ export const scenes = [
         await keep("another row")
         await press(app, sidebar(page).getByRole("button", { name: "Calendar", exact: true }))
         await keep("another section")
-        ensure((await headTitle(page)) === "People", "KEEP EDITING still left Contacts")
+        ensure((await headTitle(page)) === everyone(app), "KEEP EDITING still left Contacts")
         // A new form in place of this one asks too: the sidebar's NEW CONTACT, and ⌘K › New contact.
         await press(app, sidebar(page).getByRole("button", { name: "New contact", exact: true }))
         await keep("NEW CONTACT")
@@ -272,7 +281,7 @@ export const scenes = [
           ensure(!(await page.getByRole("dialog", { name: title, exact: true }).count()), `⌘K › ${title} opened its form before the question was answered`)
           await keep(`⌘K › ${title}`)
           ensure(!(await page.getByRole("dialog", { name: title, exact: true }).count()), `KEEP EDITING still opened ${title}`)
-          ensure((await headTitle(page)) === "People", `KEEP EDITING after ⌘K › ${title} still left Contacts`)
+          ensure((await headTitle(page)) === everyone(app), `KEEP EDITING after ⌘K › ${title} still left Contacts`)
         }
         await field(contactForm(app), "Name").press("Escape")
         await app.settle()
@@ -301,7 +310,7 @@ export const scenes = [
       const { page } = app
       ensure(!(await contactForm(app).count()), "DISCARD left the form open")
       ensure(await page.getByRole("article", { name: "Marcus Lee" }).isVisible(), "DISCARD did not open the row that was pressed")
-      ensure(!/unsaved/i.test(await statusLine(page).innerText()), "the status line still says UNSAVED CHANGES")
+      ensure(!/unsaved/i.test(await liveSays(page)), "the status line still says UNSAVED CHANGES")
     },
   },
   {
@@ -311,7 +320,7 @@ export const scenes = [
     run: async (app) => {
       const { page } = app
       await area(app, "Contacts")
-      await press(app, button(page, "New contact"))
+      await press(app, newContact(app))
       const f = contactForm(app, "New contact")
       const layer = () => page.getByRole("dialog", { name: "Paste a signature" })
       await press(app, paster(app, f))
@@ -370,7 +379,7 @@ export const scenes = [
       const { page } = app
       const open = async () => {
         await area(app, "Contacts")
-        await press(app, button(page, "New contact"))
+        await press(app, newContact(app))
         return contactForm(app, "New contact")
       }
       const write = (form) => field(form, "Name").fill("Noor Haddad")
@@ -523,7 +532,7 @@ export const scenes = [
     assert: async (app) => {
       const card = app.page.getByRole("article", { name: "Ana Duarte" })
       ensure(await card.isVisible(), "OPEN did not show the merged card")
-      ensure(await row(app.page, "Cell").isVisible(), "the merged card lacks the other card's phone")
+      ensure(await row(app.page, app.phone ? "Cell" : "Phone").first().isVisible(), "the merged card lacks the other card's phone")
       ensure(!(await app.page.getByText("2 cards look like this person.").count()), "the merged card still says it has duplicates")
     },
   },
@@ -600,7 +609,7 @@ export const scenes = [
     sean: { kind: "undrawn", area: "contacts", screen: "smart-group-form" },
     run: async (app) => {
       await area(app, "Contacts")
-      await pick(app, "New smart group…")
+      await pick(app, "New smart group")
     },
     assert: async (app) => {
       const f = form(app.page)
@@ -643,7 +652,7 @@ export const scenes = [
       const { page } = app
       const name = "Clay club people"
       await area(app, "Contacts")
-      await pick(app, "New smart group…")
+      await pick(app, "New smart group")
       await form(page).getByRole("textbox", { name: "Name", exact: true }).fill(name)
       const labels = form(page).getByRole("textbox", { name: "Has any of these labels", exact: true })
       await labels.fill("Clay club")
@@ -655,7 +664,7 @@ export const scenes = [
       const toast = toasts(page).filter({ hasText: `Deleted ${name}` })
       await toast.waitFor()
       ensure(/Nobody in it was changed/.test(await toast.innerText()), "the toast does not say nobody was changed")
-      ensure((await headTitle(page)) === "People", "deleting the group did not return to everyone")
+      ensure((await headTitle(page)) === everyone(app), "deleting the group did not return to everyone")
       await press(app, toast.getByRole("button", { name: "Undo", exact: true }))
       ensure((await headTitle(page)) === name, "UNDO did not bring the group back")
       if (await toasts(page).count()) await toastGone(app)
@@ -674,7 +683,7 @@ export const scenes = [
       await pick(app, "Work")
       ensure((await headTitle(page)) === "Work", "the Work label did not open from the groups")
       await goBack(app)
-      ensure((await headTitle(page)) === "People", "Back from a label did not return to everyone")
+      ensure((await headTitle(page)) === everyone(app), "Back from a label did not return to everyone")
       // Restore contacts opens through its intent; the layer closes first.
       await pick(app, "Restore contacts")
       ensure(await page.getByRole("dialog", { name: "Restore contacts" }).isVisible(), "Restore contacts did not open")
@@ -685,7 +694,7 @@ export const scenes = [
     assert: async (app) => {
       const list = await groups(app)
       ensure((await oneCurrent(list, "Contacts' groups")).startsWith("All contacts"), "All contacts is not the current place")
-      for (const row of ["Duplicates", "Recently deleted", "Restore contacts", "New smart group…"]) ensure(await list.locator(`[aria-label="${row}"], [aria-label^="${row}, "]`).count(), `${row} is not in Contacts' groups`)
+      for (const row of ["Duplicates", "Recently deleted", "Restore contacts", "New smart group"]) ensure(await list.locator(`[aria-label="${row}"], [aria-label^="${row}, "]`).count(), `${row} is not in Contacts' groups`)
     },
   },
   {
@@ -700,11 +709,11 @@ export const scenes = [
       const { page } = app
       ensure((await headTitle(page)) === "Duplicates", "the page head does not name Duplicates")
       ensure(await button(page, "Merge").first().isVisible(), "the duplicates cannot be merged from here")
-      ensure(/^duplicates\s*·\s*1 set$/i.test((await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()).trim()), "the overline does not count the sets")
+      ensure(/duplicates\s*·\s*1 set$/i.test((await headSays(page))), "the overline does not count the sets")
       ensure((await oneCurrent(await groups(app), "Contacts' groups")).startsWith("Duplicates"), "Duplicates is not the current place")
       if (await switcherLayer(page).count()) await leaveLayer(app)
       await goBack(app)
-      ensure((await headTitle(page)) === "People", "Back from Duplicates did not return to everyone")
+      ensure((await headTitle(page)) === everyone(app), "Back from Duplicates did not return to everyone")
       await page.goForward()
       await app.settle()
     },

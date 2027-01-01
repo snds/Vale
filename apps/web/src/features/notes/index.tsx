@@ -1,5 +1,6 @@
 import { type ReactNode, useMemo } from "react"
 
+import type { NotesPlace } from "@/app/places"
 import { factTime, useRefresh, useScreenFact, useScreenPlace } from "@/app/screen"
 import { useSectionBanner } from "@/app/section-banner"
 import { useSectionSwitcher } from "@/app/places"
@@ -7,16 +8,19 @@ import { SectionSwitcher } from "@/app/section-switcher"
 import { useUi } from "@/app/ui-store"
 import { vertical } from "@/app/verticals"
 import {
+  AdaptiveMenu,
+  AdaptiveMenuRadioGroup,
+  AdaptiveMenuRadioItem,
   AppFrameInset,
   EmptyState,
-  FilterChip,
-  FilterChipGroup,
+  IconButton,
   SectionHeader,
   Skeleton,
   Tile,
   formatNavCount,
   useAppFrame,
 } from "@unicron/ui"
+import { ColumnHead } from "@/components/column-head"
 import { LoadState } from "@/components/load-state"
 import { MasterDetail } from "@/components/master-detail"
 import { ScreenHead } from "@/components/page"
@@ -37,12 +41,20 @@ import { closeSharedNote, useOpenSharedNote } from "./open-shared-note"
 import { openNotesImport, openSyncSetup } from "./open-sync-setup"
 import { OpenSharedLink } from "./share-dialog"
 import { type SyncStatus, useSyncStatus } from "./sync"
+import { useNewNote } from "./use-new-note"
 import { useNotesPlace } from "./use-notes-place"
 
 /** The relay's state as the status line says it (brief N1). The line sets the capitals. */
 const RELAY_FACT: Record<SyncStatus, string> = { off: "Sync off", connecting: "Connecting", synced: "Synced", error: "Not synced" }
 
 type View = "list" | "cards" | "map"
+
+/** What a place holds, where the core's own read does not narrow it. */
+const WITHIN: Partial<Record<NotesPlace["folder"]["kind"], (n: NoteSummary) => boolean>> = {
+  pinned: (n) => n.pinned,
+  shared: (n) => n.share?.role === "guest" && !n.share.revoked,
+  locked: (n) => n.locked,
+}
 
 export function NotesView() {
   // In the shared store, so a jump (a new note, or a link from mail,
@@ -54,14 +66,13 @@ export function NotesView() {
   const { place, folder: activeFolder, name: placeName } = useNotesPlace()
   const tag = place.tag
   const archived = place.folder.kind === "archive"
-  const pinnedOnly = place.folder.kind === "pinned"
   // Opened by its intent, so the folders list and the command menu reach it too.
   const openingShared = useOpenSharedNote((s) => s.open)
   // Finding a note by its words is Search's (ADR-0085); the list is the folder, narrowed by the tag.
   const noteQuery = { search: null, tag, archived, folder: archived ? null : (activeFolder?.id ?? null) }
   const { data: found = [], isPending, error, refetch, isRefetching } = useNotes(noteQuery)
-  // Pinned is a place the core has no query for: the same read, narrowed here.
-  const notes = pinnedOnly ? found.filter((n) => n.pinned) : found
+  // Pinned, Shared with me and Locked are places the core has no query for: the same read, narrowed here.
+  const notes = found.filter(WITHIN[place.folder.kind] ?? (() => true))
   const items = useNoteItemCounts()
   const sync = useSyncStatus()
   const { data: prefs } = useNotesPrefs()
@@ -80,7 +91,7 @@ export function NotesView() {
   const sections = [
     { label: "Due", notes: due },
     { label: "Pinned", notes: pinned },
-    { label: "Recent", notes: rest },
+    { label: frame.phone ? "Recent" : "Notes", notes: rest },
   ].filter((s) => s.notes.length > 0)
 
   const open = (n: NoteSummary) => setSelected({ id: n.id, fresh: false })
@@ -88,7 +99,8 @@ export function NotesView() {
   // What the shell says about this screen (ADR-0083): the folder as the place; the relay's state, and when a note here was last edited.
   useScreenPlace(placeName)
   const edited = notes.reduce((latest, n) => Math.max(latest, n.updated), 0)
-  useScreenFact([RELAY_FACT[sync.status], edited ? `edited ${factTime(edited)}` : null].filter(Boolean).join(" · "))
+  // On a desktop the note's own header says when it was edited, and a relay that is off or in step is not said.
+  useScreenFact(frame.phone ? [RELAY_FACT[sync.status], edited ? `edited ${factTime(edited)}` : null].filter(Boolean).join(" · ") : sync.status === "connecting" ? RELAY_FACT.connecting : null)
   useRefresh(refetch)
   // A relay that refused or failed (brief N1; channel 4): one critical banner over Notes, with the way to fix it.
   const banner = useMemo(
@@ -101,6 +113,12 @@ export function NotesView() {
   const headName = place.folder.kind === "all" ? "Notes" : placeName
   const overline = [headName, tag ? `#${tag}` : null, isPending || error ? null : formatNavCount(notes.length)].filter(Boolean).join(" · ")
 
+  const newNote = useNewNote()
+  const folders = (
+    <SectionSwitcher state={switching} overline={["Notes", place.folder.kind === "all" ? null : placeName, tag ? `#${tag}` : null].filter(Boolean).join(" · ")} title="Folders">
+      <NotesNav more={switching.sheet} />
+    </SectionSwitcher>
+  )
   const empty = <NotesEmpty place={place.folder.kind} name={placeName} tag={tag} onImport={openNotesImport} />
   const body =
     isPending ? (
@@ -121,22 +139,28 @@ export function NotesView() {
           <div data-role="notes-list" className="flex flex-col gap-4 pb-6">
             {sections.map((s) => (
               <section key={s.label} aria-label={s.label} className="flex flex-col">
-                <AppFrameInset>
-                  <SectionHeader title={s.label} count={s.notes.length} level={3} />
-                </AppFrameInset>
-                {view === "cards" ? (
+                {frame.phone ? (
                   <AppFrameInset>
+                    <SectionHeader title={s.label} count={s.notes.length} level={3} />
+                  </AppFrameInset>
+                ) : (
+                  <div className="px-3">
+                    <SectionHeader title={s.label} level={3} />
+                  </div>
+                )}
+                {view === "cards" ? (
+                  <div className={frame.phone ? "px-4" : "px-3"}>
                     <Cards columns={frame.phone || !!selected ? 2 : frame.layout === "medium" ? 3 : 4}>
                       {s.notes.map((n) => (
                         <NoteTile key={n.id} note={n} due={isDue(n)} selected={n.id === selected?.id} onOpen={() => open(n)} />
                       ))}
                     </Cards>
-                  </AppFrameInset>
+                  </div>
                 ) : (
                   <div role="list" aria-label={`${s.label} notes`} className="flex flex-col">
                     {s.notes.map((n) => (
                       <div role="listitem" key={n.id}>
-                        <NoteRow note={n} selected={n.id === selected?.id} onOpen={() => open(n)} list={{ due: isDue(n), items: items.get(n.id) }} />
+                        <NoteRow note={n} selected={n.id === selected?.id} onOpen={() => open(n)} {...(frame.phone ? { list: { due: isDue(n), items: items.get(n.id) } } : { column: true })} />
                       </div>
                     ))}
                   </div>
@@ -155,28 +179,32 @@ export function NotesView() {
         pick={vertical("notes").pick}
         listFills={view !== "list"}
         onBack={() => setSelected(null)}
+        listHead={
+          <>
+            <ColumnHead
+              at="list"
+              alone={view !== "list" && !selected}
+              title={placeName}
+              sub={tag ? `#${tag}` : null}
+              switcher={switching.switcher}
+              actions={
+                <>
+                  <AdaptiveMenu title="View" align="end" trigger={<IconButton icon="filter" label="View" size="icon-sm" />}>
+                    <AdaptiveMenuRadioGroup label="View" value={view} onValueChange={(v) => setView(v as View)}>
+                      <AdaptiveMenuRadioItem value="list">List</AdaptiveMenuRadioItem>
+                      <AdaptiveMenuRadioItem value="cards">Cards</AdaptiveMenuRadioItem>
+                      <AdaptiveMenuRadioItem value="map">Map</AdaptiveMenuRadioItem>
+                    </AdaptiveMenuRadioGroup>
+                  </AdaptiveMenu>
+                  <IconButton icon="add" label="New note" size="icon-sm" onClick={() => void newNote()} />
+                </>
+              }
+            />
+            {folders}
+          </>
+        }
         header={
-          <ScreenHead
-            overline={overline}
-            title={headName}
-            switcher={switching.switcher}
-            // LIST · CARDS · MAP: the head's own choice from medium width up; a phone has it in the Folders sheet (brief X1).
-            // The set-up the More menu held is Settings › Notes' (brief T5; ADR-0111).
-            actions={
-              !frame.phone && (
-                <FilterChipGroup label="View" value={view} onValueChange={(v) => setView(v as View)}>
-                  <FilterChip value="list">List</FilterChip>
-                  <FilterChip value="cards">Cards</FilterChip>
-                  <FilterChip value="map">Map</FilterChip>
-                </FilterChipGroup>
-              )
-            }
-            below={
-              <SectionSwitcher state={switching} overline={["Notes", place.folder.kind === "all" ? null : placeName, tag ? `#${tag}` : null].filter(Boolean).join(" · ")} title="Folders">
-                <NotesNav more={switching.sheet} />
-              </SectionSwitcher>
-            }
-          />
+          <ScreenHead overline={overline} title={headName} switcher={switching.switcher} below={folders} />
         }
         list={body}
         // The note's color no longer tints the pane (DC3, ADR-0105): it is the row's square and the card's edge.
@@ -189,10 +217,12 @@ export function NotesView() {
 }
 
 /** The empty list, by where it is (brief 5.2). */
-function NotesEmpty({ place, name, tag, onImport }: { place: "all" | "pinned" | "folder" | "archive"; name: string; tag: string | null; onImport: () => void }) {
+function NotesEmpty({ place, name, tag, onImport }: { place: NotesPlace["folder"]["kind"]; name: string; tag: string | null; onImport: () => void }) {
   if (tag) return <EmptyState overline={`#${tag}`} title="No notes match." />
   if (place === "archive") return <EmptyState overline="Archive" title="No archived notes." />
   if (place === "pinned") return <EmptyState overline="Pinned" title="Nothing pinned." body="Pin a note from its menu to keep it here." />
+  if (place === "shared") return <EmptyState overline="Shared with me" title="Nothing shared with you." body="Open a link someone sent you, and the note stays here." />
+  if (place === "locked") return <EmptyState overline="Locked" title="No locked notes." body="Lock a note to keep its text sealed." />
   if (place === "folder") return <EmptyState overline={name} title={`No notes in ${name} yet.`} body="They join when they match." />
   return <EmptyState overline="Notes" title="No notes yet." body="Start one, or bring them in from another app." actionLabel="Import" onAction={onImport} />
 }

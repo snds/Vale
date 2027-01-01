@@ -6,7 +6,8 @@ import { useSectionSwitcher } from "@/app/places"
 import { SectionSwitcher } from "@/app/section-switcher"
 import { pendingJump, useUi } from "@/app/ui-store"
 
-import { EmptyState, FilterChip, FilterChipGroup, formatNavCount, SectionHeader, Skeleton, useAppFrame } from "@unicron/ui"
+import { EmptyState, FilterChip, FilterChipGroup, formatNavCount, IconButton, SearchField, SectionHeader, Skeleton, useAppFrame } from "@unicron/ui"
+import { ColumnHead } from "@/components/column-head"
 import { LoadState } from "@/components/load-state"
 import { MasterDetail } from "@/components/master-detail"
 import { ScreenHead } from "@/components/page"
@@ -105,6 +106,8 @@ export function ContactsView() {
   const tool = place.kind === "duplicates" || place.kind === "deleted"
   // Inside a smart group, one of its labels narrows it (brief P1); ALL is none.
   const [chip, setChip] = useState<string | null>(null)
+  // A desktop's own search over the list (ADR-0126): names, addresses and companies. Search still finds everything.
+  const [query, setQuery] = useState("")
   // Another place, picked in the nav: the card that was open belongs to the one left behind.
   const placeKey = JSON.stringify(place)
   const [placeSeen, setPlaceSeen] = useState(placeKey)
@@ -112,6 +115,7 @@ export function ContactsView() {
     setPlaceSeen(placeKey)
     setOpen(open?.keep ? { id: open.id } : null)
     setChip(null)
+    setQuery("")
   }
   // Another place closes a form in the pane (with changes, the store asked first). A new contact from a
   // clean-up tool (NEW CONTACT, quick create) stands beside everyone instead.
@@ -130,7 +134,7 @@ export function ContactsView() {
   const restoring = useRestoreContacts((s) => s.openedAt)
   // A phone's list runs edge to edge: its letter headers take the rows' 16 px.
   const phone = frame.phone
-  const { data: contacts = [], isPending, error, refetch, isRefetching } = useContacts("", active, activeGroup?.id ?? null)
+  const { data: contacts = [], isPending, error, refetch, isRefetching } = useContacts(query.trim(), active, activeGroup?.id ?? null)
   const { data: dupes = [] } = useDuplicates()
   // Source names (ADR-0027): with more than one address book showing, each
   // row says where that card lives, so you edit the copy you mean.
@@ -165,11 +169,14 @@ export function ContactsView() {
     else sections.push({ letter: l, items: [c] })
   }
 
+  // On a desktop a row names its address book only where two cards here share a name (ADR-0126).
+  const twice = new Set(contacts.map((c) => c.fullName).filter((n, i, all) => all.indexOf(n) !== i))
+
   // What the shell says about this screen (ADR-0083): the group as the place, and how many people it lists.
   const placeName = contactsPlaceName(at)
   // Editing in the pane: CONTACTS · {NAME} · EDIT, or CONTACTS · NEW, and UNSAVED CHANGES once something changed (Desktop / 10).
   useScreenPlace(inPane ? (editor.contactId ? `${editor.initial.fullName || "Contact"} · Edit` : "New") : placeName)
-  useScreenFact(inPane ? (unsaved ? "Unsaved changes" : null) : isPending || tool ? null : `${formatNavCount(contacts.length)} people`)
+  useScreenFact(inPane ? (unsaved ? "Unsaved changes" : null) : !phone || isPending || tool ? null : `${formatNavCount(contacts.length)} people`)
   useRefresh(refetch)
   // The page head opens the groups wherever the sidebar does not list them (brief X1).
   const switching = useSectionSwitcher("Change group.")
@@ -187,6 +194,18 @@ export function ContactsView() {
           section="Contacts"
           pick={PICK}
           listFills
+          listHead={
+            <>
+              <ColumnHead
+                at="list"
+                alone
+                title={placeName}
+                sub={place.kind === "duplicates" ? `${formatNavCount(dupes.length)} ${dupes.length === 1 ? "set" : "sets"}` : "30 days"}
+                switcher={switching.switcher}
+              />
+              {switcher}
+            </>
+          }
           onBack={() => setPlace({ kind: "all" })}
           header={
             <ScreenHead
@@ -197,15 +216,17 @@ export function ContactsView() {
             />
           }
           list={
-            place.kind === "duplicates" ? (
-              <DuplicatesPane />
-            ) : (
-              <RecentlyDeletedPane
-                onRestored={(id) => {
-                  useUi.getState().jumpTo({ kind: "contact", id })
-                }}
-              />
-            )
+            <div className={phone ? undefined : "px-3"}>
+              {place.kind === "duplicates" ? (
+                <DuplicatesPane />
+              ) : (
+                <RecentlyDeletedPane
+                  onRestored={(id) => {
+                    useUi.getState().jumpTo({ kind: "contact", id })
+                  }}
+                />
+              )}
+            </div>
           }
           detail={null}
         />
@@ -218,48 +239,7 @@ export function ContactsView() {
   const name = active ?? activeGroup?.name ?? null
   const overline = `${name ?? "Contacts"} · ${isPending ? "" : formatNavCount(contacts.length)}`
 
-  let body: ReactNode
-  if (isPending) body = <ListSkeleton />
-  else if (!contacts.length && !error)
-    body = activeGroup ? (
-      <EmptyState title={`No one fits ${activeGroup.name} right now.`} body="People join as their cards change." />
-    ) : active ? (
-      <EmptyState title={`No one has the ${active} label.`} />
-    ) : (
-      <EmptyState title="No contacts yet." body="Add one, or connect an account that has some." />
-    )
-  else
-    body = (
-      <div className="flex flex-col gap-4" role="group" aria-label="People">
-        {sections.map((s) => (
-          <section key={s.letter} aria-label={s.letter}>
-            {/* The drawn overline header with its count, as every other section header in Vale (Vale 57), not the large letter. */}
-            <SectionHeader title={s.letter} count={s.items.length} level={3} inset={phone} />
-            <ul>
-              {s.items.map((c) => (
-                <PersonRow key={c.id} render={<li />} list contact={c} book={sourceOf(c.bookId)} selected={selected === c.id} onOpen={() => moveTo(c.id)} />
-              ))}
-            </ul>
-          </section>
-        ))}
-      </div>
-    )
-
-  return (
-    <MasterDetail
-      section="Contacts"
-      pick={PICK}
-      onBack={() => moveTo(null)}
-      header={
-        <>
-          <ScreenHead
-            overline={overline}
-            title={name ?? "People"}
-            switcher={switching.switcher}
-            below={
-              <>
-                {switcher}
-                {chips.length > 0 && (
+  const labelChips = chips.length > 0 && (
                   <FilterChipGroup type="single" label={`Narrow ${activeGroup!.name} by label`} scroll value={chip ?? "all"} onValueChange={(v) => setChip(v === "all" ? null : v)}>
                     <FilterChip value="all" count={contacts.length}>
                       All
@@ -271,12 +251,71 @@ export function ContactsView() {
                       </FilterChip>
                     ))}
                   </FilterChipGroup>
-                )}
+                )
+
+  let body: ReactNode
+  if (isPending) body = <ListSkeleton />
+  else if (!contacts.length && !error)
+    body = query.trim() ? (
+      <EmptyState size="sm" title={`No one matches “${query.trim()}”.`} />
+    ) : activeGroup ? (
+      <EmptyState title={`No one fits ${activeGroup.name} right now.`} body="People join as their cards change." />
+    ) : active ? (
+      <EmptyState title={`No one has the ${active} label.`} />
+    ) : (
+      <EmptyState title="No contacts yet." body="Add one, or connect an account that has some." />
+    )
+  else
+    body = (
+      <div className={phone ? "flex flex-col gap-4" : "flex flex-col gap-2"} role="group" aria-label="People">
+        {sections.map((s) => (
+          <section key={s.letter} aria-label={s.letter}>
+            {/* The drawn overline header with its count, as every other section header in Vale (Vale 57), not the large letter. */}
+            {phone ? (
+              <SectionHeader title={s.letter} count={s.items.length} level={3} inset />
+            ) : (
+              <div className="px-3">
+                <SectionHeader title={s.letter} level={3} />
+              </div>
+            )}
+            <ul>
+              {s.items.map((c) => (
+                <PersonRow key={c.id} render={<li />} list={phone ? "phone" : "column"} contact={c} query={query.trim() || undefined} book={phone || twice.has(c.fullName) ? sourceOf(c.bookId) : undefined} selected={selected === c.id} onOpen={() => moveTo(c.id)} />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    )
+
+  return (
+    <>
+    <MasterDetail
+      section="Contacts"
+      pick={PICK}
+      onBack={() => moveTo(null)}
+      listHead={
+        <>
+          <ColumnHead at="list" title={placeName} switcher={switching.switcher} actions={<IconButton icon="user--follow" label="New contact" size="icon-sm" onClick={() => useUi.getState().openContactEditor()} />} />
+          {switcher}
+          <div className="flex flex-col gap-2 px-4 pb-2">
+            <SearchField placeholder="Search contacts" aria-label="Search contacts" value={query} onValueChange={setQuery} />
+            {labelChips}
+          </div>
+        </>
+      }
+      header={
+          <ScreenHead
+            overline={overline}
+            title={name ?? "People"}
+            switcher={switching.switcher}
+            below={
+              <>
+                {switcher}
+                {labelChips}
               </>
             }
           />
-          <Layers restoring={restoring} />
-        </>
       }
       list={
         <LoadState place="your contacts" overline="Contacts" error={error} hasData={contacts.length > 0} onRetry={() => void refetch()} retrying={isRefetching}>
@@ -291,6 +330,8 @@ export function ContactsView() {
         ) : null
       }
     />
+    <Layers restoring={restoring} />
+    </>
   )
 }
 

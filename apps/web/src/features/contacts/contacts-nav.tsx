@@ -10,8 +10,8 @@ import { openSmartGroupEditor } from "./open-smart-group"
 import { useContactsPlace } from "./use-contacts-place"
 
 /**
- * Contacts' second level (ADR-0084; brief X1): everyone, each label, each
- * smart group, and the clean-up tools. Duplicates and Recently deleted are
+ * Contacts' second level (ADR-0084, ADR-0126): everyone, then the labels, the
+ * smart groups, and the tools that tidy up. Duplicates and Recently deleted are
  * places; Restore contacts opens its form.
  */
 export function ContactsNav() {
@@ -32,6 +32,9 @@ export function ContactsNav() {
     <>
       <FirstGroup title="Groups">
         <NavItem label="All contacts" icon="user--multiple" current={is("all")} mark={everyone ? { count: everyone.length, label: `${everyone.length} people` } : undefined} onClick={() => go({ kind: "all" })} />
+      </FirstGroup>
+      {labels.length > 0 && (
+        <NavSection title="Labels">
         {labels.map((l) => (
           <NavItem
             key={l.name}
@@ -42,6 +45,22 @@ export function ContactsNav() {
             onClick={() => go({ kind: "label", name: l.name })}
           />
         ))}
+        </NavSection>
+      )}
+      <NavSection
+        title="Smart groups"
+        action={
+          <IconButton
+            label="New smart group"
+            icon="add"
+            size="icon-xs"
+            onClick={() => {
+              picked()
+              openSmartGroupEditor()
+            }}
+          />
+        }
+      >
         {groups.map((g) => (
           <NavItem
             key={g.id}
@@ -63,16 +82,8 @@ export function ContactsNav() {
             }
           />
         ))}
-        <NavItem
-          label="New smart group…"
-          icon="add"
-          onClick={() => {
-            picked()
-            openSmartGroupEditor()
-          }}
-        />
-      </FirstGroup>
-      <NavSection title="Clean up">
+      </NavSection>
+      <NavSection title="Tidy up">
         <NavItem
           label="Duplicates"
           icon="merge"

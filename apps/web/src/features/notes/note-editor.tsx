@@ -11,7 +11,7 @@ import { type Editor, EditorContent, NodeViewContent, NodeViewWrapper, ReactNode
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react"
 import type * as Y from "yjs"
 
-import { AppFrameInset, Checkbox, ToolbarButton, toast, useAppFrame } from "@unicron/ui"
+import { Checkbox, ToolbarButton, toast, useAppFrame } from "@unicron/ui"
 import { FormatBar } from "@/components/format-bar"
 import { getCoreClient } from "@/core/client"
 import { queryClient, useMyName, useNotes, useNotesPrefs } from "@/core/queries"
@@ -22,6 +22,7 @@ import { prepareImage } from "@/lib/image"
 import { type Sketch, SVG_MIME, toSvg } from "@/lib/sketch"
 
 import { SortChecked } from "./checklists"
+import { NoteInset } from "./note-inset"
 import { noteExtensions } from "./extensions"
 import { NOTE_FILE } from "./note-src"
 import { ScanDocument } from "./scan-sheet"
@@ -565,8 +566,8 @@ export function NoteEditor({
 
   return (
     <div ref={area} data-note-writing="" className="flex min-h-full flex-1 flex-col">
-      <AppFrameInset>
-        {/* The banners and the top line, then the title 4 px under the overline, as drawn; then the chips. */}
+      <NoteInset className="pt-3">
+        {/* The banners (and a phone's top line), then the title, then the chips. */}
         <div className="flex flex-col pb-6">
           <div className="flex flex-col gap-4">{top}</div>
           <div className="pt-1">
@@ -574,7 +575,7 @@ export function NoteEditor({
           </div>
           {afterTitle && <div className="flex flex-col gap-4 pt-4">{afterTitle}</div>}
         </div>
-      </AppFrameInset>
+      </NoteInset>
       {/* A press in the empty space under the text goes to its end. */}
       <div
         className="flex-1 cursor-text pb-6"
@@ -585,9 +586,9 @@ export function NoteEditor({
           else editor.commands.focus("end")
         }}
       >
-        <AppFrameInset>
+        <NoteInset>
           <EditorContent editor={editor} />
-        </AppFrameInset>
+        </NoteInset>
       </div>
       {live && <WikiSuggest editor={editor} q={live} choices={choices} active={active} onPick={choose} />}
       {/* A phone shows the bar only while you write; it stays mounted, so a layer it opened stays open. */}
@@ -613,8 +614,8 @@ export function NoteEditor({
 }
 
 /**
- * The title as a field of its own (brief N2): the drawn large size (48 on a
- * desktop, 32 on a phone), placeholder "Title". Enter or ↓ at its end goes to
+ * The title as a field of its own (brief N2): 24 px on a desktop (ADR-0126), the
+ * title role on a phone, placeholder "Title". Enter or ↓ at its end goes to
  * the text; Esc leaves it. It grows to fit a long title.
  */
 function NoteTitle({ editor, readOnly, autoFocus, onLeave, large }: { editor: Editor; readOnly: boolean; autoFocus: boolean; onLeave: () => void; large: boolean }) {
@@ -651,7 +652,7 @@ function NoteTitle({ editor, readOnly, autoFocus, onLeave, large }: { editor: Ed
       readOnly={readOnly}
       value={text}
       spellCheck
-      className={`block w-full resize-none overflow-hidden bg-transparent text-foreground outline-none placeholder:text-muted-foreground ${large ? "type-display-compact" : "type-title"}`}
+      className={`block w-full resize-none overflow-hidden bg-transparent text-foreground outline-none placeholder:text-muted-foreground ${large ? "type-lead font-semibold" : "type-title"}`}
       onChange={(e) => {
         const next = e.target.value.replace(/\n/g, "")
         setText(next)
