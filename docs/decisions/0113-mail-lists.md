@@ -4,6 +4,7 @@ _Numbered 0090 in its lane; renumbered at the merge, because the gateway work on
 
 - **Status:** Accepted for the build. **DC2 and DC11 are proposals for Sean** (below): the four swipe slots fill the four drawn tiles, which changes [ADR-0025](0025-one-action-grammar.md); rows lose faces, which changes [ADR-0027](0027-faces-and-sources.md).
 - **Date:** 2026-11-14
+- **Changed by:** [ADR-0123](0123-mail-columns.md): the page head on a desktop, and the account in a row.
 - **Builds on:** [ADR-0083](0083-shell.md) (the shell), [ADR-0084](0084-places.md) (Mail's places), [ADR-0085](0085-search-place.md) (the `MessageRow` adapter), [ADR-0086](0086-status.md) (the section banner, `LoadState`, `checkMail`), [ADR-0088](0088-date-parts.md) (`DateTimePicker`).
 - **Design:** Mobile / 01, 06, 07; Desktop / 01 (list column), 04, 05; States / 01 and 04; brief M1 and sections 4.0 and 5.2 of the undrawn-areas design; cross-app decisions §9, §10, §12 and §13.
 

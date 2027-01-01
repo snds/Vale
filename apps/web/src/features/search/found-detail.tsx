@@ -33,7 +33,7 @@ function FoundConversation({ row, onClose, onOpenThread }: { row: MessageSummary
   const triage = useTriage(onClose)
   // Opening a conversation here reads it, as it does in Mail (ADR-0055).
   useMarkRead(row, thread, triage.markSeen)
-  return <ConversationView row={row} thread={thread} account={accounts.find((a) => a.id === row.accountId)} showAccount={accounts.length > 1} triage={triage} onLeave={onClose} onOpenThread={onOpenThread} />
+  return <ConversationView row={row} thread={thread} account={accounts.find((a) => a.id === row.accountId)} showAccount={accounts.length > 1} triage={triage} onLeave={onClose} onOpenThread={onOpenThread} backTo="Search" />
 }
 
 function FoundEvent({ id, start, onClose }: { id: string; start: number; onClose: () => void }) {

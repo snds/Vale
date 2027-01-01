@@ -80,7 +80,15 @@ export const oneCurrent = async (list, where) => {
   return current.getAttribute("aria-label")
 }
 /** The page head's title, as the open list column shows it. */
-export const headTitle = async (page) => (await page.locator('[data-slot="page-head-title"]:visible').first().innerText()).trim()
+export const headTitle = async (page) => (await page.locator('[data-slot="page-head-title"]:visible, [data-slot="column-head"][data-at="list"] [data-slot="column-head-title"]:visible').first().innerText()).trim()
+/** What the list's head says, as "Inbox · All accounts": the page head's title and overline on a phone, the column's own header on a desktop (ADR-0123). */
+export const headSays = async (page) => {
+  const column = page.locator('[data-slot="column-head"][data-at="list"]:visible').first()
+  const sub = page.locator((await column.count()) ? '[data-slot="column-head"][data-at="list"] [data-slot="column-head-sub"]' : '[data-slot="page-head-overline"]:visible').first()
+  return [await headTitle(page), (await sub.count()) ? (await sub.innerText()).trim() : null].filter(Boolean).join(" · ")
+}
+/** Where a desktop says what is live: the end of the title row, or of a column's own header where the screen has no title row (ADR-0123). */
+export const liveEnd = (page) => page.locator('[data-slot="title-row-end"], [data-slot="column-head-status"]:visible')
 /** The browser's Back, as a phone's back gesture or a mouse's back button makes it (ADR-0084). */
 export const goBack = async (app) => {
   await app.page.goBack()

@@ -1,7 +1,8 @@
 import { useRef } from "react"
 
 import { useUi } from "@/app/ui-store"
-import { AppFrameSidePanel, Button, InitialTile, SectionHeader, Skeleton } from "@unicron/ui"
+import { AppFrameSidePanel, Button, Icon, IconButton, InitialTile, SectionHeader, Skeleton } from "@unicron/ui"
+import { ColumnHead } from "@/components/column-head"
 import { isMember } from "@/core/client"
 import { useContactPhotos, useSenderProfile } from "@/core/queries"
 import { useNowSecs } from "@/hooks/use-now"
@@ -13,7 +14,7 @@ import { LinkedNotes } from "@/features/notes/linked-notes"
 
 import { displayName, initials } from "./format"
 import { MessageRow } from "./message-row"
-import { useSenderPanel } from "./sender-panel"
+import { showSenderPanel, useSenderPanel } from "./sender-panel"
 
 const monthYear = (secs: number) => new Date(secs * 1000).toLocaleDateString(undefined, { month: "short", year: "numeric" })
 
@@ -54,16 +55,21 @@ export function SenderProfile({ from, threadId, onOpenThread }: { from: Address;
   const dial = phone?.replace(/[^\d+]/g, "")
   const photo = c?.photo ?? photos?.[p.email]
   const threads = p.activity.threads.filter((t) => t.threadId !== threadId).slice(0, RECENT)
-  const meetings: Occurrence[] = [...p.activity.upcoming, ...p.activity.past]
+  // The next meeting leads (the canvas's "Next together"); the others follow the mail.
+  const [next, ...later] = p.activity.upcoming
+  const meetings: Occurrence[] = [...later, ...p.activity.past]
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-4">
-        <InitialTile size="l" initials={initials({ name, email: p.email })} src={photo ?? undefined} />
+        <span className="size-14">
+          <InitialTile size="fill" initials={initials({ name, email: p.email })} src={photo ?? undefined} />
+        </span>
         <div className="flex flex-col gap-1">
           <h3 className="type-subtitle break-words text-foreground">{name}</h3>
           {c && (c.title || c.org) && <p className="type-caption text-muted-foreground">{[c.title, c.org].filter(Boolean).join(", ")}</p>}
           <p className="type-meta break-all text-muted-foreground">{p.email}</p>
+          {p.firstSeen && <p className="type-meta text-muted-foreground">In your mail since {monthYear(p.firstSeen)}</p>}
           {p.localOffset !== null && <LocalTime offset={p.localOffset} seen={p.offsetSeen} now={now} />}
         </div>
         {!c && <p className="type-body text-foreground">Not in your contacts.</p>}
@@ -71,16 +77,6 @@ export function SenderProfile({ from, threadId, onOpenThread }: { from: Address;
           <Button variant="secondary" size="sm" onClick={() => openComposer({ to: [{ name, email: p.email }] })}>
             Write
           </Button>
-          {dial && (
-            <Button variant="secondary" size="sm" nativeButton={false} render={<a href={`tel:${dial}`} />}>
-              Call
-            </Button>
-          )}
-          {dial && (
-            <Button variant="secondary" size="sm" nativeButton={false} render={<a href={`sms:${dial}`} />}>
-              Message
-            </Button>
-          )}
           {c ? (
             <Button variant="secondary" size="sm" onClick={() => jumpTo({ kind: "contact", id: c.id })}>
               Open card
@@ -90,28 +86,42 @@ export function SenderProfile({ from, threadId, onOpenThread }: { from: Address;
               Add
             </Button>
           )}
+          {dial && (
+            <Button variant="secondary" size="icon-sm" aria-label="Call" nativeButton={false} render={<a href={`tel:${dial}`} />}>
+              <Icon name="phone" />
+            </Button>
+          )}
+          {dial && (
+            <Button variant="secondary" size="icon-sm" aria-label="Text" nativeButton={false} render={<a href={`sms:${dial}`} />}>
+              <Icon name="chat" />
+            </Button>
+          )}
         </div>
       </div>
 
-      {p.received > 0 && (
-        <section aria-label="Mail" className="flex flex-col gap-2">
-          <SectionHeader title="Mail" count={p.received} level={4} />
-          {p.firstSeen && <p className="type-meta text-muted-foreground">Since {monthYear(p.firstSeen)}</p>}
-          {threads.length > 0 && (
-            <ul aria-label={`Recent mail with ${name}`}>
-              {threads.map((t) => (
-                <li key={t.threadId}>
-                  <MessageRow message={t} now={now} onOpen={() => (onOpenThread ? onOpenThread(t) : jumpTo({ kind: "thread", id: t.threadId, row: t }))} />
-                </li>
-              ))}
-            </ul>
-          )}
+      {next && (
+        <section aria-label="Next together" className="flex flex-col gap-2">
+          <SectionHeader title="Next together" level={4} />
+          <OccurrenceCard occurrence={next} date onOpen={() => jumpTo({ kind: "event", id: next.eventId, start: next.start })} />
+        </section>
+      )}
+
+      {threads.length > 0 && (
+        <section aria-label={`Recent with ${name.split(" ")[0]}`} className="flex flex-col gap-2">
+          <SectionHeader title={`Recent with ${name.split(" ")[0]}`} level={4} />
+          <ul aria-label={`Recent mail with ${name}`} className="-mx-3">
+            {threads.map((t) => (
+              <li key={t.threadId}>
+                <MessageRow message={t} now={now} onOpen={() => (onOpenThread ? onOpenThread(t) : jumpTo({ kind: "thread", id: t.threadId, row: t }))} />
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
       {meetings.length > 0 && (
         <section aria-label="Meetings" className="flex flex-col gap-2">
-          <SectionHeader title="Meetings" count={meetings.length} level={4} />
+          <SectionHeader title={next ? "More meetings" : "Meetings"} count={meetings.length} level={4} />
           <ul aria-label={`Meetings with ${name}`} className="flex flex-col gap-2">
             {meetings.map((o) => (
               <li key={`${o.eventId}-${o.start}`}>
@@ -160,9 +170,10 @@ function LocalTime({ offset, seen, now }: { offset: number; seen: number | null;
 }
 
 /**
- * The sender panel's place beside the columns (DC5, brief 3.2): a third
- * column, 312 wide, when the detail column keeps 960 beside it; otherwise,
- * and on a phone, a sheet from the side, opened by FROM or More › About.
+ * The sender panel's place beside the columns (DC5, brief 3.2; ADR-0123): a
+ * third column, 320 wide and open until it is closed, where the conversation
+ * keeps its least width beside it; otherwise, and on a phone, a sheet from
+ * the side, opened by the toolbar or More › About.
  * Mail puts it in MasterDetail's `side` slot.
  */
 export function SenderPanelSlot() {
@@ -171,8 +182,9 @@ export function SenderPanelSlot() {
   if (!from || !threadId) return null
   const setOpen = (next: boolean) => useSenderPanel.setState({ open: next })
   return (
-    <AppFrameSidePanel open={open} onOpenChange={setOpen} title={`About ${displayName(from)}`}>
-      <div ref={body}>
+    <AppFrameSidePanel open={open} onOpenChange={setOpen} minContent="detail" title={`About ${displayName(from)}`}>
+      <ColumnHead at="side" title={displayName(from)} actions={<IconButton icon="close" label="Close panel" shortcut="⌘." size="icon-sm" onClick={() => showSenderPanel(false)} />} />
+      <div ref={body} data-slot="sender-panel-body">
         <SenderProfile
           key={from.email}
           from={from}

@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from "react"
 
 import { AppFrameDetail, AppFrameInset, AppFrameList, Button, EmptyState, Icon, useAppFrame } from "@unicron/ui"
+import { ColumnHead } from "@/components/column-head"
 import { DemoBar } from "@/app/demo-bar"
 import { usePushedScreen } from "@/app/places"
 import { SectionNotice } from "@/app/section-notice"
@@ -11,6 +12,11 @@ interface MasterDetailProps {
   section: string
   /** The list column's head: the page head, then search and filters. It scrolls away with the list. */
   header: ReactNode
+  /**
+   * On a desktop, the column's own 48 px header in place of `header` and of the shell's title row
+   * (`ColumnHead`, ADR-0123). The detail then draws its own; while nothing is open this component does.
+   */
+  listHead?: ReactNode
   list: ReactNode
   detail: ReactNode | null
   onBack: () => void
@@ -39,12 +45,14 @@ interface MasterDetailProps {
  * phone's top bar, or the status line's leading slot at medium width.
  * With `listFills`, the list has the room until something opens.
  */
-export function MasterDetail({ section, header, list, detail, onBack, onRoot, pick, listFills = false, detailTint, detailIsPlace = false, idle, side }: MasterDetailProps) {
+export function MasterDetail({ section, header, listHead, list, detail, onBack, onRoot, pick, listFills = false, detailTint, detailIsPlace = false, idle, side }: MasterDetailProps) {
   const frame = useAppFrame()
   const hasDetail = !!detail
   // Pushed over the list (compact and medium): Back closes it and returns to the list where it was (ADR-0084).
   usePushedScreen(hasDetail && !detailIsPlace, onBack)
   const wide = listFills && !hasDetail
+  // Columns with their own headers reach the top edge, and keep their own room.
+  const own = !!listHead && !frame.phone
   const refresh = useScreen((s) => s.refresh)
   const body = useRef<HTMLDivElement>(null)
   useScreenRoot(() => {
@@ -53,15 +61,15 @@ export function MasterDetail({ section, header, list, detail, onBack, onRoot, pi
   })
   return (
     <>
-      <AppFrameList aria-label={section} data-scroll-root="" size={wide ? "fill" : "default"} onRefresh={refresh ?? undefined}>
+      <AppFrameList aria-label={section} data-scroll-root="" bleed={own} size={wide ? "fill" : "default"} onRefresh={refresh ?? undefined}>
         <DemoBar in="column" />
-        {header}
+        {own ? listHead : header}
         {/* A phone shows the section's banner under the page head (Mobile / 07); wider, the shell does (ADR-0086). */}
         <SectionNotice in="column" />
-        <div ref={body}>{list}</div>
+        <div ref={body} className={own ? "px-2 pb-6" : undefined}>{list}</div>
       </AppFrameList>
       {!wide && (
-        <AppFrameDetail open={hasDetail} onBack={onBack} aria-label={hasDetail ? `${section}: what is open` : `${section}: nothing open`}>
+        <AppFrameDetail bleed={own} open={hasDetail} onBack={onBack} aria-label={hasDetail ? `${section}: what is open` : `${section}: nothing open`}>
           <DemoBar in="column" />
           {hasDetail ? (
             // The tint reaches the pane's edges: its spread is cut by the column's own clip.
@@ -76,7 +84,10 @@ export function MasterDetail({ section, header, list, detail, onBack, onRoot, pi
               {detail}
             </div>
           ) : (
-            <AppFrameInset>{idle ?? <EmptyState size="sm" overline={section} title="Nothing open." body={pick} />}</AppFrameInset>
+            <>
+              {own && <ColumnHead at="detail" />}
+              <AppFrameInset>{idle ?? <EmptyState size="sm" overline={section} title="Nothing open." body={pick} />}</AppFrameInset>
+            </>
           )}
         </AppFrameDetail>
       )}

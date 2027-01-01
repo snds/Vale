@@ -8,10 +8,25 @@ import { useSectionBanner, type SectionBanner } from "@/app/section-banner"
 import { SectionSwitcher } from "@/app/section-switcher"
 import { pendingJump, useUi } from "@/app/ui-store"
 import { vertical } from "@/app/verticals"
-import { Icon, Button, EmptyState, NeedsYou, formatListCount, type PageHeadSwipe } from "@unicron/ui"
+import {
+  AdaptiveMenu,
+  AdaptiveMenuItem,
+  AdaptiveMenuRadioGroup,
+  AdaptiveMenuRadioItem,
+  AdaptiveMenuSeparator,
+  Button,
+  EmptyState,
+  Icon,
+  IconButton,
+  NeedsYou,
+  SectionHeader,
+  formatListCount,
+  useAppFrame,
+  type PageHeadSwipe,
+} from "@unicron/ui"
 import { LoadState } from "@/components/load-state"
 import { leaveThen } from "@/lib/leave-guard"
-import { dayDate } from "@/lib/when"
+import { ColumnHead } from "@/components/column-head"
 import { MasterDetail } from "@/components/master-detail"
 import { ScreenHead } from "@/components/page"
 import { VirtualList } from "@/components/virtual-list"
@@ -25,7 +40,7 @@ import { useNowSecs } from "@/hooks/use-now"
 import { startFirstRun } from "@/features/onboarding/start-add-account"
 
 import { ConversationView } from "./conversation-view"
-import { CATEGORIES, LANES } from "./lanes"
+import { CATEGORIES, FILTERS, LANES, type MailTab } from "./lanes"
 import { MailNav } from "./mail-nav"
 import { useSenderActions } from "./sender-actions"
 import { editFailed, markFailedSeen, useFailedSends, useOutboxItems } from "./outbox"
@@ -47,6 +62,7 @@ export function MailView() {
   // sheet and the command menu all switch them. A lane or an account that is gone falls back to the first.
   const { tab, account, accounts, waiting } = useMailPlace()
   const accountId = account?.id ?? null
+  const phone = useAppFrame().phone
   const lane: Lane = tab === "scheduled" || tab === "team" || tab === "mine" ? "inbox" : tab
   // A shared inbox (ADR-0063): "Assigned to me" lists what is yours.
   const me = useMe()
@@ -125,8 +141,7 @@ export function MailView() {
   // What the shell says about this screen (ADR-0083): the place, the newest
   // conversation for the phone's scrolled strip, and when mail last arrived.
   // The Screener says how many senders wait, a real count (brief M3): `SCREENER · 03 WAITING`.
-  const where = [
-    laneInfo.label,
+  const facts = [
     tab === "screener" ? `${formatListCount(waiting)} waiting` : null,
     // `OUTBOX · 03`: what waits to go (brief M7).
     tab === "scheduled" && outbox.items.length > 0 ? formatListCount(outbox.items.length) : null,
@@ -134,9 +149,21 @@ export function MailView() {
     tab === "team" && teamCount !== null ? formatListCount(teamCount) : null,
     // Team is not per account: what is shared is listed whichever account it came to.
     tab === "team" ? null : account ? account.displayName : multiAccount && tab !== "screener" ? "All accounts" : null,
-  ]
-    .filter(Boolean)
-    .join(" · ")
+  ].filter((part): part is string => !!part)
+  const subline = facts.join(" · ") || null
+  const where = [laneInfo.label, ...facts].join(" · ")
+  // A long list by day: Today, then Earlier (the canvas). Snoozed and Waiting run by when they come back, so they have none.
+  const dayHeads = useMemo(() => {
+    const heads = new Map<string, string>()
+    if (tab === "snoozed" || tab === "waiting" || !list.length) return heads
+    const day = new Date(now * 1000).toDateString()
+    // A reminder that came due leads the Inbox whenever its mail came: it is today's.
+    const today = (m: MessageSummary) => (m.followUpAt != null && m.followUpAt <= now) || new Date(m.sortAt * 1000).toDateString() === day
+    const earlier = list.findIndex((m) => !today(m))
+    if (earlier !== 0) heads.set(list[0]!.threadId, "Today")
+    if (earlier >= 0) heads.set(list[earlier]!.threadId, "Earlier")
+    return heads
+  }, [list, now, tab])
   useScreenPlace(laneInfo.label)
   usePlaceStrip(where, tab === "scheduled" || tab === "team" ? null : (list[0]?.subject ?? null))
   // Pull to refresh, and a second tap on Mail's tab: the core checks the servers, and the lists are read again (app/status.tsx).
@@ -203,6 +230,13 @@ export function MailView() {
     verb,
   })
 
+  const switcherLayer = (
+    <SectionSwitcher state={switching} overline={["Mail", accountName].filter(Boolean).join(" · ")} title="Folders">
+      <MailNav layer more={switching.sheet} />
+    </SectionSwitcher>
+  )
+  // The Inbox's filters (brief M2): All, the categories and the splits, one choice at a time.
+  const chips = tab === "inbox" && accounts.length > 0 && <InboxChips accountId={accountId} onPick={() => setSelected(null)} />
   return (
     <MasterDetail
       section="Mail"
@@ -214,11 +248,9 @@ export function MailView() {
       }}
       header={
         <ScreenHead
-          overline={where}
-          // The Inbox keeps the drawn "Today" and its date; every other lane is named.
-          title={tab === "inbox" ? "Today" : laneInfo.label}
-          short={laneInfo.label}
-          meta={tab === "inbox" ? folioDate(new Date(now * 1000)) : undefined}
+          // All accounts is the rule, so only what narrows the list is said (the canvas draws none).
+          overline={subline === "All accounts" ? undefined : (subline ?? undefined)}
+          title={laneInfo.label}
           switcher={switching.switcher}
           actions={
             tab === "team" ? (
@@ -231,14 +263,18 @@ export function MailView() {
           }
           below={
             <div className="flex flex-col gap-3">
-              <SectionSwitcher state={switching} overline={["Mail", accountName].filter(Boolean).join(" · ")} title="Folders">
-                <MailNav more={switching.sheet} />
-              </SectionSwitcher>
-              {/* The Inbox's filters (brief M2): All, the categories and the splits, one choice at a time. */}
-              {tab === "inbox" && accounts.length > 0 && <InboxChips accountId={accountId} onPick={() => setSelected(null)} />}
+              {switcherLayer}
+              {chips}
             </div>
           }
         />
+      }
+      listHead={
+        <>
+          <ColumnHead at="list" title={laneInfo.label} sub={subline} switcher={switching.switcher} actions={tab === "team" ? <TeamHeadAction /> : <ListActions tab={tab} />} />
+          {switcherLayer}
+          {chips && <div className="px-4 pb-2.5">{chips}</div>}
+        </>
       }
       list={
         tab === "scheduled" ? (
@@ -260,14 +296,15 @@ export function MailView() {
             {/* What waits on you and can wait, as the block on Mail's home screen (cross-app settlement): conversations a
                 reminder brought back with no reply yet. Hidden while one is open beside the list, which has its own block. */}
             {tab === "inbox" && !category && !split && !selected && waitingOnYou.length > 0 && (
-              <div className="px-4 pb-4" data-role="waiting-on-you">
+              <div className={phone ? "px-4 pt-1 pb-2.5" : "px-2 pb-2.5"} data-role="waiting-on-you">
                 <NeedsYou
+                  look="card"
                   title="No reply yet"
                   more={waitingOnYou.length > 1 ? waitingOnYou.length - 1 : undefined}
-                  body={`You asked to be reminded about ${waitingOnYou[0]!.subject || "(no subject)"}.`}
+                  body={broughtBack(waitingOnYou)}
                   announce={false}
                   action={
-                    <Button variant="needs-you" onClick={() => leaveThen(() => setSelected(waitingOnYou[0]!))}>
+                    <Button onClick={() => leaveThen(() => setSelected(waitingOnYou[0]!))}>
                       Open
                     </Button>
                   }
@@ -300,19 +337,25 @@ export function MailView() {
                 onEnd={loadMore}
                 label={laneInfo.label}
                 render={(m) => (
-                  <LaneConversation
-                    message={m}
-                    lane={lane}
-                    now={now}
-                    selected={m.threadId === selectedId}
-                    onOpen={() => leaveThen(() => setSelected(m))}
-                    account={multiAccount && !accountId ? accounts.find((a) => a.id === m.accountId)?.displayName : undefined}
-                    swipes={swipes}
-                    screening={tab === "screener"}
-                    triage={triage}
-                    senders={senderActions}
-                    verb={verb}
-                  />
+                  <>
+                    {dayHeads.has(m.threadId) && (
+                      <div className="px-3">
+                        <SectionHeader title={dayHeads.get(m.threadId)} />
+                      </div>
+                    )}
+                    <LaneConversation
+                      message={m}
+                      lane={lane}
+                      now={now}
+                      selected={m.threadId === selectedId}
+                      onOpen={() => leaveThen(() => setSelected(m))}
+                      swipes={swipes}
+                      screening={tab === "screener"}
+                      triage={triage}
+                      senders={senderActions}
+                      verb={verb}
+                    />
+                  </>
                 )}
               />
             )}
@@ -349,6 +392,7 @@ export function MailView() {
             screening={tab === "screener"}
             onLeave={() => setSelected(null)}
             onOpenThread={setSelected}
+            backTo={laneInfo.label}
           />
         )
       }
@@ -356,8 +400,12 @@ export function MailView() {
   )
 }
 
-/** The date beside a title: `Thu, Nov 12`. */
-const folioDate = (d: Date) => dayDate(d)
+/** "Reminders brought back Contractor quote and Passport renewal.": what the block on the Inbox says (the canvas). */
+function broughtBack(waiting: MessageSummary[]) {
+  const names = waiting.slice(0, 2).map((m) => m.subject || "(no subject)")
+  const rest = waiting.length - names.length
+  return `${waiting.length === 1 ? "A reminder" : "Reminders"} brought back ${rest > 0 ? `${names.join(", ")}, and ${rest} more` : names.join(" and ")}.`
+}
 
 /** "at 8:00 AM tomorrow": when snoozed mail comes back, as a sentence says it, in the device's format. */
 function comesBack(at: number, now: number) {
@@ -388,4 +436,55 @@ function emptyCopy(category: Category | null, label: string, tab: string, split?
     mine: { title: "Nothing is yours.", body: "Conversations you take show up here." },
   }
   return { overline: label, ...(copy[tab] ?? { title: "Nothing here." }) }
+}
+
+/** The list header's two controls (ADR-0123): Filter, and More with what the whole list can do. */
+function ListActions({ tab }: { tab: MailTab }) {
+  const { data: core } = useCore()
+  const checking = useStatus((s) => s.checking > 0)
+  const show = (id: string) => useUi.getState().setMailTab(id as MailTab)
+  const filtered = FILTERS.includes(tab)
+  const frame = useAppFrame()
+  const collapsed = useUi((s) => s.sidebarCollapsed)
+  const openSplitEditor = useUi((s) => s.openSplitEditor)
+  const split = useUi((s) => s.mailSplit)
+  const { data: splits } = useSplits()
+  const open = tab === "inbox" && split ? splits?.find((s) => s.id === split) : undefined
+  return (
+    <>
+      <AdaptiveMenu title="Filter" align="end" trigger={<IconButton icon="filter" label="Filter" size="icon-sm" aria-pressed={filtered} />}>
+        <AdaptiveMenuRadioGroup value={filtered ? tab : "inbox"} onValueChange={show}>
+          <AdaptiveMenuRadioItem value="inbox">All of the Inbox</AdaptiveMenuRadioItem>
+          {FILTERS.map((id) => (
+            <AdaptiveMenuRadioItem key={id} value={id}>
+              {LANES.find((l) => l.id === id)!.label}
+            </AdaptiveMenuRadioItem>
+          ))}
+        </AdaptiveMenuRadioGroup>
+      </AdaptiveMenu>
+      <AdaptiveMenu title="More" align="end" trigger={<IconButton icon="overflow-menu--horizontal" label="List options" size="icon-sm" />}>
+        {core?.kind === "native" && (
+          <AdaptiveMenuItem icon="renew" disabled={checking} onSelect={() => void checkMail()}>
+            Check for new mail
+          </AdaptiveMenuItem>
+        )}
+        <AdaptiveMenuItem icon="add" onSelect={() => openSplitEditor({ initial: {} })}>
+          New split…
+        </AdaptiveMenuItem>
+        {open && (
+          <AdaptiveMenuItem icon="edit" onSelect={() => openSplitEditor({ id: open.id, initial: open })}>
+            Edit split…
+          </AdaptiveMenuItem>
+        )}
+        {frame.layout === "expanded" && !collapsed && !frame.sidebarRail && (
+          <>
+            <AdaptiveMenuSeparator />
+            <AdaptiveMenuItem icon="open-panel--left" onSelect={() => useUi.getState().setSidebarCollapsed(true)}>
+              Hide sidebar
+            </AdaptiveMenuItem>
+          </>
+        )}
+      </AdaptiveMenu>
+    </>
+  )
 }

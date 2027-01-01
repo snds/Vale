@@ -23,18 +23,19 @@ import {
   IconButton,
   InitialTile,
   ListRow,
-  MetaItem,
-  MetaList,
   NeedsYou,
   SectionHeader,
   Skeleton,
   Toolbar,
   ToolbarButton,
+  ToolbarSeparator,
   ToolbarToggle,
   formatListCount,
   toast,
   useAppFrame,
 } from "@unicron/ui"
+import { ActionPill } from "@/components/action-pill"
+import { ColumnHead } from "@/components/column-head"
 import { getCoreClient, isMember } from "@/core/client"
 import { useAiReady, useContactPhotos, useMailAction, useMailPrefs, useSharedInbox, useSignatures, useThread, useThreadShare } from "@/core/queries"
 import type { Account, Address, Category, Draft, Invite, MessageDetail, MessageSummary } from "@/core/types"
@@ -54,7 +55,7 @@ import { CATEGORIES } from "./lanes"
 import { htmlToText, textToHtml } from "./rich-text"
 import { rowTime } from "./row-time"
 import { useSenderActions } from "./sender-actions"
-import { openSenderPanel, setSenderPanel } from "./sender-panel"
+import { setSenderPanel, showSenderPanel, useSenderPanel } from "./sender-panel"
 import { signatureBlock } from "./signature"
 import { SignatureSuggestion } from "./signature-suggestion"
 import { LaterMenu } from "./snooze-menu"
@@ -81,11 +82,11 @@ const isMine = (m: MessageDetail, account?: Account) => m.mailbox === "Sent" || 
 
 /**
  * The conversation (ADR-0092; brief M4, M5's AI part; Mobile / 02, Desktop / 01's detail column).
- * The message is the focal point. Top to bottom: the meta line (MetaList, with the actions' Toolbar
- * beside it on a desktop), the title and its one mono line, the notice slot, the summary, the
+ * The message is the focal point. Top to bottom: the column's header with the actions' Toolbar on a
+ * desktop (ADR-0123), the title and its one line of facts, the notice slot, the summary, the
  * messages oldest first with no cards, what comes after them (suggested replies, the team block,
  * notes), and the reply field pinned at the foot: the screen's only Composer. On a phone the top bar
- * holds Back, Archive and More, and the reply field is the bottom row.
+ * holds Back and the sender, and the foot holds the actions in one pill beside Reply (ADR-0124).
  */
 export function ConversationView({
   row,
@@ -96,7 +97,10 @@ export function ConversationView({
   screening = false,
   onLeave,
   onOpenThread,
+  backTo,
 }: {
+  /** The list Back goes to, as a phone's top bar names it. */
+  backTo: string
   /** The list row for this conversation (thread-level state). */
   row: MessageSummary | undefined
   thread: MessageDetail[] | undefined
@@ -116,7 +120,7 @@ export function ConversationView({
     if (read.isError) return <Gone />
     return <Loading />
   }
-  return <Conversation row={row} thread={thread} account={account} showAccount={showAccount} triage={triage} screening={screening} onLeave={onLeave} onOpenThread={onOpenThread} />
+  return <Conversation row={row} thread={thread} account={account} showAccount={showAccount} triage={triage} screening={screening} onLeave={onLeave} onOpenThread={onOpenThread} backTo={backTo} />
 }
 
 /** Loading (brief 4.0): a title bar and three lines. Generic loading, never the agent's motion. */
@@ -154,7 +158,9 @@ function Conversation({
   screening,
   onLeave,
   onOpenThread,
+  backTo,
 }: {
+  backTo: string
   row: MessageSummary
   thread: MessageDetail[]
   account: Account | undefined
@@ -165,6 +171,7 @@ function Conversation({
   onOpenThread?: (row: MessageSummary) => void
 }) {
   const phone = useAppFrame().phone
+  const panelOpen = useSenderPanel((s) => s.open)
   const openComposer = useUi((s) => s.openComposer)
   const { data: mailPrefs } = useMailPrefs()
   const { data: signatures } = useSignatures()
@@ -259,9 +266,8 @@ function Conversation({
       setReply("")
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e)
-      // A failed action says so beside its control (cross-app decisions §9); a phone's reply field is the bottom row, so a toast.
-      if (phone) toast.error(message)
-      else setReplyError(message)
+      // A failed action says so beside its control (cross-app decisions §9).
+      setReplyError(message)
     } finally {
       setSendingReply(false)
     }
@@ -324,8 +330,9 @@ function Conversation({
           {teamShare ? "Shared with teammates…" : "Share with teammates…"}
         </AdaptiveMenuItem>
       )}
-      {other && (
-        <AdaptiveMenuItem icon="user--avatar" onSelect={openSenderPanel}>
+      {/* A phone has the sender in the top bar. */}
+      {other && !phone && !panelOpen && (
+        <AdaptiveMenuItem icon="user--avatar" onSelect={() => showSenderPanel(true)}>
           About {displayName(other)}
         </AdaptiveMenuItem>
       )}
@@ -382,42 +389,36 @@ function Conversation({
     />
   )
 
-  // A phone (Mobile / 02): Back · Archive · More in the top bar; the reply field is the bottom row.
+  // A phone (ADR-0124): Back and the sender in the top bar; the actions in a pill at the foot, beside Reply.
   const archiveLabel = row.archived ? "Move to Inbox" : "Archive"
   const chrome = useMemo(
     () =>
       phone
         ? {
-            actions: (
-              <>
-                <FloatButton label={archiveLabel} icon={row.archived ? "reset" : "archive"} size="l" onClick={() => triage.toggleArchive(row)} />
-                <AdaptiveMenu title="More" trigger={<FloatButton label="More" icon="overflow-menu--horizontal" size="l" />}>
+            back: backTo,
+            actions: other ? <IconButton icon="user--avatar" label={`About ${displayName(other)}`} size="icon-lg" onClick={() => showSenderPanel(true)} /> : undefined,
+            fill: (
+              <ActionPill label="Conversation">
+                <IconButton icon={row.archived ? "reset" : "archive"} label={archiveLabel} size="icon-lg" onClick={() => triage.toggleArchive(row)} />
+                <IconButton icon="time" label={snoozed ? "Unsnooze" : "Snooze"} size="icon-lg" aria-pressed={snoozed || undefined} onClick={() => (snoozed ? triage.unsnooze(row) : setSnoozing(true))} />
+                <AdaptiveMenu title="More" trigger={<IconButton icon="overflow-menu--horizontal" label="More" size="icon-lg" />}>
                   <AdaptiveMenuItem icon={row.flagged ? "star--filled" : "star"} onSelect={() => triage.toggleFlag(row)}>
                     {row.flagged ? "Unstar" : "Star"}
                   </AdaptiveMenuItem>
-                  {snoozed ? (
-                    <AdaptiveMenuItem icon="time" onSelect={() => triage.unsnooze(row)}>
-                      Unsnooze
-                    </AdaptiveMenuItem>
-                  ) : (
-                    <AdaptiveMenuItem icon="time" onSelect={() => setSnoozing(true)}>
-                      Snooze…
-                    </AdaptiveMenuItem>
-                  )}
                   <AdaptiveMenuItem icon="email--new" onSelect={() => triage.markSeen(row, false)}>
                     Mark unread
                   </AdaptiveMenuItem>
                   <AdaptiveMenuSeparator />
                   {moreItems}
                 </AdaptiveMenu>
-              </>
+              </ActionPill>
             ),
-            fill: replyField,
+            end: <FloatButton label="Reply" icon="reply" size="l" kind="primary" onClick={() => fullReply()} />,
           }
         : null,
     // The chrome is drawn again whenever what it shows changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [phone, row, archiveLabel, snoozed, reply, sendingReply, aiReady, member, teamShare, reminder, sentAny, other, unsubscribable, fromOther, signatures, mailPrefs, subject],
+    [phone, row, archiveLabel, snoozed, aiReady, member, teamShare, reminder, sentAny, other, panelOpen, unsubscribable, fromOther, signatures, mailPrefs, subject, backTo],
   )
   usePushedChrome(chrome)
 
@@ -431,63 +432,64 @@ function Conversation({
   const oneMessage = thread.length === 1
   // The newest invitation still waiting for your answer earns a block (brief M5).
   const invitation = thread.findLast((m) => waitsForAnswer(m.invite)) ?? null
-  const fact = [showAccount && account ? account.displayName : null, reminder !== null && !due ? `Reminder ${rowTime(reminder, new Date(now * 1000))} if no reply` : null].filter(Boolean)
+  // The facts under the title, in one line (the canvas): how many messages, which account, a reminder set.
+  const facts = [
+    `${formatListCount(thread.length)} ${oneMessage ? "message" : "messages"}`,
+    showAccount && account ? account.displayName : null,
+    files.length > 0 ? `${formatListCount(files.length)} ${files.length === 1 ? "file" : "files"}` : null,
+    reminder !== null && !due ? `Reminder ${rowTime(reminder, new Date(now * 1000))} if no reply` : null,
+  ].filter(Boolean)
 
   return (
     // The column's height, so the reply field can stand at its foot (the phone keeps the frame's 16 at each side).
-    <div className={phone ? "flex flex-1 flex-col px-4" : "flex flex-1 flex-col"}>
-      <article aria-label={subject} className="flex flex-1 flex-col gap-6">
-        {/* The meta line: the facts, and the actions beside them on a desktop (brief 6.3: an addition to the frame). */}
-        <div className="relative flex items-start justify-between gap-6">
-          <MetaList>
-            {other ? (
-              <MetaItem label="From">
-                <button type="button" aria-label={`About ${displayName(other)}`} className="text-left underline-offset-4 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={openSenderPanel}>
-                  {displayName(other)}
-                </button>
-              </MetaItem>
+    <div className="flex flex-1 flex-col">
+      <ColumnHead
+        at="detail"
+        actions={
+          <Toolbar aria-label="Conversation">
+            <ToolbarButton icon={row.archived ? "reset" : "archive"} label={archiveLabel} shortcut="E" onClick={() => triage.toggleArchive(row)} />
+            {snoozed ? (
+              <ToolbarToggle icon="time" label="Unsnooze" pressed onPressedChange={() => triage.unsnooze(row)} />
             ) : (
-              <MetaItem label="To">{target.to.map(displayName).join(", ") || "—"}</MetaItem>
+              <LaterMenu kind="snooze" open={snoozing} onOpenChange={setSnoozing} trigger={<ToolbarButton icon="time" label="Snooze" />} onPick={snooze} />
             )}
-            {oneMessage ? (
-              <MetaItem label="Received">{rowTime(latest.date, new Date(now * 1000))}</MetaItem>
-            ) : (
+            <ToolbarSeparator />
+            <ToolbarButton icon="reply" label="Reply" shortcut="R" onClick={() => fullReply()} />
+            <ToolbarButton icon="vale--forward" label="Forward" shortcut="F" onClick={() => openComposer(forwardDraft(target))} />
+            <AdaptiveMenu title="More" align="end" trigger={<ToolbarButton icon="overflow-menu--horizontal" label="More" />}>
+              <AdaptiveMenuItem icon={row.flagged ? "star--filled" : "star"} onSelect={() => triage.toggleFlag(row)}>
+                {row.flagged ? "Unstar" : "Star"}
+              </AdaptiveMenuItem>
+              <AdaptiveMenuItem icon="email--new" onSelect={() => triage.markSeen(row, false)}>
+                Mark unread
+              </AdaptiveMenuItem>
+              <AdaptiveMenuSeparator />
+              {moreItems}
+            </AdaptiveMenu>
+            {other && (
               <>
-                <MetaItem label="Messages">{formatListCount(thread.length)}</MetaItem>
-                <MetaItem label="Latest">{rowTime(latest.date, new Date(now * 1000))}</MetaItem>
+                <ToolbarSeparator />
+                <ToolbarButton icon="open-panel--right" label="Sender panel" shortcut="⌘." aria-pressed={panelOpen} onClick={() => showSenderPanel(!panelOpen)} />
               </>
             )}
-            {files.length > 0 && <MetaItem label="Attached">{formatListCount(files.length)}</MetaItem>}
+          </Toolbar>
+        }
+      />
+      <article aria-label={subject} className={phone ? "flex flex-1 flex-col gap-6 px-4" : "flex w-full max-w-190 flex-1 flex-col gap-4 px-8 pt-1 pb-5"}>
+        <div className="relative flex flex-col gap-1">
+          <h2 className="type-title break-words text-foreground">{subject}</h2>
+          <div className="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1">
+            <p data-slot="conversation-facts" className="type-caption text-muted-foreground">{facts.join(" · ")}</p>
             {/* Who else has it open (brief M9): the shared inbox's team, and teammates on a shared copy. */}
             {here.length > 0 && (
-              <MetaItem label="Here">
+              <span role="group" aria-label="Here" className="flex items-center">
                 <HereTiles names={here} />
-              </MetaItem>
+              </span>
             )}
-          </MetaList>
-          {!phone && (
-            <Toolbar aria-label="Conversation">
-              <ToolbarButton icon={row.archived ? "reset" : "archive"} label={archiveLabel} shortcut="E" onClick={() => triage.toggleArchive(row)} />
-              {snoozed ? (
-                <ToolbarToggle icon="time" label="Unsnooze" pressed onPressedChange={() => triage.unsnooze(row)} />
-              ) : (
-                <LaterMenu kind="snooze" open={snoozing} onOpenChange={setSnoozing} trigger={<ToolbarButton icon="time" label="Snooze" />} onPick={snooze} />
-              )}
-              <ToolbarButton icon={row.flagged ? "star--filled" : "star"} label={row.flagged ? "Unstar" : "Star"} shortcut="S" onClick={() => triage.toggleFlag(row)} />
-              <ToolbarButton icon="email--new" label="Mark unread" shortcut="U" onClick={() => triage.markSeen(row, false)} />
-              <AdaptiveMenu title="More" align="end" trigger={<ToolbarButton icon="overflow-menu--horizontal" label="More" />}>
-                {moreItems}
-              </AdaptiveMenu>
-            </Toolbar>
-          )}
+          </div>
           {/* Menus opened from another menu stand here: snoozing from a phone's More, a reminder from More or the block. */}
           {phone && !snoozed && <LaterMenu kind="snooze" open={snoozing} onOpenChange={setSnoozing} onPick={snooze} />}
           <LaterMenu kind="remind" open={reminding} onOpenChange={setReminding} onPick={remind} />
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <h2 className="type-title break-words text-foreground">{subject}</h2>
-          {fact.length > 0 && <p className="type-overline text-muted-foreground">{fact.join(" · ")}</p>}
         </div>
 
         {/* The notice slot (brief M4, M5): one place under the title. The first thing that applies stands there (the
@@ -503,22 +505,19 @@ function Conversation({
 
         {/* No cards: rows and rules. A thread's open messages each start at a rule, as its rows do. */}
         <div className={oneMessage ? "flex flex-col" : "flex flex-col rule-b"}>
-          {thread.map((m) =>
-            oneMessage ? (
-              <MessageBody key={m.id} message={m} mine={isMine(m, account)} />
-            ) : (
-              <ThreadMessage
-                key={m.id}
-                message={m}
-                mine={isMine(m, account)}
-                open={open.has(m.id)}
-                onToggle={() => toggle(m.id)}
-                now={now}
-                // The question is the newest offer's: the message Reply answers.
-                onUnsubscribe={m.id === unsubscribable?.id ? () => setUnsubscribing(true) : undefined}
-              />
-            ),
-          )}
+          {thread.map((m) => (
+            <ThreadMessage
+              key={m.id}
+              message={m}
+              mine={isMine(m, account)}
+              alone={oneMessage}
+              open={oneMessage || open.has(m.id)}
+              onToggle={() => toggle(m.id)}
+              now={now}
+              // The question is the newest offer's: the message Reply answers.
+              onUnsubscribe={m.id === unsubscribable?.id ? () => setUnsubscribing(true) : undefined}
+            />
+          ))}
         </div>
 
         {aiReady && replies.isIdle && (
@@ -528,7 +527,7 @@ function Conversation({
             </Button>
           </div>
         )}
-        <SuggestedRepliesRow replies={replies} onPick={(text) => setReply(text)} />
+        <SuggestedRepliesRow replies={replies} onPick={(text) => (phone ? fullReply(text) : setReply(text))} />
 
         {/* The team block's slot (brief M9): after the messages, under TEAM · NOT SENT. A shared inbox's assignee
             and notes, then, while it is shared by link, COMMENTS, REPLY and FILES. The reply field below stays the
@@ -544,7 +543,7 @@ function Conversation({
         {/* Notes are the gateway owner's; a team member sees nothing about them (brief 4.0). */}
         {!member && <LinkedNotes target={{ kind: "thread", id: row.threadId }} title={subject} />}
 
-        {/* Pinned at the foot of the column (Desktop / 01): the reply field. A phone has it as its bottom row. */}
+        {/* Pinned at the foot of the column (Desktop / 01): the reply field. A phone's Reply opens the full message. */}
         {!phone && (
           <div className="sticky bottom-0 mt-auto flex flex-col gap-2 bg-background pt-2">
             {replyError && (
@@ -606,17 +605,18 @@ function NoticeSlot({ screener, followUp, invitation }: { screener: ReactNode; f
 function FollowUpBlock({ notice, more }: { notice: FollowUpNotice; more: number }) {
   return (
     <NeedsYou
+      look="card"
       title="No reply yet"
       more={more || undefined}
       body={`You asked to be reminded ${notice.when}.`}
       announce={false}
       action={
-        <Button variant="needs-you" onClick={notice.done}>
+        <Button onClick={notice.done}>
           Done
         </Button>
       }
       secondaryAction={
-        <Button variant="needs-you-text" onClick={notice.again}>
+        <Button variant="secondary" onClick={notice.again}>
           Remind again
         </Button>
       }
@@ -630,20 +630,21 @@ function InvitationBlock({ message, invite, more }: { message: MessageDetail; in
   return (
     <div className="flex flex-col gap-2">
       <NeedsYou
+        look="card"
         title={invite.start != null ? `Invitation · ${folio(invite.start)}` : "Invitation"}
         more={more || undefined}
         body={inviteLine(invite)}
         announce={false}
         action={
-          <Button variant="needs-you" loading={pending} onClick={() => void answer("accepted")}>
+          <Button loading={pending} onClick={() => void answer("accepted")}>
             Accept
           </Button>
         }
         secondaryActions={[
-          <Button key="maybe" variant="needs-you-text" disabled={pending} onClick={() => void answer("tentative")}>
+          <Button key="maybe" variant="secondary" disabled={pending} onClick={() => void answer("tentative")}>
             Maybe
           </Button>,
-          <Button key="decline" variant="needs-you-text" disabled={pending} onClick={() => void answer("declined")}>
+          <Button key="decline" variant="secondary" disabled={pending} onClick={() => void answer("declined")}>
             Decline
           </Button>,
         ]}
@@ -793,38 +794,54 @@ function MessageBody({ message, mine }: { message: MessageDetail; mine: boolean 
  * and time, SENT on your own, UNSUBSCRIBE when offered) and the body. Each is a region named for
  * its sender; Enter or Space on the row or the head opens and closes it.
  */
-function ThreadMessage({ message, mine, open, onToggle, now, onUnsubscribe }: { message: MessageDetail; mine: boolean; open: boolean; onToggle: () => void; now: number; onUnsubscribe?: () => void }) {
+function ThreadMessage({ message, mine, alone, open, onToggle, now, onUnsubscribe }: { message: MessageDetail; mine: boolean; /** The thread's only message: it has no row to close to. */ alone: boolean; open: boolean; onToggle: () => void; now: number; onUnsubscribe?: () => void }) {
   const { data: photos } = useContactPhotos()
   const name = mine ? "Me" : displayName(message.from)
   const hasFiles = message.attachments.some((a) => !a.inline)
+  const photo = mine ? undefined : photos?.[message.from.email.trim().toLowerCase()]
   if (!open)
     return (
-      <ListRow
-        render={<section aria-label={`Message from ${name}`} />}
-        layout="message"
-        size="compact"
-        mainRender={<span aria-expanded="false" />}
-        onClick={onToggle}
-        unread={!message.seen}
-        sender={name}
-        marks={hasFiles ? <Icon name="attachment" size="sm" label="Has attachments" /> : undefined}
-        preview={message.preview}
-        time={rowTime(message.date, new Date(now * 1000))}
-      />
+      // Its face stands under the title's first letter: the row's own inset goes into the margin.
+      <div className="-mx-3">
+        <ListRow
+          render={<section aria-label={`Message from ${name}`} />}
+          layout="message"
+          size="compact"
+          mainRender={<span aria-expanded="false" />}
+          onClick={onToggle}
+          unread={!message.seen}
+          leading={<InitialTile size="s" initials={mine ? "Me" : initials(message.from)} src={photo} />}
+          sender={name}
+          marks={hasFiles ? <Icon name="attachment" size="sm" label="Has attachments" /> : undefined}
+          preview={message.preview}
+          time={rowTime(message.date, new Date(now * 1000))}
+        />
+      </div>
     )
-  const photo = mine ? undefined : photos?.[message.from.email.trim().toLowerCase()]
+  const head = (
+    <>
+      <span className="size-8 shrink-0">
+        <InitialTile size="fill" initials={mine ? "Me" : initials(message.from)} src={photo} />
+      </span>
+      <span className="flex min-w-0 flex-col">
+        <span className="truncate type-ui-emphasis text-foreground">{name}</span>
+        <span className="truncate type-caption text-muted-foreground">
+          to {message.to.map(displayName).join(", ") || "you"} · {longTime(message.date)}
+        </span>
+      </span>
+    </>
+  )
   return (
-    <section aria-label={`Message from ${name}`} className="flex flex-col gap-4 rule-t pt-4 pb-6">
+    <section aria-label={`Message from ${name}`} className={alone ? "flex flex-col gap-4 pb-6" : "flex flex-col gap-4 rule-t pt-4 pb-6"}>
       <div className="flex min-h-8 items-center gap-3">
-        <button type="button" aria-expanded="true" onClick={onToggle} className="flex min-w-0 flex-1 items-center gap-3 text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-          <InitialTile size="s" initials={mine ? "Me" : initials(message.from)} src={photo} />
-          <span className="flex min-w-0 items-baseline gap-2">
-            <span className="shrink-0 type-ui-emphasis text-foreground">{name}</span>
-            <span className="truncate type-caption text-muted-foreground">to {message.to.map(displayName).join(", ") || "you"}</span>
-          </span>
-        </button>
+        {alone ? (
+          <div className="flex min-w-0 flex-1 items-center gap-3">{head}</div>
+        ) : (
+          <button type="button" aria-expanded="true" onClick={onToggle} className="flex min-w-0 flex-1 items-center gap-3 text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            {head}
+          </button>
+        )}
         {mine && <Badge>Sent</Badge>}
-        <span className="shrink-0 type-meta text-muted-foreground">{longTime(message.date)}</span>
         {onUnsubscribe && (
           <Button variant="ghost" size="sm" onClick={onUnsubscribe}>
             Unsubscribe

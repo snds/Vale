@@ -19,6 +19,7 @@ import {
   TextField,
   ToggleRow,
   toast,
+  useAppFrame,
   type SwipeRowAction,
 } from "@unicron/ui"
 import { getCoreClient } from "@/core/client"
@@ -45,6 +46,7 @@ export function InboxChips({ accountId, onPick }: { accountId: string | null; on
   const category = useUi((s) => s.mailCategory)
   const split = useUi((s) => s.mailSplit)
   const open = useUi((s) => s.openSplitEditor)
+  const phone = useAppFrame().phone
   const active = split ? splits.find((s) => s.id === split) : undefined
   const value = active ? splitValue(active.id) : (category ?? "all")
   const choose = (v: string) => {
@@ -56,18 +58,21 @@ export function InboxChips({ accountId, onPick }: { accountId: string | null; on
   return (
     <FilterChipGroup
       type="single"
-      scroll
+      overflow
       label="Show"
       value={value}
       onValueChange={choose}
+      // A desktop has both in the list header's More (ADR-0123), so the chips keep the row.
       action={
-        <div className="flex items-center gap-1">
-          {active && <IconButton label="Edit split" icon="edit" size="icon-sm" onClick={() => open({ id: active.id, initial: active })} />}
-          <IconButton label="New split" icon="add" size="icon-sm" onClick={() => open({ initial: {} })} />
-        </div>
+        phone ? (
+          <div className="flex items-center gap-1">
+            {active && <IconButton label="Edit split" icon="edit" size="icon-sm" onClick={() => open({ id: active.id, initial: active })} />}
+            <IconButton label="New split" icon="add" size="icon-sm" onClick={() => open({ initial: {} })} />
+          </div>
+        ) : undefined
       }
     >
-      <FilterChip value="all">All</FilterChip>
+      <FilterChip value="all">Everything</FilterChip>
       {CATEGORIES.map((c) => (
         <FilterChip key={c.id} value={c.id}>
           {c.label}

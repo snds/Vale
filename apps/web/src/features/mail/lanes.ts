@@ -20,6 +20,12 @@ export const LANES: { id: MailTab; label: string; empty: string }[] = [
   { id: "archive", label: "Archive", empty: "Archived mail shows up here." },
 ]
 
+/**
+ * Lanes that narrow mail rather than file it (ADR-0123): on a desktop the list header's Filter opens them,
+ * so the sidebar lists one only while it is open.
+ */
+export const FILTERS: MailTab[] = ["unread", "starred", "waiting"]
+
 /** The inbox's filter chips (Spark's smart inbox). */
 export const CATEGORIES: { id: Category; label: string; empty: string }[] = [
   { id: "people", label: "People", empty: "No mail from people." },
