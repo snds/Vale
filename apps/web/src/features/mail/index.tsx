@@ -87,6 +87,18 @@ export function MailView() {
     setPlaceSeen(placeKey)
     setSelected(null)
   }
+  // A jump while Mail is already open (a result from the search dialog) opens that conversation, in whatever place the jump left.
+  useEffect(
+    () =>
+      useUi.subscribe((s) => {
+        if (s.jump?.kind !== "thread") return
+        const row = s.jump.row
+        setPlaceSeen(`${s.mailTab}/${s.mailAccount ?? ""}`)
+        if (row) setSelected(row)
+        s.takeJump("thread")
+      }),
+    [],
+  )
   const selectedId = selected?.threadId ?? null
   // The Outbox's open message (ADR-0095): an outbox item, not a conversation.
   const [outboxOpen, setOutboxOpen] = useState<string | null>(null)

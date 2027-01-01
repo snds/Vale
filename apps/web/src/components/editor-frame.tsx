@@ -36,6 +36,7 @@ export function FormLayer({
   open,
   onClose,
   size = "form",
+  expanded = false,
   finalFocus,
   children,
 }: {
@@ -44,6 +45,8 @@ export function FormLayer({
   onClose: () => void
   /** The dialog's width by name: `form` (640), or `compose` (720) for writing at length. */
   size?: "form" | "compose"
+  /** The dialog takes the window's room, for writing at length. */
+  expanded?: boolean
   finalFocus?: FinalFocus
   children: ReactNode
 }) {
@@ -106,7 +109,7 @@ export function FormLayer({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange} closeOnOutsideClick={false}>
-        <DialogContent size={size} initialFocus={firstField} finalFocus={finalFocus} aria-labelledby={labelledBy}>
+        <DialogContent size={size} data-expanded={expanded || undefined} data-compose={size === "compose" ? "" : undefined} initialFocus={firstField} finalFocus={finalFocus} aria-labelledby={labelledBy}>
           {inside}
         </DialogContent>
       </Dialog>
@@ -139,6 +142,7 @@ export function FormLayerForm({
   overline,
   title,
   phoneKind = false,
+  headerActions,
   primary,
   primaryControl,
   footerStart,
@@ -160,6 +164,11 @@ export function FormLayerForm({
    * the top row shows the title (a signature's account, an invitation's person).
    */
   phoneKind?: boolean
+  /**
+   * A desktop header of one line (ADR-0127): what the form is, and these controls before the close
+   * button. The typed name stays in the layer's name, since it is a field on the same screen.
+   */
+  headerActions?: ReactNode
   primary: FormPrimary
   /** A desktop primary of its own (the composer's Send with Send later). It must submit the form. */
   primaryControl?: ReactNode
@@ -246,10 +255,24 @@ export function FormLayerForm({
   }
   return (
     <form ref={ref} className="contents" onSubmit={submit} onKeyDown={keys} {...form}>
-      <DialogHeader>
-        <DialogOverline id={overlineId}>{overline}</DialogOverline>
-        <DialogTitle id={titleId}>{title}</DialogTitle>
-      </DialogHeader>
+      {headerActions ? (
+        <DialogHeader data-one-line="">
+          <DialogTitle id={overlineId ?? titleId}>
+            {overline}
+          </DialogTitle>
+          {overlineId && (
+            <span id={titleId} hidden>
+              {title}
+            </span>
+          )}
+          {headerActions}
+        </DialogHeader>
+      ) : (
+        <DialogHeader>
+          <DialogOverline id={overlineId}>{overline}</DialogOverline>
+          <DialogTitle id={titleId}>{title}</DialogTitle>
+        </DialogHeader>
+      )}
       <DialogBody>
         {/* The pinned footer takes the gap above it: this keeps the last field clear of its rule. */}
         <div className="flex min-w-0 flex-col gap-4 pb-4">

@@ -1,8 +1,6 @@
 import { AppFrameSidebar, AppLockup, NavItem, Separator, SidebarFoot, useAppFrame } from "@unicron/ui"
-import { useKeyBindings } from "@/core/queries"
 import { initials } from "@/features/mail/format"
 import { useWaitingOnYou, waitingMark } from "@/features/mail/waiting-on-you"
-import { searchKey } from "@/lib/keys"
 
 import { usePersonName } from "./person"
 import { placeIsGroupItem } from "./places"
@@ -11,6 +9,8 @@ import { useSyncLine } from "./sync-line"
 import { useUi } from "./ui-store"
 import { useUpdateMark } from "./update-mark"
 import type { Vertical, VerticalId } from "./verticals"
+
+const mod = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+"
 
 interface SidebarProps {
   /** The sections this person has: all four, or Mail alone for a team member. */
@@ -21,7 +21,6 @@ interface SidebarProps {
   current: VerticalId | "search" | "settings"
   onNavigate: (id: VerticalId) => void
   onSettings: () => void
-  onSearch: () => void
   onCreate: () => void
   /** Quick create is open: the create button shows close. */
   quickOpen: boolean
@@ -30,12 +29,12 @@ interface SidebarProps {
 
 /**
  * The desktop's navigation column (ADR-0122): Unicron 2's flush sidebar, 240 wide on the sunken
- * ground. The lockup with the open section's create button, Search, the four areas, a hairline,
+ * ground. The lockup with the open section's create button, Search (the ⌘K dialog, ADR-0127), the four areas, a hairline,
  * then the open area's own list, which scrolls. The foot says when mail was last checked, then
  * who you are and Settings. At medium width, or collapsed by choice (⌘\), the frame draws it as
  * its rail.
  */
-export function Sidebar({ sections, active, current, onNavigate, onSettings, onSearch, onCreate, quickOpen, onQuickCreate }: SidebarProps) {
+export function Sidebar({ sections, active, current, onNavigate, onSettings, onCreate, quickOpen, onQuickCreate }: SidebarProps) {
   // By choice (ADR-0073, kept per device); the store holds it, since the page head becomes the switcher beside a rail.
   const collapsed = useUi((s) => s.sidebarCollapsed)
   const setCollapsed = useUi((s) => s.setSidebarCollapsed)
@@ -49,7 +48,6 @@ export function Sidebar({ sections, active, current, onNavigate, onSettings, onS
   const update = useUpdateMark()
   // What waits on you in Mail and can wait: a count in the needs-you tone on the way in (cross-app settlement).
   const mailMark = waitingMark(useWaitingOnYou().length)
-  const { data: keys } = useKeyBindings()
   const sync = useSyncLine()
   const name = usePersonName()
   return (
@@ -76,7 +74,7 @@ export function Sidebar({ sections, active, current, onNavigate, onSettings, onS
     >
       {/* Search and the areas are one list, with no heading: the names say what they are. */}
       <div className="flex flex-col gap-0.5">
-        <NavItem label="Search" icon="search" current={current === "search"} mark={searchKey(keys) ? { keys: searchKey(keys) } : undefined} onClick={onSearch} />
+        <NavItem label="Search" icon="search" current={current === "search"} mark={{ keys: `${mod}K` }} onClick={() => useUi.getState().setPaletteOpen(true)} />
         {/* A team member has Mail only, so there is nothing to list (brief X10). */}
         {sections.length > 1 &&
           sections.map((v) => (

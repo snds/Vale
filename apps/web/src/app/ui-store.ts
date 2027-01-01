@@ -218,6 +218,8 @@ export const useUi = create<UiState>(guardPlaces(movesAway, (set, get) => ({
           search: null,
           jump,
           openNote: null,
+          // A conversation opens beside a list of conversations, which the Outbox and Team are not.
+          mailTab: jump.kind === "thread" && (s.mailTab === "scheduled" || s.mailTab === "team") ? "inbox" : s.mailTab,
           // An event shows on the calendar and a person in the list of people, not in one of their tools.
           calendarPlace: jump.kind === "event" ? "calendar" : s.calendarPlace,
           contactsPlace: jump.kind === "contact" && (s.contactsPlace.kind === "duplicates" || s.contactsPlace.kind === "deleted") ? { kind: "all" } : s.contactsPlace,

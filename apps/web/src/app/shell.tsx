@@ -77,7 +77,6 @@ export function AppShell({ active, onNavigate, onCreate, handlers, settingsOpen,
         current={settingsOpen ? "settings" : searchOpen ? "search" : active}
         onNavigate={onNavigate}
         onSettings={onSettings}
-        onSearch={onSearch}
         onCreate={onCreate}
         quickOpen={quickOpen}
         onQuickCreate={() => setQuickOpen(true)}

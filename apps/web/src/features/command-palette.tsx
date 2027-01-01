@@ -1,10 +1,10 @@
 import { useTheme } from "next-themes"
-import { useEffect, useState } from "react"
+import { createContext, use, useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react"
 
 import { useUi } from "@/app/ui-store"
 import { useDemoUpdate } from "@/app/update-mark"
 import { VERTICALS } from "@/app/verticals"
-import { Command, CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut, Icon, Kbd, toast, useAppFrame, type IconName } from "@unicron/ui"
+import { Command, CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut, FilterChip, FilterChipGroup, Icon, Kbd, toast, useAppFrame, type IconName } from "@unicron/ui"
 import { isDesktopApp, isMember } from "@/core/client"
 import { useKeyBindings, useScreener } from "@/core/queries"
 import { setCalendarHours, useCalendarViewPrefs } from "@/features/calendar/view-prefs"
@@ -13,6 +13,7 @@ import { openRestoreContacts } from "@/features/contacts/open-restore"
 import { LANES } from "@/features/mail/lanes"
 import { openSharedNote } from "@/features/notes/open-shared-note"
 import { startAddAccount } from "@/features/onboarding/start-add-account"
+import { FOUND_KINDS, useFound, type FoundKind } from "@/features/search/found"
 import { openSearch } from "@/features/search/open"
 import { useSettingsSections } from "@/features/settings/sections"
 import { useUpdates } from "@/features/updates/use-updates"
@@ -40,23 +41,24 @@ const apple = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigat
 const mod = apple ? "⌘" : "Ctrl+"
 const alt = apple ? "⌥" : "Alt+"
 
+type Create = Record<"mail" | "calendar" | "contacts" | "notes", () => void>
+
 /** A row's way to run: close the menu, then do it. */
 type Run = (fn: () => void) => () => void
 
 /**
- * ⌘K / Ctrl+K (ADR-0096; brief X3, cross-app decisions §6): do or reach
- * anything by name. The form-size dialog in the top third; groups under mono
- * overlines (CREATE, MAIL, GO TO, SETTINGS, VIEW, and VALE in the desktop
- * app), a key at the right of each row that has one; while typing, the last
- * row is "Search everything for …". Off while writing a message. A team
- * member sees MAIL, Search and their own settings sections. Mounted once at
- * the root.
+ * ⌘K / Ctrl+K and the sidebar's Search (ADR-0096, ADR-0127): find anything,
+ * and do or reach anything by name, from one dialog near the top. Before you
+ * type it lists what you can do, in groups (CREATE, MAIL, GO TO, SETTINGS,
+ * VIEW, and VALE in the desktop app). While you type it shows the best of
+ * each kind, with chips that say how many there are, then DO: the commands
+ * that match, and the whole Search page for these words. ↑ and ↓ move, Enter
+ * opens, Tab goes to the next kind. Off while writing a message. A team
+ * member has mail, and their own settings sections. Mounted once at the root.
  */
-export function CommandPalette({ onCreate }: { onCreate: Record<"mail" | "calendar" | "contacts" | "notes", () => void> }) {
+export function CommandPalette({ onCreate }: { onCreate: Create }) {
   const open = useUi((s) => s.paletteOpen)
   const setOpen = useUi((s) => s.setPaletteOpen)
-  const [query, setQuery] = useState("")
-
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== "k" || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
@@ -69,52 +71,152 @@ export function CommandPalette({ onCreate }: { onCreate: Record<"mail" | "calend
     return () => window.removeEventListener("keydown", onKey)
   }, [])
 
+  return (
+    <CommandDialog open={open} onOpenChange={setOpen} title="Search" description="Find mail, events, people and notes, or type what you want to do" className="top-24">
+      <SearchAndDo onCreate={onCreate} close={() => setOpen(false)} />
+    </CommandDialog>
+  )
+}
+
+/** The dialog's content, mounted while it is open, so each opening starts empty. */
+function SearchAndDo({ onCreate, close }: { onCreate: Create; close: () => void }) {
+  const [query, setQuery] = useState("")
+  const [kind, setKind] = useState<FoundKind | "all">("all")
+  // The highlighted row. Results come after the words, so until you move, the first result takes the highlight.
+  const [picked, setPicked] = useState("")
+  const [moved, setMoved] = useState(false)
+  const member = isMember()
+  const q = query.trim()
+  const found = useFound(q, kind, member)
+  const first = found.groups[0]?.items[0]?.value
+
   const run: Run = (fn) => () => {
-    setOpen(false)
-    setQuery("")
+    close()
     fn()
   }
-  const q = query.trim()
-  const member = isMember()
+  const commands = (
+    <>
+      {!member && <CreateGroup run={run} onCreate={onCreate} />}
+      <MailGroup run={run} />
+      <GoToGroup run={run} member={member} />
+      <SettingsGroup run={run} member={member} />
+      {!member && <ViewGroup run={run} />}
+      {isDesktopApp() && <ValeGroup run={run} />}
+    </>
+  )
+  const kinds: (FoundKind | "all")[] = ["all", ...FOUND_KINDS.map((k) => k.id)]
+  const typed = (words: string) => {
+    setQuery(words)
+    setMoved(false)
+  }
+  const keys = (e: ReactKeyboardEvent) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") setMoved(true)
+    // The field and the rows are one Tab stop, so Tab is free to go through the kinds, as the foot says.
+    if (e.key !== "Tab" || !q || member) return
+    e.preventDefault()
+    setKind(kinds[(kinds.indexOf(kind) + (e.shiftKey ? -1 : 1) + kinds.length) % kinds.length]!)
+    setMoved(false)
+  }
 
   return (
-    <CommandDialog open={open} onOpenChange={(o) => (setOpen(o), !o && setQuery(""))} title="Command menu" description="Type to find an action, a place or a setting">
-      <Command>
-        <CommandInput autoFocus placeholder="Type a command or search…" value={query} onValueChange={setQuery} />
-        <CommandList>
-          {/* No empty state: while you type, the last row is always there. */}
-          {!member && <CreateGroup run={run} onCreate={onCreate} />}
-          <MailGroup run={run} />
-          <GoToGroup run={run} member={member} />
-          <SettingsGroup run={run} member={member} />
-          {!member && <ViewGroup run={run} />}
-          {isDesktopApp() && <ValeGroup run={run} />}
+    <>
+      <Command value={!moved && first ? first : picked} onValueChange={setPicked} onKeyDown={keys} onPointerMove={() => setMoved(true)}>
+        <CommandInput autoFocus placeholder="Search, or type what you want to do" value={query} onValueChange={typed} />
+        {q && !member && (
+          <FilterChipGroup label="Search in" scroll value={kind} onValueChange={(v) => (setKind(v as FoundKind | "all"), setMoved(false))}>
+            <FilterChip value="all">All</FilterChip>
+            {FOUND_KINDS.map((k) => (
+              <FilterChip key={k.id} value={k.id} count={found.counts[k.id]}>
+                {k.label}
+              </FilterChip>
+            ))}
+          </FilterChipGroup>
+        )}
+        <CommandList className="max-h-120">
+          {!q && commands}
+          {found.groups.map((g) => (
+            <CommandGroup key={g.kind} heading={g.label} forceMount>
+              {g.items.map((item) => (
+                <CommandItem key={item.value} value={item.value} forceMount onSelect={run(item.open)}>
+                  <Icon name={g.icon} />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate">
+                      <Matched text={item.title} query={q} />
+                    </span>
+                    <span className="truncate type-meta text-muted-foreground">{item.detail}</span>
+                  </span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          ))}
+          {q && kind === "all" && (
+            // Not forced, unlike the results: only the commands that match stand here.
+            <CommandGroup heading="Do">
+              <GroupedContext value={true}>{commands}</GroupedContext>
+            </CommandGroup>
+          )}
           {q && (
-            <CommandGroup heading="Search" forceMount>
+            <CommandGroup forceMount>
               {/* The last row in every app (cross-app decisions §6). Its value never matches, so a command that does ranks above it. A team member has mail alone. */}
-              <CommandItem value="search-everything" forceMount onSelect={run(() => openSearch(member ? "mail" : "all", q))}>
+              <CommandItem value="search-everything" forceMount onSelect={run(() => openSearch(member ? "mail" : kind, q))}>
                 <Icon name="search" />
-                {member ? `Search mail for “${q}”` : `Search everything for “${q}”`}
+                {member ? `Search mail for “${q}”` : kind === "all" ? `Search everything for “${q}”` : `See every match for “${q}”`}
               </CommandItem>
             </CommandGroup>
           )}
         </CommandList>
       </Command>
-      <div className="px-4 py-3">
-        <p className="type-meta text-muted-foreground">
-          <Kbd>?</Kbd> lists every key.
-        </p>
+      <div className="flex flex-wrap items-center gap-4 rule-t px-4 py-2 type-meta text-muted-foreground">
+        <span>
+          <Kbd>↑</Kbd> <Kbd>↓</Kbd> move
+        </span>
+        <span>
+          <Kbd>↩</Kbd> open
+        </span>
+        {q && !member && (
+          <span>
+            <Kbd>tab</Kbd> next kind
+          </span>
+        )}
+        {!q && (
+          <span>
+            <Kbd>?</Kbd> every key
+          </span>
+        )}
       </div>
-    </CommandDialog>
+    </>
+  )
+}
+
+/** True inside DO, where the commands stand under one heading. */
+const GroupedContext = createContext(false)
+
+/** A group of commands under its own heading; while typing, all of them stand under DO. */
+function Group({ heading, children }: { heading: string; children: ReactNode }) {
+  return use(GroupedContext) ? <>{children}</> : <CommandGroup heading={heading}>{children}</CommandGroup>
+}
+
+/** A result's title with the words that matched in a heavier weight, as the canvas draws them. */
+function Matched({ text, query }: { text: string; query: string }) {
+  const words = query.split(/\s+/).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+  if (!words.length) return text
+  return text.split(new RegExp(`(${words.join("|")})`, "gi")).map((part, i) =>
+    i % 2 ? (
+      <mark key={i} className="bg-transparent font-semibold text-inherit">
+        {part}
+      </mark>
+    ) : (
+      part
+    ),
   )
 }
 
 /** CREATE: a new thing of each kind, a quick note about what is open, and a shared note by its link. */
-function CreateGroup({ run, onCreate }: { run: Run; onCreate: Record<"mail" | "calendar" | "contacts" | "notes", () => void> }) {
+function CreateGroup({ run, onCreate }: { run: Run; onCreate: Create }) {
   const { data: keys } = useKeyBindings()
   const quickLabel = useUi((s) => s.quickContext?.label)
   return (
-    <CommandGroup heading="Create">
+    <Group heading="Create">
       <CommandItem onSelect={run(onCreate.mail)} keywords={["compose", "write", "email", "message"]}>
         <Icon name="edit" />
         New message
@@ -141,7 +243,7 @@ function CreateGroup({ run, onCreate }: { run: Run; onCreate: Record<"mail" | "c
         <Icon name="link" />
         Open a shared note…
       </CommandItem>
-    </CommandGroup>
+    </Group>
   )
 }
 
@@ -149,14 +251,14 @@ function CreateGroup({ run, onCreate }: { run: Run; onCreate: Record<"mail" | "c
 function MailGroup({ run }: { run: Run }) {
   const { data: screener } = useScreener()
   return (
-    <CommandGroup heading="Mail">
+    <Group heading="Mail">
       {LANES.filter((l) => l.id !== "screener" || screener?.enabled).map((l) => (
         <CommandItem key={l.id} value={`mail ${l.label}`} onSelect={run(() => useUi.getState().showMailTab(l.id))}>
           <Icon name={LANE_ICONS[l.id] ?? "email"} />
           {l.label}
         </CommandItem>
       ))}
-    </CommandGroup>
+    </Group>
   )
 }
 
@@ -167,7 +269,7 @@ function GoToGroup({ run, member }: { run: Run; member: boolean }) {
   const ui = useUi.getState
   const key = searchKey(keys)
   return (
-    <CommandGroup heading="Go to">
+    <Group heading="Go to">
       {!member && (
         <>
           {VERTICALS.map((v) => (
@@ -210,7 +312,7 @@ function GoToGroup({ run, member }: { run: Run; member: boolean }) {
           Missed reminders
         </CommandItem>
       )}
-    </CommandGroup>
+    </Group>
   )
 }
 
@@ -219,7 +321,7 @@ function SettingsGroup({ run, member }: { run: Run; member: boolean }) {
   const sections = useSettingsSections()
   const ui = useUi.getState
   return (
-    <CommandGroup heading="Settings">
+    <Group heading="Settings">
       <CommandItem onSelect={run(() => ui().openSettings())} keywords={["preferences", "options"]}>
         <Icon name="settings" />
         Settings
@@ -242,7 +344,7 @@ function SettingsGroup({ run, member }: { run: Run; member: boolean }) {
         Keyboard shortcuts
         <CommandShortcut>?</CommandShortcut>
       </CommandItem>
-    </CommandGroup>
+    </Group>
   )
 }
 
@@ -254,7 +356,7 @@ function ViewGroup({ run }: { run: Run }) {
   // The sidebar collapses only where it shows in full; narrower, the frame draws its rail anyway.
   const expanded = useAppFrame().layout === "expanded"
   return (
-    <CommandGroup heading="View">
+    <Group heading="View">
       {/* The same three choices as Settings › Appearance, saved in the same place (ADR-0082). */}
       <CommandItem onSelect={run(() => setTheme("system"))} keywords={["appearance", "device", "automatic", "auto", "dark mode", "light mode"]}>
         <Icon name="devices" />
@@ -279,7 +381,7 @@ function ViewGroup({ run }: { run: Run }) {
           <CommandShortcut>{mod}\</CommandShortcut>
         </CommandItem>
       )}
-    </CommandGroup>
+    </Group>
   )
 }
 
@@ -289,7 +391,7 @@ function ValeGroup({ run }: { run: Run }) {
   const demoReady = useDemoUpdate((s) => s.offered !== null)
   const ready = state === "ready" || demoReady
   return (
-    <CommandGroup heading="Vale">
+    <Group heading="Vale">
       <CommandItem onSelect={run(checkForUpdates)} keywords={["update", "upgrade", "new version", "about"]}>
         <Icon name="renew" />
         Check for updates
@@ -304,6 +406,6 @@ function ValeGroup({ run }: { run: Run }) {
         <Icon name="restart" />
         Reload app
       </CommandItem>
-    </CommandGroup>
+    </Group>
   )
 }
