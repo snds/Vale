@@ -2,6 +2,7 @@
 
 - **Status:** Accepted for the build; it applies [ADR-0104](0104-settings-frame.md)'s row grammar, which is Proposed (DC1). It changes no recorded decision of its own.
 - **Date:** 2026-11-15
+- **Changed by:** [ADR-0128](0128-settings-in-the-window.md): Mail's rows are cards on a desktop and at medium width, and Undo send is a choice.
 - **Builds on:** [ADR-0104](0104-settings-frame.md) (the frame, silent saves, `settings/save.ts`), [ADR-0055](0055-power-settings.md) (Mail's settings), [ADR-0018](0018-calm-inbox.md) (the Screener and decided senders), [ADR-0017](0017-mail-power.md) (signatures and templates), [ADR-0030](0030-meeting-services.md) (calls), [ADR-0054](0054-menu-bar-calendar.md) (the menu bar), [ADR-0088](0088-date-parts.md) (the zone picker), [ADR-0089](0089-writing-parts.md) (the rich-text field and format bar), [ADR-0087](0087-forms-and-questions.md) (the form layer), [ADR-0015](0015-mobile-groundwork.md) (push through a relay).
 - **Design:** briefs T2, T3, T4 and T8 of the undrawn-areas design; cross-app decisions §5, §9, §10, §12 and §13. No Figma frame draws these sections.
 

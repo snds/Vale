@@ -204,7 +204,7 @@ export const scenes = [
       const { page } = app
       // ⌘K's settings rows are the settings page's sections, from one list.
       await settings(app)
-      const names = await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button").evaluateAll((els) => els.map((el) => el.textContent.trim()).filter((t) => !/^Sign out/.test(t)))
+      const names = await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button").evaluateAll((els) => els.map((el) => el.textContent.trim()).filter((t) => !/^(Sign out|Back to )/.test(t)))
       ensure(names.includes("Notifications") && names.includes("Notes"), `the settings sections are: ${names.join(", ")}`)
       const menu = await commandMenu(app)
       await menu.getByRole("combobox").fill("settings")

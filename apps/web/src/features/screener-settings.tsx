@@ -1,9 +1,10 @@
 import { Badge, Button, DropdownMenuItem, ListRow, ToggleRow } from "@unicron/ui"
-import { useMailAction, useScreener, useSenders } from "@/core/queries"
+import { useMailAction, useSenders } from "@/core/queries"
 import type { Category, Sender } from "@/core/types"
 import { CATEGORIES } from "@/features/mail/lanes"
 import { useSettingSave } from "@/features/settings/save"
 import { SaveFailed } from "@/features/settings/save-failed"
+import { useScreenerSwitch } from "@/features/settings/screener-switch"
 import { SettingBlock } from "@/features/settings/setting-block"
 
 type Undo = "decision" | "category"
@@ -28,38 +29,39 @@ function decided(s: Sender): Decided[] {
   return out
 }
 
-/**
- * Settings › Mail › SCREENER (brief T2; ADR-0018, ADR-0110): the switch,
- * then the senders you decided about, each with the way back. Saves at once
- * and silently; a failure shows its line under the row.
- */
+/** Settings › Mail › SCREENER on a phone (brief T2; ADR-0018, ADR-0110): the switch, then who you decided about. */
 export function ScreenerSettingsSection() {
-  const { data: status } = useScreener()
-  const { data: senders = [] } = useSenders()
-  const toggle = useMailAction<boolean>((c, on) => c.setScreener(on))
-  const forget = useMailAction<{ email: string; what: Undo }>((c, a) => (a.what === "decision" ? c.decideSender(a.email, null) : c.setSenderCategory(a.email, null)))
-  const save = useSettingSave()
+  const { status, set, failed } = useScreenerSwitch()
   if (!status) return null
-  const listed = senders.filter((s) => decided(s).length)
   return (
     <>
       <SettingBlock title="Screener">
-        <ToggleRow label="Screener" description="New senders wait for your yes." checked={status.enabled} onCheckedChange={(on) => save.run("screener", toggle.mutateAsync(on))} />
-        <SaveFailed message={save.failed("screener")} />
+        <ToggleRow label="Screener" description="New senders wait until you let them in." checked={status.enabled} onCheckedChange={set} />
+        <SaveFailed message={failed} />
       </SettingBlock>
-      {listed.length > 0 && (
-        <SettingBlock title="Senders you decided" count={listed.length}>
-          <ul aria-label="Senders you decided" className="flex flex-col">
-            {listed.map((s) => (
-              <li key={s.email}>
-                <SenderRow sender={s} onUndo={(what) => save.run(`sender:${s.email}`, forget.mutateAsync({ email: s.email, what }))} />
-                <SaveFailed message={save.failed(`sender:${s.email}`)} />
-              </li>
-            ))}
-          </ul>
-        </SettingBlock>
-      )}
+      <DecidedSenders />
     </>
+  )
+}
+
+/** The senders you decided about, each with the way back. Nothing while there are none. */
+export function DecidedSenders() {
+  const { data: senders = [] } = useSenders()
+  const forget = useMailAction<{ email: string; what: Undo }>((c, a) => (a.what === "decision" ? c.decideSender(a.email, null) : c.setSenderCategory(a.email, null)))
+  const save = useSettingSave()
+  const listed = senders.filter((s) => decided(s).length)
+  if (!listed.length) return null
+  return (
+    <SettingBlock title="Senders you decided" count={listed.length}>
+      <ul aria-label="Senders you decided" className="flex flex-col">
+        {listed.map((s) => (
+          <li key={s.email}>
+            <SenderRow sender={s} onUndo={(what) => save.run(`sender:${s.email}`, forget.mutateAsync({ email: s.email, what }))} />
+            <SaveFailed message={save.failed(`sender:${s.email}`)} />
+          </li>
+        ))}
+      </ul>
+    </SettingBlock>
   )
 }
 

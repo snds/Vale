@@ -21,6 +21,9 @@ export const tabBar = (page) => page.getByRole("tablist", { name: "Sections" })
  */
 export const area = async (app, name) => {
   const { page } = app
+  // A desktop's Settings takes the sidebar's place (ADR-0128): its Back is the way to the areas.
+  const leave = page.getByRole("button", { name: /^Back to / })
+  if (await leave.count()) await press(app, leave)
   for (let i = 0; i < 3 && !(await sidebar(page).count()) && !(await tabBar(page).count()); i++) await press(app, button(page, "Back"))
   // A section's name, or its name and then its mark's words ("Mail, 1 reminder with no reply yet").
   const named = new RegExp(`^${name}(, |$)`)

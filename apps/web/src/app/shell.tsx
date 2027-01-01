@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from "react"
 
 import { AppFrame, AppFrameMain, Toaster, useAppFrame } from "@unicron/ui"
 import { isMember } from "@/core/client"
+import { useSettingsInSidebar } from "@/features/settings/place"
+import { SettingsSidebar } from "@/features/settings/settings-sidebar"
 
 import { DemoBar } from "./demo-bar"
 import { PhoneBottomRow, PhoneTopRow } from "./phone-chrome"
@@ -71,16 +73,18 @@ export function AppShell({ active, onNavigate, onCreate, handlers, settingsOpen,
 
   return (
     <AppFrame>
-      <Sidebar
-        sections={sections}
-        active={section}
-        current={settingsOpen ? "settings" : searchOpen ? "search" : active}
-        onNavigate={onNavigate}
-        onSettings={onSettings}
-        onCreate={onCreate}
-        quickOpen={quickOpen}
-        onQuickCreate={() => setQuickOpen(true)}
-      />
+      <SideColumn settings={settingsOpen} backTo={section.label} onBack={leaveSettings}>
+        <Sidebar
+          sections={sections}
+          active={section}
+          current={settingsOpen ? "settings" : searchOpen ? "search" : active}
+          onNavigate={onNavigate}
+          onSettings={onSettings}
+          onCreate={onCreate}
+          quickOpen={quickOpen}
+          onQuickCreate={() => setQuickOpen(true)}
+        />
+      </SideColumn>
       <TopLine section={settingsOpen ? "Settings" : searchOpen ? "Search" : section.label} onSection={settingsOpen ? onSettings : searchOpen ? onSearch : returnToRoot} />
       <PhoneTopRow active={section} onCreate={onCreate} handlers={handlers} settingsOpen={settingsOpen} searchOpen={searchOpen} onSettings={onSettings} onCloseSettings={leaveSettings} onLeaveSearch={onLeaveSearch} />
       <AppFrameMain>{children}</AppFrameMain>
@@ -92,6 +96,12 @@ export function AppShell({ active, onNavigate, onCreate, handlers, settingsOpen,
       <Toaster />
     </AppFrame>
   )
+}
+
+/** The sidebar, or on a desktop with Settings open its sections in the same place (ADR-0128). */
+function SideColumn({ settings, backTo, onBack, children }: { settings: boolean; backTo: string; onBack: () => void; children: ReactNode }) {
+  const inSidebar = useSettingsInSidebar()
+  return settings && inSidebar ? <SettingsSidebar backTo={backTo} onBack={onBack} /> : children
 }
 
 /** The desktop's header cell: the demo's notice, pinned above the title row (brief X10), the line itself, then the open section's banner (ADR-0086). */
