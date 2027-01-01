@@ -30,9 +30,10 @@ export function ColumnHead({ at, title, lead, sub, switcher, alone = false, acti
   const frame = useAppFrame()
   const fact = useScreen((s) => s.fact)
   const collapsed = useUi((s) => s.sidebarCollapsed)
+  const settings = useUi((s) => s.settings !== null)
   if (frame.phone) return null
-  // The full sidebar's foot already says what is live at rest.
-  const full = frame.layout === "expanded" && !collapsed && !frame.sidebarRail
+  // The full sidebar's foot already says what is live at rest. In Settings its place holds the sections, with no foot.
+  const full = !settings && frame.layout === "expanded" && !collapsed && !frame.sidebarRail
   // A page's header is full of its own controls, so at rest it says nothing there.
   // What is live reads once: over the detail where both columns show, else over the one that does.
   const says = at === "detail" || at === "page" || (at === "list" && (alone || !frame.split))
@@ -55,7 +56,7 @@ export function ColumnHead({ at, title, lead, sub, switcher, alone = false, acti
       )}
       {sub && <span data-slot="column-head-sub" className="min-w-0 truncate type-meta text-muted-foreground">{sub}</span>}
       <span className="ms-auto flex shrink-0 items-center gap-1">
-        {says && <span data-slot="column-head-status"><LineStatus fact={fact} foot={full || at === "page"} /></span>}
+        {says && <span data-slot="column-head-status"><LineStatus fact={fact} foot={full} rest={at !== "page"} /></span>}
         {actions}
       </span>
     </header>

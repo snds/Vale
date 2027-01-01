@@ -4,9 +4,6 @@ import { longTime } from "@/lib/time"
 
 import { escapeHtml, htmlToText, textToHtml } from "./rich-text"
 
-/** Seconds between pressing Send and the message leaving. */
-export const UNDO_SECONDS = 10
-
 export const displayName = (a: Address) => a.name?.trim() || a.email
 
 export const initials = (a: Address) =>

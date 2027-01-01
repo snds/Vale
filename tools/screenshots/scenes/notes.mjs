@@ -104,7 +104,7 @@ export const notesSettings = async (app) => {
   await press(app, app.page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Notes", exact: true }))
 }
 /** Is Settings › Notes the open section: its column, headed by its title. */
-const notesSettingsOpen = async (page) => (await page.getByRole("region", { name: "Notes", exact: true }).count()) > 0 && (await page.getByRole("heading", { name: "Notes", level: 2, exact: true }).isVisible())
+const notesSettingsOpen = async (page) => (await page.getByRole("region", { name: "Notes", exact: true }).count()) > 0 && (await page.getByRole("heading", { name: "Notes", exact: true }).first().isVisible())
 
 /** The sketch layer (brief N3), by its title. */
 const sketchLayer = (page) => page.getByRole("dialog", { name: /^(Sketch|Edit sketch)$/ })

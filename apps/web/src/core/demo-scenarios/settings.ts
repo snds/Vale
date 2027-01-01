@@ -184,7 +184,7 @@ export const settings: DemoScenarios = {
     void client.aiSettings().then((s) => client.setAiPrefs({ ...s.prefs, provider: "local", local: { url: "http://localhost:11434/v1", model: "llama3.2" } }))
   },
   /**
-   * The gateway's owner (ADR-0063): Team members and the gateway's sign-out
+   * The gateway's owner (ADR-0063): Team and the gateway's sign-out
    * show; Notifications don't. The demo plays the gateway's team (three
    * people, one not joined yet) and its update check, with the host helper
    * set up and a newer image out (briefs T10, T12).

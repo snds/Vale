@@ -6,7 +6,10 @@ import { getCoreClient } from "@/core/client"
 import { useOutbox } from "@/core/queries"
 import type { OutboxItem } from "@/core/types"
 
-import { UNDO_SECONDS } from "./format"
+import { UNDO_CHOICES, useMailChoices } from "./choices"
+
+/** The longest window a person can choose: a message sent before the choice changed still counts down. */
+const LONGEST = Math.max(...UNDO_CHOICES)
 
 /** A message's name in a line about it: its subject, or what it is when it has none. */
 export const sendName = (item: OutboxItem) => item.draft.subject.trim() || "message"
@@ -22,7 +25,7 @@ export interface SendingWindow {
 }
 
 /** A send waiting out its undo window: queued, not sent later on purpose, and due within the window. */
-const inWindow = (item: OutboxItem, nowMs: number) => item.state === "queued" && !item.scheduled && item.sendAt * 1000 > nowMs && item.sendAt * 1000 - nowMs <= (UNDO_SECONDS + 1) * 1000
+const inWindow = (item: OutboxItem, nowMs: number) => item.state === "queued" && !item.scheduled && item.sendAt * 1000 > nowMs && item.sendAt * 1000 - nowMs <= (LONGEST + 1) * 1000
 
 /**
  * The sends that can still be taken back (ADR-0086; brief X4). Read by the
@@ -31,6 +34,7 @@ const inWindow = (item: OutboxItem, nowMs: number) => item.state === "queued" &&
  */
 export function useSending(): SendingWindow | null {
   const { data: outbox } = useOutbox()
+  const chosen = useMailChoices((s) => s.undoSeconds)
   const [now, setNow] = useState(() => Date.now())
   const waiting = (outbox ?? []).filter((i) => i.state === "queued" && !i.scheduled)
   const any = waiting.length > 0
@@ -48,7 +52,8 @@ export function useSending(): SendingWindow | null {
   const items = waiting.filter((i) => inWindow(i, now)).reverse().sort((a, b) => b.sendAt - a.sendAt)
   const newest = items[0]
   if (!newest) return null
-  return { items, newest, secondsLeft: Math.min(UNDO_SECONDS, Math.max(1, Math.ceil(newest.sendAt - now / 1000))), total: UNDO_SECONDS }
+  const secondsLeft = Math.min(LONGEST, Math.max(1, Math.ceil(newest.sendAt - now / 1000)))
+  return { items, newest, secondsLeft, total: Math.max(chosen, secondsLeft) }
 }
 
 /** Takes a send back while its window is open: the message reopens as it was. */

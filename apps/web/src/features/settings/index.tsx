@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react"
 
-import { AppFrameInset, SearchField, SectionHeader, SettingsFrame, useAppFrame, type SettingsSection as FrameSection } from "@unicron/ui"
+import { AppFrameColumn, AppFrameInset, SearchField, SectionHeader, SettingsFrame, useAppFrame, type SettingsSection as FrameSection } from "@unicron/ui"
 import { DemoBar } from "@/app/demo-bar"
-import { stepBack } from "@/app/places"
 import { useScreenFact, useScreenPlace } from "@/app/screen"
-import { useUi } from "@/app/ui-store"
 import { useUpdateMark } from "@/app/update-mark"
+import { ColumnHead } from "@/components/column-head"
 import { ScreenHead } from "@/components/page"
 import { isMember } from "@/core/client"
 import { useAccounts } from "@/core/queries"
@@ -13,7 +12,8 @@ import { AccountRows } from "@/features/accounts"
 import { useUpdates } from "@/features/updates/use-updates"
 
 import { closeAccountStep, setAccountStep } from "./account-step"
-import { FIND_FROM, findSections, useSettingsSections, type SettingsSection } from "./sections"
+import { useSettingsInSidebar, useSettingsNav } from "./place"
+import { FIND_FROM, findSections, type SettingsSection } from "./sections"
 
 /**
  * Settings (brief T0; ADR-0104, which replaces ADR-0075's page) on
@@ -24,10 +24,50 @@ import { FIND_FROM, findSections, useSettingsSections, type SettingsSection } fr
  * section pushes. "Find a setting" from ten sections up.
  */
 export function SettingsView() {
-  const settings = useUi((s) => s.settings)
-  const openSettings = useUi((s) => s.openSettings)
+  return useSettingsInSidebar() ? <SettingsPage /> : <SettingsList />
+}
+
+/** A screen pushed inside Accounts closes when another section opens, and when Settings does. */
+function useAccountStepEnds(open: string | undefined) {
+  useEffect(() => {
+    if (open !== "accounts") closeAccountStep()
+  }, [open])
+  useEffect(() => () => void closeAccountStep(), [])
+}
+
+/** The open section as a page of its own, 680 wide, beside the sections in the sidebar's place (ADR-0128). */
+function SettingsPage() {
+  const { all, open } = useSettingsNav()
+  const current = open ?? all[0]
+  useScreenPlace(current?.name ?? null)
+  const version = useUpdates()?.version
+  useScreenFact(version ? `Vale ${version}` : null)
+  useAccountStepEnds(current?.id)
+  if (!current) return null
+  return (
+    <AppFrameColumn key={current.id} aria-label={current.name} data-scroll-root="" bleed>
+      {/* Where you are, then the page: two labels with a rule between, never a way back (the sidebar's Back is). */}
+      <ColumnHead
+        at="page"
+        lead={
+          <span data-slot="settings-label" className="flex shrink-0 items-center gap-3 pe-1 type-subtitle font-medium text-muted-foreground">
+            Settings
+            <span aria-hidden className="h-4 w-px bg-border" />
+          </span>
+        }
+        title={current.name}
+      />
+      <div data-slot="settings-page" className="mx-auto flex w-full max-w-170 flex-col gap-6 px-8 py-6">
+        <current.body />
+      </div>
+    </AppFrameColumn>
+  )
+}
+
+/** A phone's and medium width's Settings: the list of sections, which pushes each one. */
+function SettingsList() {
   const frame = useAppFrame()
-  const all = useSettingsSections()
+  const { all, asked, pick: open, back } = useSettingsNav()
   const member = isMember()
   const { data: accounts = [] } = useAccounts()
   const mark = useUpdateMark()
@@ -39,8 +79,6 @@ export function SettingsView() {
   const [query, setQuery] = useState("")
   const sections = findable ? findSections(all, query) : all
 
-  // `gateway` was a section until ADR-0104; its update rows are About's now.
-  const asked = settings === "gateway" ? "about" : settings === "index" ? null : settings
   // A search that leaves out the open section shows its first match beside the list, without making it the place.
   const value = asked && (sections.some((s) => s.id === asked) || !frame.split) ? asked : frame.split ? (sections[0]?.id ?? null) : null
   const current = all.find((s) => s.id === (value ?? (frame.split ? sections[0]?.id : null))) ?? null
@@ -49,25 +87,7 @@ export function SettingsView() {
   useScreenPlace(current?.name ?? null)
   useScreenFact(version ? `Vale ${version}` : null)
 
-  // Another section, or Settings closed, leaves Accounts at its list.
-  const open = current?.id
-  useEffect(() => {
-    if (open !== "accounts") closeAccountStep()
-  }, [open])
-  useEffect(() => () => void closeAccountStep(), [])
-
-  // Back from a section: a screen pushed inside it first (Manage an account), then the list of
-  // sections, by the browser's Back when the list is the place behind (ADR-0084).
-  const back = () => {
-    if (closeAccountStep()) return
-    stepBack((behind) => behind.settings === "index", () => useUi.setState({ settings: "index" }))
-  }
-  const pick = (id: string | null) => {
-    if (id === null) return back()
-    // Accounts again, from its own pushed screen: back to its list.
-    if (id === "accounts") closeAccountStep()
-    openSettings(id as SettingsSection)
-  }
+  useAccountStepEnds(current?.id)
 
   const names = member ? [] : accounts.map((a) => a.displayName)
   const frameSections: FrameSection[] = sections.map((s) => ({ value: s.id, label: s.name, icon: s.icon, group: s.group, description: s.description, mark: s.id === "about" ? mark : undefined }))
@@ -76,7 +96,7 @@ export function SettingsView() {
     <SettingsFrame
       sections={frameSections}
       value={value}
-      onValueChange={pick}
+      onValueChange={(id) => (id === null ? back() : open(id as SettingsSection))}
       head={
         <>
           <DemoBar in="column" />
@@ -96,7 +116,7 @@ export function SettingsView() {
         // Mobile / 16's drawn rows that have a real setting behind them: the accounts. Then every section.
         query.trim() ? undefined : (
           <AppFrameInset>
-            {!member && <AccountRows onManage={(a) => (setAccountStep({ kind: "manage", id: a.id }), openSettings("accounts"))} />}
+            {!member && <AccountRows onManage={(a) => (setAccountStep({ kind: "manage", id: a.id }), open("accounts"))} />}
             <div className={member || !accounts.length ? undefined : "pt-8"}>
               <SectionHeader title="All settings" count={all.length} level={2} />
             </div>

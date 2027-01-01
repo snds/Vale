@@ -1,9 +1,11 @@
+import { useAppFrame } from "@unicron/ui"
 import { useCore } from "@/core/queries"
 import { AdvancedMail } from "@/features/advanced-mail"
 import { MeetingSettingsSection } from "@/features/meeting-settings"
 import { MenuBarSettingsSection } from "@/features/menu-bar-settings"
 import { ScreenerSettingsSection } from "@/features/screener-settings"
 
+import { MailPage } from "./mail-page"
 import { SecondZoneRow, WeekStartsRow } from "./second-zone-row"
 import { SettingBlock } from "./setting-block"
 
@@ -19,6 +21,8 @@ import { SettingBlock } from "./setting-block"
  */
 
 export function MailBody() {
+  // The canvas draws this page on a desktop; a phone's keeps its rows until it is drawn (ADR-0128).
+  if (!useAppFrame().phone) return <MailPage />
   return (
     <div className="flex flex-col gap-8">
       <AdvancedMail />

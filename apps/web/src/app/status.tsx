@@ -80,7 +80,7 @@ export function FormStrip() {
  * the sidebar's foot's (`useSyncLine`); it stands here only where the foot is not drawn (the rail),
  * and a screen reader hears it from here either way.
  */
-export function LineStatus({ fact, foot }: { fact: string | null; foot: boolean }) {
+export function LineStatus({ fact, foot, rest = true }: { fact: string | null; foot: boolean; /** Say when mail was last checked while nothing is live. */ rest?: boolean }) {
   const live = useLiveStatus()
   const sync = useSyncLine()
   const show = live && (live.kind === "sending" || !foot) ? live : null
@@ -102,7 +102,7 @@ export function LineStatus({ fact, foot }: { fact: string | null; foot: boolean 
           {live.announce}
         </span>
       )}
-      {!foot && !live && !fact && sync && <StatusItem text={sync.text} label={`${sync.text}. Check again`} onClick={sync.onClick} />}
+      {rest && !foot && !live && !fact && sync && <StatusItem text={sync.text} label={`${sync.text}. Check again`} onClick={sync.onClick} />}
       {fact && <StatusItem text={fact} />}
     </>
   )

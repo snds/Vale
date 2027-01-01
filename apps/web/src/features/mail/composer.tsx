@@ -42,7 +42,8 @@ import { useNowSecs } from "@/hooks/use-now"
 import { useLeaveGuard } from "@/lib/leave-guard"
 import { FOLLOW_UP_OPTIONS, longTime, nextLocalHour, partOfDay, timeThere } from "@/lib/time"
 
-import { UNDO_SECONDS, formatRecipients, formatSize, parseRecipients } from "./format"
+import { useMailChoices } from "./choices"
+import { formatRecipients, formatSize, parseRecipients } from "./format"
 import { rowTime } from "./row-time"
 import { backToOutbox } from "./outbox"
 import { SendLaterMenu } from "./send-later"
@@ -176,9 +177,12 @@ function WritingForm({ initial, onDone, onSaveTemplate, full, onFull }: { initia
   const sections = useSettingsSections()
   const { phone, keyboardOpen } = useAppFrame()
   const ids = useId()
+  // A new message starts from the account chosen in Settings › Mail, else the first.
+  const startFrom = useMailChoices((s) => s.accountId)
   const [chosenAccount, setAccountId] = useState(initial.accountId ?? "")
   // Default to the first account without an effect (accounts may load after open).
-  const accountId = chosenAccount || accounts[0]?.id || ""
+  const first = accounts.find((a) => a.id === startFrom)?.id ?? accounts[0]?.id ?? ""
+  const accountId = chosenAccount || first
   const account = accounts.find((a) => a.id === accountId)
   const [to, setTo] = useState(formatRecipients(initial.to))
   const [cc, setCc] = useState(formatRecipients(initial.cc))
@@ -208,7 +212,7 @@ function WritingForm({ initial, onDone, onSaveTemplate, full, onFull }: { initia
   // Each account's signature, as the editor renders it.
   const blocks = useMemo(() => new Map((signatures ?? []).map((s) => [s.accountId, signatureBlock(s.html)])), [signatures])
   const baseHtml = initial.bodyHtml ?? textToHtml(initial.body ?? "")
-  const firstBlock = blocks.get(initial.accountId || accounts[0]?.id || "") ?? ""
+  const firstBlock = blocks.get(initial.accountId || first) ?? ""
   const editor = useRichEditor({
     html: signatures ? withSignature(baseHtml, firstBlock) : baseHtml,
     placeholder: "Write your message",
@@ -345,7 +349,7 @@ function WritingForm({ initial, onDone, onSaveTemplate, full, onFull }: { initia
     }
     try {
       const client = await getCoreClient()
-      const item = await client.queueSend(draft, UNDO_SECONDS, sendAt)
+      const item = await client.queueSend(draft, useMailChoices.getState().undoSeconds, sendAt)
       onDone()
       if (sendAt !== null) {
         // Toasts name the thing and say the time as rows do (brief M7): "Scheduled Saturday ferry for Fri 08:00".

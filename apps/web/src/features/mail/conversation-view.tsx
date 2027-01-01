@@ -47,7 +47,8 @@ import { useNowSecs } from "@/hooks/use-now"
 import type { useTriage } from "./actions"
 import { SuggestedRepliesRow, SummaryCard } from "./ai-assist"
 import { AttachmentFile } from "./attachment-preview"
-import { UNDO_SECONDS, displayName, forwardDraft, initials, replyDraft, replyTarget } from "./format"
+import { useMailChoices } from "./choices"
+import { displayName, forwardDraft, initials, replyDraft, replyTarget } from "./format"
 import { HtmlBody } from "./html-body"
 import { InviteCard } from "./invite-card"
 import { ANSWERS, folio, inviteLine, inviteTime, useInviteAnswer, useRowSize, waitsForAnswer } from "./invite-words"
@@ -262,7 +263,7 @@ function Conversation({
       requestReceipt: mailPrefs?.requestReceipts ?? false,
     }
     try {
-      await (await getCoreClient()).queueSend(draft, UNDO_SECONDS, null)
+      await (await getCoreClient()).queueSend(draft, useMailChoices.getState().undoSeconds, null)
       setReply("")
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e)

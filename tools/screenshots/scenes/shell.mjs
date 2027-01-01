@@ -231,6 +231,8 @@ export const scenes = [
     run: async (app) => {
       const { page } = app
       const desktop = !!(await sidebar(page).count())
+      // A desktop shows the sections in the sidebar's place (ADR-0128); the others, the page's head over the list.
+      const settingsShows = app.size === "desktop" ? page.getByRole("navigation", { name: "Settings sections" }) : page.getByRole("heading", { name: "Settings", level: 1 })
       for (const name of [...AREAS.slice(1), "Mail"]) {
         await area(app, name)
         ensure((await showing(app)) === name, `${name} did not open from the navigation`)
@@ -238,13 +240,13 @@ export const scenes = [
       }
       // Settings: the sidebar's or rail's item, or the phone's top-right button; then back.
       await press(app, settingsButton(page))
-      ensure(await page.getByRole("heading", { name: "Settings", level: 1 }).isVisible(), "the Settings button did not open Settings")
+      ensure(await settingsShows.isVisible(), "the Settings button did not open Settings")
       await area(app, "Mail")
-      ensure(!(await page.getByRole("heading", { name: "Settings", level: 1 }).count()), "Settings did not close")
+      ensure(!(await settingsShows.count()), "Settings did not close")
       // ⌘, opens it too.
       await page.keyboard.press("Control+Comma")
       await app.settle()
-      ensure(await page.getByRole("heading", { name: "Settings", level: 1 }).isVisible(), "⌘, did not open Settings")
+      ensure(await settingsShows.isVisible(), "⌘, did not open Settings")
       await area(app, "Mail")
       if (desktop && app.size === "desktop") {
         // ⌘\ collapses the sidebar to its rail and brings it back.

@@ -10,9 +10,10 @@ import {
   RadioRow,
   ToggleRow,
 } from "@unicron/ui"
-import { useMailPrefs, useSetMailPrefs } from "@/core/queries"
+import { useAccounts, useMailPrefs, useSetMailPrefs } from "@/core/queries"
 import type { MailPrefs } from "@/core/types"
-import { UNDO_SECONDS } from "@/features/mail/format"
+import { setMailChoice, UNDO_CHOICES, useMailChoices } from "@/features/mail/choices"
+import { CHECK_MINUTES, everyMinutes } from "@/features/settings/check-minutes"
 import { useSettingSave } from "@/features/settings/save"
 import { SaveFailed } from "@/features/settings/save-failed"
 import { useRowSize } from "@/features/settings/row-size"
@@ -30,12 +31,8 @@ const MARK_READ: { value: MailPrefs["markRead"]; label: string; hint: string }[]
   { value: "manual", label: "Manually", hint: "Only Mark read, its swipe or its key marks it read." },
 ]
 
-/** The intervals the core snaps to (ADR-0055). */
-const CHECK = [2, 5, 15, 30, 60]
-const every = (m: number) => (m === 60 ? "Every hour" : `Every ${m} minutes`)
-
 /**
- * Settings › Mail, the rows before the Screener (brief T2; ADR-0110):
+ * Settings › Mail on a phone (`MailPage` is the wider screens'), the rows before the Screener (brief T2; ADR-0110):
  * READING, REPLYING, SENDING and CHECKING. Every row saves at once and
  * silently; a failed save leaves the control on its stored value with the
  * server's words under the row (ADR-0104).
@@ -45,8 +42,11 @@ export function AdvancedMail() {
   const set = useSetMailPrefs()
   const save = useSettingSave()
   const size = useRowSize()
+  const choices = useMailChoices()
+  const { data: accounts = [] } = useAccounts()
   if (!prefs) return null
   const change = (p: Partial<MailPrefs>) => save.run(Object.keys(p)[0]!, set.mutateAsync({ ...prefs, ...p }))
+  const from = accounts.find((a) => a.id === choices.accountId) ?? accounts[0]
   const markRead = MARK_READ.find((o) => o.value === prefs.markRead)
 
   return (
@@ -92,11 +92,48 @@ export function AdvancedMail() {
         <SaveFailed message={save.failed("requestReceipts")} />
       </SettingBlock>
 
-      {/* A fact: the core has no setting for it (W4). */}
+      <SettingBlock title="Inbox">
+        <ToggleRow label="Bundle newsletters" description="One row in the Inbox." checked={choices.bundle} onCheckedChange={(bundle) => setMailChoice({ bundle })} />
+        <ToggleRow label="No reply yet" description="Show what a reminder brought back above the Inbox." checked={choices.noReply} onCheckedChange={(noReply) => setMailChoice({ noReply })} />
+      </SettingBlock>
+
       <SettingBlock title="Sending">
-        <FieldRow size={size} label="Undo send">
-          {`${UNDO_SECONDS} seconds`}
+        <FieldRow
+          size={size}
+          label="Undo send"
+          action={
+            <AdaptiveMenu title="Undo send" trigger={<FieldRowAction>Change</FieldRowAction>}>
+              <AdaptiveMenuRadioGroup value={String(choices.undoSeconds)} onValueChange={(v) => setMailChoice({ undoSeconds: Number(v) })}>
+                {UNDO_CHOICES.map((n) => (
+                  <AdaptiveMenuRadioItem key={n} value={String(n)}>
+                    {`${n} seconds`}
+                  </AdaptiveMenuRadioItem>
+                ))}
+              </AdaptiveMenuRadioGroup>
+            </AdaptiveMenu>
+          }
+        >
+          {`${choices.undoSeconds} seconds`}
         </FieldRow>
+        {from && accounts.length > 1 && (
+          <FieldRow
+            size={size}
+            label="Default account"
+            action={
+              <AdaptiveMenu title="Default account" trigger={<FieldRowAction>Change</FieldRowAction>}>
+                <AdaptiveMenuRadioGroup value={from.id} onValueChange={(accountId) => setMailChoice({ accountId })}>
+                  {accounts.map((a) => (
+                    <AdaptiveMenuRadioItem key={a.id} value={a.id}>
+                      {a.displayName}
+                    </AdaptiveMenuRadioItem>
+                  ))}
+                </AdaptiveMenuRadioGroup>
+              </AdaptiveMenu>
+            }
+          >
+            {from.displayName}
+          </FieldRow>
+        )}
       </SettingBlock>
 
       <SettingBlock title="Checking">
@@ -107,16 +144,16 @@ export function AdvancedMail() {
           action={
             <AdaptiveMenu title="Check for new mail" trigger={<FieldRowAction>Change</FieldRowAction>}>
               <AdaptiveMenuRadioGroup value={String(prefs.checkMinutes)} onValueChange={(v) => change({ checkMinutes: Number(v) })}>
-                {CHECK.map((m) => (
+                {CHECK_MINUTES.map((m) => (
                   <AdaptiveMenuRadioItem key={m} value={String(m)}>
-                    {every(m)}
+                    {everyMinutes(m)}
                   </AdaptiveMenuRadioItem>
                 ))}
               </AdaptiveMenuRadioGroup>
             </AdaptiveMenu>
           }
         >
-          {every(prefs.checkMinutes)}
+          {everyMinutes(prefs.checkMinutes)}
         </FieldRow>
         <SaveFailed message={save.failed("checkMinutes")} />
       </SettingBlock>

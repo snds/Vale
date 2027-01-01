@@ -49,6 +49,7 @@ import { SenderPanelSlot } from "./sender-profile"
 import { useTeamCount } from "../team/link-form"
 import { TeamHeadAction, TeamList, TeamThreadView } from "../team/team-view"
 import { InboxChips, NewsletterBundle, ScreenerPointer } from "./splits"
+import { useMailChoices } from "./choices"
 import { useWaitingOnYou } from "./waiting-on-you"
 import { LaneConversation, LoadingRows, SnoozedBeside } from "./lane-list"
 import { rowTime } from "./row-time"
@@ -113,7 +114,8 @@ export function MailView() {
 
   const { data: core } = useCore()
   // All of the inbox (no chip) folds newsletters into the bundle row. Searching a lane is Search's (ADR-0085).
-  const bundling = tab === "inbox" && !category && !split
+  const choices = useMailChoices()
+  const bundling = choices.bundle && tab === "inbox" && !category && !split
   const { data: pages, isPending, error: readError, refetch, isRefetching, hasNextPage, isFetchingNextPage, fetchNextPage } = useMessagePages({
     lane,
     accountId,
@@ -307,7 +309,7 @@ export function MailView() {
           <LoadState place={laneInfo.label} overline={laneInfo.label} error={readError} hasData={list.length > 0} onRetry={() => void refetch()} retrying={isRefetching}>
             {/* What waits on you and can wait, as the block on Mail's home screen (cross-app settlement): conversations a
                 reminder brought back with no reply yet. Hidden while one is open beside the list, which has its own block. */}
-            {tab === "inbox" && !category && !split && !selected && waitingOnYou.length > 0 && (
+            {choices.noReply && tab === "inbox" && !category && !split && !selected && waitingOnYou.length > 0 && (
               <div className={phone ? "px-4 pt-1 pb-2.5" : "px-2 pb-2.5"} data-role="waiting-on-you">
                 <NeedsYou
                   look="card"

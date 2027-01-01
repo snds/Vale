@@ -13,3 +13,15 @@
 .vale-key-rows {
   --c-field-row-label-width: calc(var(--spacing) * 72);
 }
+
+/* ── A group of settings as one card (ADR-0128) ──────────────────────────── */
+/* The canvas's card: raised, a border, 12 corners, and a hairline between rows. */
+.setting-card {
+  overflow: clip;
+  border: var(--stroke-rule) solid var(--line-rule);
+  border-radius: calc(var(--spacing) * 3);
+  background: var(--surface-raised);
+  & > [data-slot="setting-row"]:not(:first-child) {
+    box-shadow: inset 0 var(--stroke-rule) 0 var(--line-rule);
+  }
+}
