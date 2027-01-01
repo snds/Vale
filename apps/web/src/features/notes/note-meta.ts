@@ -3,29 +3,24 @@ import { useMemo } from "react"
 import { useNoteTasks } from "@/core/queries"
 import type { NoteSummary } from "@/core/types"
 import { reminderLabel } from "@/lib/time"
+import { clockTime, shortDate } from "@/lib/when"
 
 /**
  * What a note's row, card and map square say about it (brief N1): when it
  * was edited, how many checklist items it holds, and the one tag at its end.
  */
 
-const WEEKDAY = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
-const MONTH = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
-const two = (n: number) => String(n).padStart(2, "0")
-
 /**
- * When, as the frames write it in a row (Mobile / 14): the clock today
- * (`08:40`), the day within a week (`WED`), the date this year (`NOV 02`), and
- * the year before that (`NOV 02 2025`).
+ * When, in a row: the clock today (`8:40`), the weekday within a week (`Wed`), the date this year
+ * (`Nov 2`), and the year with it before that (`Nov 2, 2025`).
  */
 export function rowTime(secs: number, now = new Date()) {
   const at = new Date(secs * 1000)
-  if (at.toDateString() === now.toDateString()) return `${two(at.getHours())}:${two(at.getMinutes())}`
+  if (at.toDateString() === now.toDateString()) return clockTime(at)
   const days = (new Date(now.toDateString()).getTime() - new Date(at.toDateString()).getTime()) / 86_400_000
   // A week either way: the past for an edit, the coming days for a reminder.
-  if (Math.abs(days) < 7) return WEEKDAY[at.getDay()]!
-  const date = `${MONTH[at.getMonth()]} ${two(at.getDate())}`
-  return at.getFullYear() === now.getFullYear() ? date : `${date} ${at.getFullYear()}`
+  if (Math.abs(days) < 7) return at.toLocaleDateString(undefined, { weekday: "short" })
+  return shortDate(at, now)
 }
 
 export const editedLabel = (n: NoteSummary, now?: Date) => `Edited ${rowTime(n.updated, now)}`

@@ -236,7 +236,7 @@ export const scenes = [
       const { page } = app
       const list = page.getByRole("list", { name: "Inbox", exact: true })
       ensure(!(await list.locator('[data-slot="avatar"], [data-slot="initial-tile"]').count()), "a row shows a face (Q8: rows have none)")
-      for (const t of await list.locator('[data-slot="list-row-time"]').allInnerTexts()) ensure(/^(WORK|PERSONAL) · (\d\d:\d\d|[A-Z]{3}|\d\d\.\d\d)$/i.test(t.trim()), `a row's time reads "${t.trim()}", not as the frames write it`)
+      for (const t of await list.locator('[data-slot="list-row-time"]').allInnerTexts()) ensure(/^(WORK|PERSONAL) · (\d+:\d\d|Yesterday|[A-Z]{3}|[A-Z]{3} \d+)$/i.test(t.trim()), `a row's time reads "${t.trim()}", not as the frames write it`)
       ensure((await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()).trim().toUpperCase() === "INBOX · ALL ACCOUNTS", "the overline is not INBOX · ALL ACCOUNTS")
       const more = list.getByRole("button", { name: /^More actions/ }).first()
       if (app.touch) ensure(await more.evaluate((el) => getComputedStyle(el.closest('[data-slot="list-row-menu"]')).opacity === "1"), "the overflow button is hidden on touch")
@@ -726,8 +726,8 @@ export const scenes = [
     run: (app) => conversation(app, /Invitation: Design crit/),
     assert: async ({ page }) => {
       const block = needsYou(page)
-      ensure(/^Invitation · [A-Za-z]{3} \d\d\.\d\d/i.test((await block.locator('[data-slot="needs-you-title"]').innerText()).trim()), "the block's title is not INVITATION · DAY MM.DD")
-      ensure(/^Design crit, \d\d:\d\d – \d\d:\d\d, Studio, room 2$/.test((await block.locator('[data-slot="needs-you-body"]').innerText()).trim()), "the block's body is not {title}, {time}, {place}")
+      ensure(/^Invitation · [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}/.test((await block.locator('[data-slot="needs-you-title"]').innerText()).trim()), "the block's title is not Invitation and its day")
+      ensure(/^Design crit, \d+:\d\d( [AP]M)? – \d+:\d\d [AP]M, Studio, room 2$/.test((await block.locator('[data-slot="needs-you-body"]').innerText()).trim()), "the block's body is not {title}, {time}, {place}")
       for (const name of ["Accept", "Maybe", "Decline"]) ensure(await block.getByRole("button", { name, exact: true }).isVisible(), `the block has no ${name}`)
       for (const label of ["When", "Where", "Organizer", "Your calendar", "Calendar"]) ensure(await fieldRow(page, label).isVisible(), `the invitation has no ${label} row`)
       ensure(/3 invited, 1 going/.test(await fieldRow(page, "Organizer").innerText()), "ORGANIZER does not count who is invited and going")
@@ -860,8 +860,8 @@ export const scenes = [
       await form.getByLabel("Starts", { exact: true }).fill("10:00")
       await form.getByLabel("Ends", { exact: true }).fill("10:45")
       await press(app, app.phone ? form.getByRole("button", { name: "Propose", exact: true }) : form.getByRole("button", { name: "Propose", exact: true }))
-      await toastSaying(page, /^Asked Priya Raman about [A-Za-z]{3} \d\d\.\d\d 10:00$/).waitFor()
-      ensure(/You proposed .* 10:00 – 10:45/.test(await fieldRow(page, "When").innerText()), "WHEN does not say what you proposed")
+      await toastSaying(page, /^Asked Priya Raman about [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2} 10:00 AM$/).waitFor()
+      ensure(/You proposed .* 10:00 – 10:45 AM/.test(await fieldRow(page, "When").innerText()), "WHEN does not say what you proposed")
       ensure(await fieldRow(page, "When").getByRole("button", { name: "Propose another" }).isVisible(), "WHEN has no Propose another")
       await toastsGone(app)
     },
@@ -1002,7 +1002,7 @@ export const scenes = [
     assert: async (app) => {
       const list = app.page.getByRole(app.phone ? "dialog" : "menu", { name: "Remind me if no reply" })
       if (!app.phone) ensure(/^REMIND ME IF NO REPLY$/i.test((await list.locator('[data-slot="dropdown-menu-label"]').first().innerText()).trim()), "the menu does not start with its label")
-      ensure(/Fri 08:00/.test(await row(app, list, /^Tomorrow/).innerText()), "Tomorrow does not give its time")
+      ensure(/Fri 8:00 AM/.test(await row(app, list, /^Tomorrow/).innerText()), "Tomorrow does not give its time")
       ensure(await row(app, list, "Pick date and time…").count(), "the reminder has no Pick date and time…")
     },
   },
@@ -1191,7 +1191,7 @@ export const scenes = [
       const later = app.phone ? app.page.getByRole("dialog", { name: "Send later" }) : app.page.getByRole("menu")
       if (!app.phone) ensure(/^SEND LATER$/i.test((await later.locator('[data-slot="dropdown-menu-label"]').first().innerText()).trim()), "the menu does not start with SEND LATER")
       for (const name of [/^Tomorrow morning/, /^Tomorrow afternoon/, /^Monday morning/]) ensure(await toolRow(app, later, name).count(), `Send later has no ${name}`)
-      ensure(/Fri 08:00/.test(await toolRow(app, later, /^Tomorrow morning/).innerText()), "Tomorrow morning does not give its time as rows write it")
+      ensure(/Fri 8:00 AM/.test(await toolRow(app, later, /^Tomorrow morning/).innerText()), "Tomorrow morning does not give its time as rows write it")
       ensure(await toolRow(app, later, "Pick date and time…").count(), "Send later has no Pick date and time…")
     },
   },
@@ -1236,7 +1236,7 @@ export const scenes = [
       await press(app, toolRow(app, await sendLater(app, form), /^Tomorrow morning/))
       await press(app, sendButton(form))
       await form.waitFor({ state: "detached" })
-      const scheduled = toastSaying(page, "Scheduled Pier parking for Fri 08:00")
+      const scheduled = toastSaying(page, "Scheduled Pier parking for Fri 8:00 AM")
       await scheduled.waitFor()
       ensure(await scheduled.getByRole("button", { name: "Undo", exact: true }).isVisible(), "the scheduled toast has no UNDO")
       await page.mouse.move(0, 0)
@@ -2007,7 +2007,7 @@ export const scenes = [
       await lane(app, "Snoozed")
     },
     // The lane says when each row comes back, after the glyph that says why.
-    assert: async ({ page }) => ensure(/^PERSONAL\s*·\s*FRI 08:00$/i.test((await page.getByRole("list", { name: "Snoozed" }).locator('[data-slot="list-row-time"]').first().innerText()).trim()), "a snoozed row does not say when it comes back"),
+    assert: async ({ page }) => ensure(/^PERSONAL\s*·\s*FRI 8:00 AM$/i.test((await page.getByRole("list", { name: "Snoozed" }).locator('[data-slot="list-row-time"]').first().innerText()).trim()), "a snoozed row does not say when it comes back"),
   },
   { name: "mail-waiting", sean: { kind: "undrawn", area: "mail", screen: "lane-waiting" }, run: (app) => lane(app, "Waiting") },
   {
@@ -2038,7 +2038,7 @@ export const scenes = [
       ensure((await list("Sending").getByRole("button", { name: "Undo", exact: true }).count()) === 1, "the sending row has no UNDO")
       ensure(await list("Not sent").locator('[data-slot="badge"]', { hasText: /not sent/i }).isVisible(), "the failed row has no NOT SENT")
       ensure(/over its sending limit/.test(await list("Not sent").innerText()), "the failed row does not give the error")
-      ensure(/MON 08:00/i.test(await list("Scheduled").locator('[data-slot="list-row-time"]').innerText()), "the scheduled row does not give its time")
+      ensure(/MON 8:00 AM/i.test(await list("Scheduled").locator('[data-slot="list-row-time"]').innerText()), "the scheduled row does not give its time")
       // Opening the Outbox counts as seeing the failed send: no banner, no toast, no critical tone.
       ensure(!(await page.locator('[data-slot="banner"]:visible').count()), "the Outbox still shows the not-sent banner")
       ensure(!(await toastSaying(page, "Not sent:").count()), "the Outbox still shows the not-sent toast")
@@ -2091,7 +2091,7 @@ export const scenes = [
       await press(app, row(app, page.getByRole(app.phone ? "dialog" : "menu", { name: "Send later" }), /^Tomorrow afternoon/))
       // A toast is a sentence: the device's format, not the row's (Vale 35).
       await toastSaying(page, /^Moved November invoice to Fri, Nov 13, 1:00\s?PM/).waitFor()
-      ensure(/FRI 13:00/i.test(await scheduled().locator('[data-slot="list-row-time"]').innerText()), "the row did not move to its new time")
+      ensure(/FRI 1:00 PM/i.test(await scheduled().locator('[data-slot="list-row-time"]').innerText()), "the row did not move to its new time")
       await toastsGone(app)
       // EDIT: out of the Outbox, open with its time; closed unchanged, no question, and it goes back.
       await press(app, scheduled().getByRole("button", { name: /^To .*November invoice$/ }))
@@ -2113,7 +2113,7 @@ export const scenes = [
       ensure(!(await scheduled().count()), "DELETE left the message listed")
       await press(app, deleted.getByRole("button", { name: "Undo", exact: true }))
       await scheduled().getByRole("button", { name: /^To .*November invoice$/ }).waitFor()
-      ensure(/FRI 13:00/i.test(await scheduled().locator('[data-slot="list-row-time"]').innerText()), "UNDO did not keep its time")
+      ensure(/FRI 1:00 PM/i.test(await scheduled().locator('[data-slot="list-row-time"]').innerText()), "UNDO did not keep its time")
       await toastsGone(app)
       // SEND NOW: it goes at once, and the toast says so.
       await press(app, (await rowMenu()).getByRole("menuitem", { name: "Send now", exact: true }))
@@ -2296,7 +2296,7 @@ export const scenes = [
         [0, 1, 2].map((m) => {
           const d = new Date(Date.now() - 6 * 3_600_000 - m * 60_000)
           const pad = (n) => String(n).padStart(2, "0")
-          return (d.toDateString() === new Date().toDateString() ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : d.toLocaleDateString(undefined, { weekday: "short" })).toUpperCase()
+          return (d.toDateString() === new Date().toDateString() ? `${d.getHours() % 12 || 12}:${pad(d.getMinutes())}` : d.toLocaleDateString(undefined, { weekday: "short" })).toUpperCase()
         }),
       )
       const supplier = rows[at[1]].time.toUpperCase()
@@ -2394,12 +2394,12 @@ export const scenes = [
       const { page } = app
       const banner = page.locator('[data-slot="banner"]:visible').first()
       ensure(/Work account stopped syncing/.test(await banner.innerText()), "the banner does not name the account")
-      ensure(/refused the sign-in.*Work mail stops at 08:36\./s.test(await banner.innerText()), "the banner does not give the server's words and when Work's mail stops")
+      ensure(/refused the sign-in.*Work mail stops at 8:36\./s.test(await banner.innerText()), "the banner does not give the server's words and when Work's mail stops")
       ensure(await banner.getByRole("button", { name: "Open accounts", exact: true }).isVisible(), "the banner has no Open accounts")
       ensure(!(await banner.getByRole("button", { name: "Sign in", exact: true }).count()), "a password account offers Sign in")
       ensure(await page.getByRole("list", { name: "Inbox", exact: true }).getByRole("listitem").first().isVisible(), "the list did not carry on under the banner")
       // The detail column stands beside the list only at the full width.
-      if (app.size === "desktop") ensure(await page.getByRole("region", { name: "Mail: nothing open" }).getByText("Work mail stops at 08:36.").isVisible(), "the detail column does not name the stopped account")
+      if (app.size === "desktop") ensure(await page.getByRole("region", { name: "Mail: nothing open" }).getByText("Work mail stops at 8:36.").isVisible(), "the detail column does not name the stopped account")
       // Desktop / 05: the sidebar's Work row and its sync-problem mark are in sight, inside the scrolling middle.
       if (app.size === "desktop") {
         const work = sidebar(page).getByRole("radio", { name: "Work, sync problem", exact: true })
@@ -2435,13 +2435,13 @@ export const scenes = [
       const { page } = app
       const empty = page.getByRole("region", { name: "Mail", exact: true }).locator('[data-slot="empty"]')
       const words = await empty.innerText()
-      ensure(/INBOX ZERO · 09:16/i.test(words) && /Nothing left today\./.test(words), "the empty Inbox is not INBOX ZERO · 09:16, Nothing left today.")
+      ensure(/INBOX ZERO · 9:16/i.test(words) && /Nothing left today\./.test(words), "the empty Inbox is not INBOX ZERO · 9:16, Nothing left today.")
       ensure(/Snoozed mail comes back at 8:00\sAM tomorrow\./.test(words), "the empty Inbox does not say when snoozed mail comes back")
       ensure(!/handled/.test(words), "the empty Inbox counts handled mail, which the core does not know (W1)")
       ensure(await empty.getByRole("button", { name: "Open archive", exact: true }).isVisible(), "the empty Inbox has no Open archive")
       if (app.size === "desktop") {
         const beside = page.getByRole("region", { name: "Mail: nothing open" })
-        ensure(/SNOOZED · BACK AT FRI 08:00\s*2/i.test(await beside.innerText()), "the detail column does not list the snoozed mail")
+        ensure(/SNOOZED · BACK AT FRI 8:00 AM\s*2/i.test(await beside.innerText()), "the detail column does not list the snoozed mail")
         ensure((await beside.getByRole("listitem").count()) === 2, "the detail column does not list both snoozed conversations")
       }
     },

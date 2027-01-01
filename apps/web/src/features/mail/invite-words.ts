@@ -6,6 +6,8 @@ import { toast, useAppFrame } from "@unicron/ui"
 import { useCollections, useMailAction } from "@/core/queries"
 import type { Invite, InviteResponse } from "@/core/types"
 
+import { dayDate, fullTime, timeRange } from "@/lib/when"
+
 import { fromSecs } from "../calendar/dates"
 
 /**
@@ -17,22 +19,16 @@ import { fromSecs } from "../calendar/dates"
 /** A failed action in the server's words. */
 export const fail = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-const two = (n: number) => String(n).padStart(2, "0")
-export const clock = (s: number) => {
-  const d = fromSecs(s)
-  return `${two(d.getHours())}:${two(d.getMinutes())}`
-}
-/** A day as the frames write it in a mono line: `Wed 11.18`. */
-export const folio = (s: number) => {
-  const d = fromSecs(s)
-  return `${d.toLocaleDateString(undefined, { weekday: "short" })} ${two(d.getMonth() + 1)}.${two(d.getDate())}`
-}
-/** When, as the frames write it: `Wed 11.18 · 16:30 – 17:15`; without the day, the hours alone. */
+export const clock = (s: number) => fullTime(fromSecs(s))
+/** A day in a line of facts: `Wed, Nov 18`. */
+export const folio = (s: number) => dayDate(fromSecs(s))
+/** When: `Wed, Nov 18 · 4:30 – 5:15 PM`; without the day, the hours alone. */
 export const inviteTime = (start: number, end: number, allDay: boolean, day = true) => {
-  const hours = allDay ? "All day" : `${clock(start)} – ${clock(end)}`
+  const a = fromSecs(start)
+  const b = fromSecs(end)
+  const hours = allDay ? "All day" : a.toDateString() === b.toDateString() ? timeRange(a, b) : `${clock(start)} – ${folio(end)}, ${clock(end)}`
   return day ? `${folio(start)} · ${hours}` : hours
 }
-
 
 /** Field Rows stack their label over the value on a phone (brief 4.0). */
 export const useRowSize = () => (useAppFrame().phone ? "stacked" : "default")
@@ -89,7 +85,7 @@ export function useInviteAnswer(invite: Invite, messageId: string, accountId: st
 export const waitsForAnswer = (invite: Invite | null | undefined): invite is Invite =>
   !!invite && invite.method === "request" && !invite.outdated && (!invite.myStatus || invite.myStatus === "needs-action")
 
-/** The block's body: "{title}, 16:30 – 17:15, {location}". */
+/** The block's body: "{title}, 4:30 – 5:15 PM, {location}". */
 export function inviteLine(invite: Invite) {
   const hours = invite.start != null && invite.end != null ? inviteTime(invite.start, invite.end, invite.allDay, false) : null
   return [invite.title || "(no title)", hours, invite.location].filter(Boolean).join(", ")

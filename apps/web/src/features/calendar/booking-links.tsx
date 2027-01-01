@@ -33,13 +33,14 @@ import { useConfirm } from "@/lib/confirm"
 import { useCopy } from "@/lib/copy"
 import { useLeaveGuard } from "@/lib/leave-guard"
 import { calendarSwatches, swatchSquare } from "@/lib/swatches"
+import { timeRange } from "@/lib/when"
 
 import { BookingPage } from "../booking/page"
 import { bookingOverline, closeBooking, editBookingLink, newBookingLink, openBookingLink, previewBookingLink, useBooking } from "./booking-store"
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const two = (n: number) => String(n).padStart(2, "0")
-/** Minutes after midnight as the clock writes them: `09:00`. */
+/** Minutes after midnight as a time field holds them: `09:00`. */
 const hhmm = (m: number) => `${two(Math.floor(m / 60))}:${two(m % 60)}`
 const minutesOf = (v: string) => {
   const [h, m] = v.split(":").map(Number)
@@ -49,9 +50,9 @@ const minutesOf = (v: string) => {
 const urlOf = (l: BookingLink) => `${location.origin}/book/${l.token}`
 /** "30 min", "1 h 30 min". */
 const length = (m: number) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`)
-/** The hours a link offers, as a row's mono line writes them: `09:00 – 17:00`. */
-const hours = (l: BookingLinkInput) => `${hhmm(l.dayStart)} – ${hhmm(l.dayEnd)}`
-/** A row's mono detail (brief C7): `30 MIN · WEEKDAYS · 09:00 – 17:00`; the line sets the capitals. */
+/** The hours a link offers, `9:00 AM – 5:00 PM`. */
+const hours = (l: BookingLinkInput) => timeRange(new Date(2026, 0, 1, 0, l.dayStart), new Date(2026, 0, 1, 0, l.dayEnd))
+/** A row's detail (brief C7): `30 min · Weekdays · 9:00 AM – 5:00 PM`. */
 const detailLine = (l: BookingLinkInput) => [length(l.minutes), l.weekdaysOnly ? "Weekdays" : "Every day", hours(l)].join(" · ")
 
 /**

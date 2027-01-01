@@ -2,7 +2,6 @@ import { useRef, type KeyboardEvent } from "react"
 
 import { addDays, fmt, sameDay } from "./dates"
 
-const pad = (n: number) => String(n).padStart(2, "0")
 
 /**
  * The week strip (ADR-0098; brief C1, Mobile / 08): seven cells of a mono
@@ -59,7 +58,7 @@ export function WeekStrip({ start, picked, today, onPick, count }: { start: Date
               {d.toLocaleDateString(undefined, { weekday: "narrow" })}
             </span>
             <span className="type-subtitle" aria-hidden>
-              {pad(d.getDate())}
+              {d.getDate()}
             </span>
           </div>
         )

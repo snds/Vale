@@ -145,7 +145,7 @@ export function WeekDayHead({ day, today }: { day: Date; today: Date }) {
         {day.toLocaleDateString(undefined, { weekday: "short" })}
       </span>
       <span className="type-number-index" aria-hidden>
-        {String(day.getDate()).padStart(2, "0")}
+        {day.getDate()}
       </span>
     </h3>
   )
@@ -202,7 +202,7 @@ export function PhoneWeek({ days, today, occurrences, ctx, loading }: { days: Da
     <div className="flex flex-col gap-6" data-slot="week-sections">
       {days.map((d) => {
         const list = dayOrder(eventsOn(occurrences, d))
-        const name = `${d.toLocaleDateString(undefined, { weekday: "short" })} ${String(d.getDate()).padStart(2, "0")}`
+        const name = `${d.toLocaleDateString(undefined, { weekday: "short" })} ${d.getDate()}`
         return (
           <CardSection key={d.toDateString()} title={sameDay(d, today) ? `${name} · Today` : name} count={list.length} loading={loading} empty={list.length === 0}>
             {list.map((o) => (
