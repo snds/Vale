@@ -27,6 +27,7 @@ import {
 import { useAccounts, useCollections, usePimAction } from "@/core/queries"
 import type { Collection, EventInput, Repeat } from "@/core/types"
 import { useLeaveGuard } from "@/lib/leave-guard"
+import { useFieldCheck } from "@/lib/field-check"
 import { meetingLink } from "@/lib/meeting-info"
 import { calendarSwatches, swatchSquare } from "@/lib/swatches"
 
@@ -160,7 +161,7 @@ function EventForm({ state, onDone }: { state: EventEditorState; onDone: () => v
   const calendarId = chosen || writable[0]?.id || ""
   const calendar = calendars.find((c) => c.id === calendarId)
   const [error, setError] = useState<string | null>(null)
-  const [titleError, setTitleError] = useState(false)
+  const fields = useFieldCheck({ title: !title.trim() && "Give the event a title." })
   // Quick add reads the title until a time is changed by hand (brief C4).
   const [timesByHand, setTimesByHand] = useState(false)
   // Closing asks first once a value differs from when the form opened (ADR-0087).
@@ -196,8 +197,8 @@ function EventForm({ state, onDone }: { state: EventEditorState; onDone: () => v
 
   const submit = async () => {
     setError(null)
-    if (!title.trim()) return setTitleError(true)
-    if (!calendarId) return
+    // No calendar to save in already says so at the top; the form puts focus there.
+    if (!fields.check() || !calendarId) return
     // A guest that is not an address: the field says so; nothing is saved until it is fixed or removed.
     if (!guestOf && !single && hasWrongAddress(guests)) return
     const input: EventInput = {
@@ -266,6 +267,7 @@ function EventForm({ state, onDone }: { state: EventEditorState; onDone: () => v
         {notice && <Banner size="compact" tone="info" body={notice} />}
         {noCalendar && (
           <Banner
+            data-problem=""
             size="compact"
             tone="critical"
             title="No calendar you can write to."
@@ -287,12 +289,9 @@ function EventForm({ state, onDone }: { state: EventEditorState; onDone: () => v
         <TextField
           label="Title"
           value={title}
-          onChange={(ev) => {
-            setTitle(ev.target.value)
-            setTitleError(false)
-          }}
+          onChange={(ev) => setTitle(ev.target.value)}
           data-form-focus=""
-          error={titleError ? "Give the event a title." : undefined}
+          error={fields.error("title")}
           helper={
             read ? (
               <span className="flex flex-wrap items-center gap-x-2" data-slot="quick-read">

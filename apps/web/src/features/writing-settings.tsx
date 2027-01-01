@@ -12,6 +12,7 @@ import { htmlToText } from "@/features/mail/rich-text"
 import { useRowSize } from "@/features/settings/row-size"
 import { SettingBlock } from "@/features/settings/setting-block"
 import { useLeaveGuard } from "@/lib/leave-guard"
+import { useFieldCheck } from "@/lib/field-check"
 
 const said = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -140,6 +141,7 @@ function TemplateForm({ template, onDone }: { template: Template | null; onDone:
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const editor = useRichEditor({ html: template?.html ?? "", placeholder: "Write the template", focusFirst: false, label: "Template text", compact: true })
+  const fields = useFieldCheck({ name: !name.trim() && "Give the template a name." })
   const text = () => (editor.isEmpty ? "" : editor.getHTML())
   const [opened] = useState(text)
   useLeaveGuard(() => name !== (template?.name ?? "") || subject !== (template?.subject ?? "") || text() !== opened)
@@ -147,9 +149,10 @@ function TemplateForm({ template, onDone }: { template: Template | null; onDone:
     <FormLayerForm
       overline={template ? "Template" : "New template"}
       title={name.trim() || (template ? "Template" : "New template")}
-      primary={{ label: "Save template", disabled: !name.trim(), loading: saving }}
+      primary={{ label: "Save template", loading: saving }}
       error={error}
       onSubmit={async () => {
+        if (!fields.check()) return
         setSaving(true)
         setError(null)
         try {
@@ -162,7 +165,7 @@ function TemplateForm({ template, onDone }: { template: Template | null; onDone:
         }
       }}
     >
-      <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} data-form-focus="" />
+      <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} data-form-focus="" error={fields.error("name")} />
       <TextField label="Subject" helper="Fills an empty subject." value={subject} onChange={(e) => setSubject(e.target.value)} />
       <RichEditor editor={editor} label="Text" bar={<FormatBar editor={editor} />} />
     </FormLayerForm>

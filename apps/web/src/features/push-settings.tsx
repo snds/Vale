@@ -7,6 +7,7 @@ import type { PushAccount, PushMode, PushSettings, PushSettingsInput } from "@/c
 import { useSettingSave } from "@/features/settings/save"
 import { SaveFailed } from "@/features/settings/save-failed"
 import { SettingBlock } from "@/features/settings/setting-block"
+import { NOT_WEB_ADDRESS, focusFirstProblem, isWebAddress, useFieldCheck } from "@/lib/field-check"
 
 const GUIDE = "https://github.com/snds/Vale/blob/main/tools/push-relay/README.md"
 
@@ -94,13 +95,20 @@ function RelayForm({ data, onSave }: { data: PushSettings; onSave: (v: { relayUr
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const saved = data.mode === "relay"
+  const fields = useFieldCheck({
+    url: !url.trim() ? "Enter the relay's address." : !isWebAddress(url) && NOT_WEB_ADDRESS,
+    token: !saved && !token.trim() && "Enter the relay token.",
+    endpoint: !!endpoint.trim() && !isWebAddress(endpoint) && NOT_WEB_ADDRESS,
+  })
   return (
     <SettingBlock title="Relay">
       <form
         aria-label="Relay"
+        noValidate
         className="flex flex-col gap-4 pt-4"
         onSubmit={async (e) => {
           e.preventDefault()
+          if (!fields.check()) return focusFirstProblem(e.currentTarget)
           setSaving(true)
           setError(null)
           try {
@@ -118,7 +126,7 @@ function RelayForm({ data, onSave }: { data: PushSettings; onSave: (v: { relayUr
           type="url"
           inputMode="url"
           autoCapitalize="none"
-          required
+          error={fields.error("url")}
           placeholder="https://relay.example.com"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
@@ -135,7 +143,7 @@ function RelayForm({ data, onSave }: { data: PushSettings; onSave: (v: { relayUr
           label="Relay token"
           type="password"
           autoComplete="off"
-          required={!saved}
+          error={fields.error("token")}
           value={token}
           onChange={(e) => setToken(e.target.value)}
           helper={saved ? "Saved. Leave empty to keep it." : "The RELAY_TOKEN you set on the relay. Kept in this device's keychain."}
@@ -146,6 +154,7 @@ function RelayForm({ data, onSave }: { data: PushSettings; onSave: (v: { relayUr
             type="url"
             inputMode="url"
             autoCapitalize="none"
+            error={fields.error("endpoint")}
             placeholder="https://ntfy.sh/your-private-topic"
             value={endpoint}
             onChange={(e) => setEndpoint(e.target.value)}
@@ -154,7 +163,7 @@ function RelayForm({ data, onSave }: { data: PushSettings; onSave: (v: { relayUr
         )}
         {error && <Banner size="compact" tone="critical" body={error} />}
         <div className="flex">
-          <Button type="submit" loading={saving} disabled={!url.trim()}>
+          <Button type="submit" loading={saving}>
             {saved ? "Save" : "Connect to relay"}
           </Button>
         </div>

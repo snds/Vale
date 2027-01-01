@@ -1,5 +1,5 @@
 // Settings (ADR-0104): the page on unicron's SettingsFrame, each section the demo shows, Accounts.
-import { area, button, ensure, formatBar, formLayer, formPrimary, press, settingsButton, sidebar, toastGone } from "./helpers.mjs"
+import { area, button, ensure, ensureMarks, formatBar, formLayer, formPrimary, press, settingsButton, sidebar, toastGone } from "./helpers.mjs"
 import { calendarHours, calendarView } from "./calendar.mjs"
 
 /** The list of sections: the frame's own nav. */
@@ -353,12 +353,12 @@ export const scenes = [
       await press(app, region(page, "Templates").getByRole("button", { name: "New template", exact: true }))
       const form = page.getByRole("dialog", { name: /New template/ })
       ensure(await form.getByText("Fills an empty subject.").isVisible(), "SUBJECT has no helper")
-      ensure(await formPrimary(form, "Save template").isDisabled(), "SAVE TEMPLATE works without a name")
+      await ensureMarks(app, form, formPrimary(form, "Save template"), form.getByRole("textbox", { name: "Name" }), "Give the template a name.")
       await form.getByRole("textbox", { name: "Name" }).fill("Invoice reminder")
       await form.getByRole("textbox", { name: "Subject" }).fill("Invoice 0142 is due Friday")
       await form.getByRole("textbox", { name: "Template text" }).click()
       await page.keyboard.type("Hi, a quick note that invoice 0142 is due on Friday. Thanks for sorting it.")
-      ensure(await formPrimary(form, "Save template").isEnabled(), "SAVE TEMPLATE stays off with a name")
+      ensure(!(await form.getByText("Give the template a name.").count()), "NAME stays marked with a name in it")
       await page.mouse.move(0, 0)
     },
   },
@@ -767,6 +767,7 @@ export const scenes = [
       const connection = () => page.getByRole("group", { name: "Connection" })
       ensure(/Add your API key first\./i.test(await connection().textContent()), "the connection does not ask for the key first")
       const key = page.getByRole("form", { name: "API key" })
+      await ensureMarks(app, key, key.getByRole("button", { name: "Save", exact: true }), key.getByLabel("API key"), "Paste the key first.")
       await key.getByLabel("API key").fill("sk-ant-api03-demo-key-0042")
       await press(app, key.getByRole("button", { name: "Save", exact: true }))
       const saved = page.getByRole("group", { name: "API key" })
@@ -964,6 +965,9 @@ export const scenes = [
       const choices = () => page.getByRole("radiogroup", { name: "How new mail reaches this phone" })
       await press(app, choices().getByRole("radio", { name: "Instant, through your relay" }))
       const form = page.getByRole("form", { name: "Relay" })
+      const connect = form.getByRole("button", { name: "Connect to relay", exact: true })
+      await ensureMarks(app, form, connect, form.getByRole("textbox", { name: "Relay address" }), "Enter the relay's address.")
+      ensure(await form.getByText("Enter the relay token.").isVisible(), "the empty token is not marked too")
       await form.getByRole("textbox", { name: "Relay address" }).fill("https://push.ash-home.example")
       await form.getByLabel("Relay token").fill("relay-token-from-the-demo-0042")
       await form.getByRole("textbox", { name: "UnifiedPush address" }).fill("https://ntfy.sh/vale-ash-7f3k")

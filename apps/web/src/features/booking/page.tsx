@@ -21,6 +21,7 @@ import {
 import { visitorBook, visitorBooking, visitorChange, visitorManaged } from "@/core/client"
 import type { Booked, ManagedBooking, TimeSlot } from "@/core/types"
 import { useConfirm } from "@/lib/confirm"
+import { NOT_EMAIL, focusFirstProblem, isEmail, useFieldCheck } from "@/lib/field-check"
 import { useCopy } from "@/lib/copy"
 
 import { clock, folio, fromSecs, hoursOf } from "../calendar/dates"
@@ -111,7 +112,7 @@ function Inactive({ overline }: { overline: string }) {
  * mono label per day, its times under it. The arrow keys run through every
  * time; each time's name says its day.
  */
-function Times({ label, slots, value, onPick }: { label: string; slots: TimeSlot[]; value: number | null; onPick: (s: TimeSlot) => void }) {
+function Times({ label, slots, value, onPick, error }: { label: string; slots: TimeSlot[]; value: number | null; onPick: (s: TimeSlot) => void; /** What the form's check says: no time is picked. */ error?: string }) {
   // A phone shows the first three days, then MORE DAYS (Vale 56): seven days of chips make a very long page.
   const phone = useAppFrame().phone
   const [allDays, setAllDays] = useState(false)
@@ -120,7 +121,13 @@ function Times({ label, slots, value, onPick }: { label: string; slots: TimeSlot
   const shown = phone && !allDays ? days.slice(0, Math.max(PHONE_DAYS, pickedDay + 1)) : days
   return (
     <>
+    {error && (
+      <p role="alert" className="type-caption text-critical-text">
+        {error}
+      </p>
+    )}
     <FilterChipGroup
+      data-problem={error ? "" : undefined}
       type="single"
       label={label}
       value={value === null ? null : String(value)}
@@ -215,8 +222,13 @@ function BookForm({ token, slots, preview, onBooked, onTaken }: { token: string;
   }, [wasTaken])
   // A time that has gone since the times reloaded is no longer picked.
   const picked = pick !== null && slots.some((s) => s.start === pick) ? pick : null
+  const fields = useFieldCheck({
+    time: picked === null && "Pick a time.",
+    name: !name.trim() && "Add your name.",
+    email: !email.trim() ? "Add your email address." : !isEmail(email) && NOT_EMAIL,
+  })
   const submit = async () => {
-    if (picked === null) return
+    if (!fields.check() || picked === null) return
     setBusy(true)
     setProblem(null)
     setWasTaken(false)
@@ -240,26 +252,28 @@ function BookForm({ token, slots, preview, onBooked, onTaken }: { token: string;
     <form
       className="flex flex-col gap-8"
       aria-label="Book a time"
+      noValidate
       onSubmit={(e) => {
         e.preventDefault()
         void submit()
+        focusFirstProblem(e.currentTarget)
       }}
     >
       <section ref={times} className="flex scroll-mt-4 flex-col gap-4" aria-label="Free times">
         <SectionHeader title="Free times" />
         {wasTaken && <Banner size="compact" tone="critical" body="That time was just taken. Pick another." />}
         <p className="type-caption text-text-secondary">Times are in your time zone ({zoneName()}).</p>
-        <Times label="Free times" slots={slots} value={picked} onPick={(s) => setPick(s.start)} />
+        <Times label="Free times" slots={slots} value={picked} onPick={(s) => setPick(s.start)} error={fields.error("time")} />
       </section>
       <section className="flex flex-col gap-4" aria-label="Your details">
         <SectionHeader title="Your details" />
-        <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required error={problem?.field === "name" ? problem.text : undefined} />
-        <TextField label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required error={problem?.field === "email" ? problem.text : undefined} />
+        <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" error={fields.error("name") ?? (problem?.field === "name" ? problem.text : undefined)} />
+        <TextField label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" error={fields.error("email") ?? (problem?.field === "email" ? problem.text : undefined)} />
         <TextField multiline minRows={3} label="Note" helper="Optional." value={note} onChange={(e) => setNote(e.target.value)} />
       </section>
       {problem && !problem.field && <Banner size="compact" tone="critical" body={problem.text} />}
       <div className="flex">
-        <Button type="submit" block={phone} loading={busy} disabled={picked === null} disabledReason={picked === null ? "Pick a time first." : undefined}>
+        <Button type="submit" block={phone} loading={busy}>
           {preview ? "Book (preview)" : "Book"}
         </Button>
       </div>
@@ -341,8 +355,10 @@ function Manage({ token, code, data, refetch }: { token: string; code: string; d
   const picked = pick !== null && data.slots.some((s) => s.start === pick) ? pick : null
   const size = phone ? "stacked" : "default"
 
+  const newTimes = useRef<HTMLElement>(null)
+  const fields = useFieldCheck({ time: picked === null && "Pick a time." })
   const move = async () => {
-    if (picked === null) return
+    if (!fields.check() || picked === null) return newTimes.current ? focusFirstProblem(newTimes.current) : undefined
     setBusy(true)
     setProblem(null)
     setWasTaken(false)
@@ -351,6 +367,7 @@ function Manage({ token, code, data, refetch }: { token: string; code: string; d
       setMoved(`Moved to ${spoken(b.start, b.end)}.`)
       setMoving(false)
       setPick(null)
+      fields.reset()
       await refetch()
     } catch (e) {
       if (taken(e)) {
@@ -380,23 +397,23 @@ function Manage({ token, code, data, refetch }: { token: string; code: string; d
   else if (data.past) actions = <p className="type-body text-text-secondary">This booking has started, so it can't be changed here.</p>
   else if (moving)
     actions = (
-      <section className="flex flex-col gap-4" aria-label="New times">
+      <section ref={newTimes} className="flex flex-col gap-4" aria-label="New times">
         <SectionHeader title="New times" />
         {wasTaken && <Banner size="compact" tone="critical" body="That time was just taken. Pick another." />}
         {data.slots.length ? (
           <>
             <p className="type-caption text-text-secondary">In your time zone ({zoneName()}).</p>
-            <Times label="New times" slots={data.slots} value={picked} onPick={(s) => setPick(s.start)} />
+            <Times label="New times" slots={data.slots} value={picked} onPick={(s) => setPick(s.start)} error={fields.error("time")} />
           </>
         ) : (
           <p className="type-body text-text-secondary">No other free times right now.</p>
         )}
         {problem && <Banner size="compact" tone="critical" body={problem} />}
         <div className="flex flex-wrap items-center gap-2">
-          <Button block={phone} loading={busy} disabled={picked === null} disabledReason={picked === null && data.slots.length ? "Pick a time first." : undefined} onClick={() => void move()}>
+          <Button block={phone} loading={busy} disabled={!data.slots.length} onClick={() => void move()}>
             Move
           </Button>
-          <Button variant="ghost" onClick={() => (setMoving(false), setPick(null), setWasTaken(false))} disabled={busy}>
+          <Button variant="ghost" onClick={() => (setMoving(false), setPick(null), setWasTaken(false), fields.reset())} disabled={busy}>
             Keep the current time
           </Button>
         </div>

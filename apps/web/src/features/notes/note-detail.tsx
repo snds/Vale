@@ -35,6 +35,7 @@ import { useNowSecs } from "@/hooks/use-now"
 import { reminderLabel } from "@/lib/time"
 import { copyText } from "@/lib/copy"
 import { useConfirm } from "@/lib/confirm"
+import { focusFirstProblem, useFieldCheck } from "@/lib/field-check"
 
 import { titleAndSnippet } from "@/core/demo-notes"
 
@@ -633,16 +634,19 @@ function TagButton({ tags, onAdd }: { tags: string[]; onAdd: (tag: string) => vo
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState("")
   const { data: known = [] } = useNoteTags()
+  const tag = typed.trim().replace(/^#+/, "")
+  const fields = useFieldCheck({ tag: !tag && "Type a tag." })
+  const change = (next: boolean) => (setOpen(next), fields.reset())
   const add = () => {
-    const t = typed.trim().replace(/^#+/, "")
+    if (!fields.check()) return
     setTyped("")
-    setOpen(false)
-    if (t && !tags.some((x) => x.toLowerCase() === t.toLowerCase())) onAdd(t)
+    change(false)
+    if (!tags.some((x) => x.toLowerCase() === tag.toLowerCase())) onAdd(tag)
   }
   return (
     <AdaptivePopover
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={change}
       title="Tag"
       align="start"
       trigger={
@@ -656,9 +660,10 @@ function TagButton({ tags, onAdd }: { tags: string[]; onAdd: (tag: string) => vo
         onSubmit={(e) => {
           e.preventDefault()
           add()
+          focusFirstProblem(e.currentTarget)
         }}
       >
-        <TextField label="Tag" placeholder="trip" value={typed} onChange={(e) => setTyped(e.target.value)} list="note-tags" autoComplete="off" />
+        <TextField label="Tag" placeholder="trip" value={typed} onChange={(e) => setTyped(e.target.value)} list="note-tags" autoComplete="off" error={fields.error("tag")} />
         <datalist id="note-tags">
           {known
             .filter((k) => !tags.includes(k.tag))
@@ -667,7 +672,7 @@ function TagButton({ tags, onAdd }: { tags: string[]; onAdd: (tag: string) => vo
             ))}
         </datalist>
         <div className="flex justify-end">
-          <Button type="submit" disabled={!typed.trim()}>
+          <Button type="submit">
             Add tag
           </Button>
         </div>

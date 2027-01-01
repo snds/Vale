@@ -117,6 +117,18 @@ export const closeForm = async (app) => {
   await app.settle()
   if (await discardQuestion(app.page).count()) await press(app, discardQuestion(app.page).getByRole("button", { name: "Discard", exact: true }))
 }
+/**
+ * A form's main button stays on (ADR-0130). Pressing it with something missing marks the field: `words`
+ * under it, and focus in `field`. `form` stays open.
+ */
+export const ensureMarks = async (app, form, primary, field, words) => {
+  ensure((await primary.isEnabled()) && (await primary.getAttribute("aria-disabled")) !== "true", `the main button is off, instead of saying “${words}”`)
+  await press(app, primary)
+  ensure(await form.getByText(words, { exact: true }).isVisible(), `pressing the main button does not say “${words}”`)
+  ensure((await field.getAttribute("aria-invalid")) === "true", `the field of “${words}” is not marked`)
+  await field.evaluate((el) => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(el)))))
+  ensure(await field.evaluate((el) => el === document.activeElement), `focus is not in the field of “${words}”`)
+}
 /** The primary of a form in the form layer: its footer's last button on a desktop, the top row's float button on a phone. */
 export const formPrimary = (form, name) => form.getByRole("button", { name, exact: true })
 

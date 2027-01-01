@@ -6,6 +6,7 @@ import { AdaptiveMenu, AdaptiveMenuRadioGroup, AdaptiveMenuRadioItem, Button, Ch
 import { useNoteAction, useNoteTags } from "@/core/queries"
 import type { NoteFolder, NoteFolderInput } from "@/core/types"
 import { useLeaveGuard } from "@/lib/leave-guard"
+import { useFieldCheck } from "@/lib/field-check"
 
 import { useNoteFolderEditor } from "./open-note-folder"
 import { SwatchChoice } from "./swatch-picker"
@@ -71,8 +72,10 @@ function NoteFolderForm({ folder, onDone }: { folder?: NoteFolder; onDone: (pick
   const inUse = tags.map((t) => `#${t.tag}`).join(", ")
 
   const [error, setError] = useState<string | null>(null)
+  const fields = useFieldCheck({ name: !name.trim() && "Give the folder a name." })
   const submit = async () => {
     setError(null)
+    if (!fields.check()) return
     try {
       const f = await save.mutateAsync({ id: folder?.id ?? null, input: { name, tags: picked, words: words.trim() || null, linked, color, hasReminder, hasOpenTasks } })
       // Toasts name the thing, with no full stop (cross-app decisions §12).
@@ -128,7 +131,7 @@ function NoteFolderForm({ folder, onDone }: { folder?: NoteFolder; onDone: (pick
       }
     >
       <p className="type-caption text-support-foreground">Notes join and leave as you write. They must match everything you fill in.</p>
-      <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} data-form-focus="" />
+      <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} data-form-focus="" error={fields.error("name")} />
       <ChipField
         label="Has any of these tags"
         value={picked}

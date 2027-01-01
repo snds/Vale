@@ -7,6 +7,7 @@ import { gatewayMe, getCoreClient, isDesktopApp, isMember, signOutOfGateway } fr
 import { useAccounts, useCore } from "@/core/queries"
 import type { Account, AccountConfig, DavConfig, JmapConfig, OAuthIssuer, Provider, Security, ServerConfig } from "@/core/types"
 import { useConfirm } from "@/lib/confirm"
+import { NOT_EMAIL, NOT_WEB_ADDRESS, focusFirstProblem, isEmail, isWebAddress, useFieldCheck } from "@/lib/field-check"
 import { fullTime } from "@/lib/when"
 
 import { OAuthSignIn } from "./oauth-sign-in"
@@ -416,13 +417,13 @@ const SECURITY: { value: Security; label: string }[] = [
 ]
 
 /** A server's three fields, under its header: SERVER · PORT · SECURITY (brief X8). */
-function ServerFields({ label, value, onChange, idPrefix }: { label: string; value: ServerConfig; onChange: (v: ServerConfig) => void; idPrefix: string }) {
+function ServerFields({ label, value, onChange, idPrefix, hostError, portError }: { label: string; value: ServerConfig; onChange: (v: ServerConfig) => void; idPrefix: string; hostError?: string; portError?: string }) {
   return (
     <section aria-label={label} className="flex flex-col gap-4">
       <SectionHeader title={label} level={3} />
       <div className="grid grid-cols-[1fr_6rem] gap-4">
-        <TextField label="Server" placeholder="mail.example.com" value={value.host} onChange={(e) => onChange({ ...value, host: e.target.value.trim() })} id={`${idPrefix}-host`} autoCapitalize="none" autoComplete="off" />
-        <TextField label="Port" inputMode="numeric" value={value.port} onChange={(e) => onChange({ ...value, port: Number(e.target.value.replace(/\D/g, "")) || 0 })} id={`${idPrefix}-port`} />
+        <TextField label="Server" placeholder="mail.example.com" value={value.host} onChange={(e) => onChange({ ...value, host: e.target.value.trim() })} id={`${idPrefix}-host`} error={hostError} autoCapitalize="none" autoComplete="off" />
+        <TextField label="Port" inputMode="numeric" value={value.port} onChange={(e) => onChange({ ...value, port: Number(e.target.value.replace(/\D/g, "")) || 0 })} id={`${idPrefix}-port`} error={portError} />
       </div>
       <Field>
         <FieldLabel htmlFor={`${idPrefix}-security`}>Security</FieldLabel>
@@ -493,22 +494,42 @@ function AddAccountForm({ preset, onAdded }: { preset: Preset; onAdded: (a: Acco
     },
   })
   const separateDav = typeof preset.dav === "object" && preset.dav.separateSecret
+  const servers = custom === "imap"
+  const fields = useFieldCheck({
+    address: !address.trim() ? "Enter your email address." : !isEmail(address) && NOT_EMAIL,
+    session: custom === "jmap" && (!sessionUrl.trim() ? "Enter the session URL." : !isWebAddress(sessionUrl) && NOT_WEB_ADDRESS),
+    password: !password && `Enter the ${preset.passwordLabel.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}.`,
+    imapHost: servers && !imap.host && "Enter the server.",
+    imapPort: servers && !imap.port && "Enter it.",
+    smtpHost: servers && !smtp.host && "Enter the server.",
+    smtpPort: servers && !smtp.port && "Enter it.",
+    ...davProblems(calendarUrl, contactsUrl),
+  })
 
   return (
-    <form aria-label={title} onSubmit={(e) => (e.preventDefault(), add.mutate())} className="flex flex-1 flex-col gap-8">
+    <form
+      aria-label={title}
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (fields.check()) add.mutate()
+        else focusFirstProblem(e.currentTarget)
+      }}
+      className="flex flex-1 flex-col gap-8"
+    >
       <AccountFormTop title={title} />
       <div className="flex flex-col gap-4">
-        <TextField id="acct-address" label="Email address" type="email" required autoComplete="email" autoCapitalize="none" value={address} onChange={(e) => setAddress(e.target.value)} />
+        <TextField id="acct-address" label="Email address" type="email" error={fields.error("address")} autoComplete="email" autoCapitalize="none" value={address} onChange={(e) => setAddress(e.target.value)} />
         <TextField id="acct-name" label="Name on sent mail" placeholder="Your name" autoComplete="name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
         {custom === "jmap" && (
-          <TextField id="acct-session" label="Session URL" type="url" required placeholder="https://mail.example.com/jmap/session" helper="Often https://your-server/.well-known/jmap" autoCapitalize="none" value={sessionUrl} onChange={(e) => setSessionUrl(e.target.value)} />
+          <TextField id="acct-session" label="Session URL" type="url" error={fields.error("session")} placeholder="https://mail.example.com/jmap/session" helper="Often https://your-server/.well-known/jmap" autoCapitalize="none" value={sessionUrl} onChange={(e) => setSessionUrl(e.target.value)} />
         )}
         {custom && <TextField id="acct-user" label="Username" placeholder="Usually your email address" autoCapitalize="none" value={username} onChange={(e) => setUsername(e.target.value)} />}
         <TextField
           id="acct-password"
           label={preset.passwordLabel}
           type="password"
-          required
+          error={fields.error("password")}
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -517,8 +538,8 @@ function AddAccountForm({ preset, onAdded }: { preset: Preset; onAdded: (a: Acco
       </div>
       {custom === "imap" && (
         <>
-          <ServerFields label="Incoming (IMAP)" value={imap} onChange={setImap} idPrefix="imap" />
-          <ServerFields label="Outgoing (SMTP)" value={smtp} onChange={setSmtp} idPrefix="smtp" />
+          <ServerFields label="Incoming (IMAP)" value={imap} onChange={setImap} idPrefix="imap" hostError={fields.error("imapHost")} portError={fields.error("imapPort")} />
+          <ServerFields label="Outgoing (SMTP)" value={smtp} onChange={setSmtp} idPrefix="smtp" hostError={fields.error("smtpHost")} portError={fields.error("smtpPort")} />
         </>
       )}
       {(separateDav || preset.dav === "ask") && (
@@ -535,7 +556,7 @@ function AddAccountForm({ preset, onAdded }: { preset: Preset; onAdded: (a: Acco
               helper={preset.davPasswordHelp && <Help {...preset.davPasswordHelp} />}
             />
           ) : (
-            <DavUrlFields calendarUrl={calendarUrl} setCalendarUrl={setCalendarUrl} contactsUrl={contactsUrl} setContactsUrl={setContactsUrl} />
+            <DavUrlFields calendarUrl={calendarUrl} setCalendarUrl={setCalendarUrl} contactsUrl={contactsUrl} setContactsUrl={setContactsUrl} calendarError={fields.error("calendarUrl")} contactsError={fields.error("contactsUrl")} />
           )}
         </section>
       )}
@@ -567,7 +588,27 @@ function davFor(preset: Preset, calendarUrl: string, contactsUrl: string, davPas
   return preset.dav.separateSecret && !davPassword ? null : preset.dav
 }
 
-function DavUrlFields({ calendarUrl, setCalendarUrl, contactsUrl, setContactsUrl }: { calendarUrl: string; setCalendarUrl: (v: string) => void; contactsUrl: string; setContactsUrl: (v: string) => void }) {
+/** A typed calendar or contacts server that is not a web address. Empty is fine: both are optional here. */
+const davProblems = (calendarUrl: string, contactsUrl: string) => ({
+  calendarUrl: !!calendarUrl.trim() && !isWebAddress(calendarUrl) && NOT_WEB_ADDRESS,
+  contactsUrl: !!contactsUrl.trim() && !isWebAddress(contactsUrl) && NOT_WEB_ADDRESS,
+})
+
+function DavUrlFields({
+  calendarUrl,
+  setCalendarUrl,
+  contactsUrl,
+  setContactsUrl,
+  calendarError,
+  contactsError,
+}: {
+  calendarUrl: string
+  setCalendarUrl: (v: string) => void
+  contactsUrl: string
+  setContactsUrl: (v: string) => void
+  calendarError?: string
+  contactsError?: string
+}) {
   return (
     <>
       <TextField
@@ -576,11 +617,12 @@ function DavUrlFields({ calendarUrl, setCalendarUrl, contactsUrl, setContactsUrl
         type="url"
         placeholder="https://dav.example.com/"
         helper="Optional. The server address is enough; we find your calendars from there."
+        error={calendarError}
         autoCapitalize="none"
         value={calendarUrl}
         onChange={(e) => setCalendarUrl(e.target.value)}
       />
-      <TextField id="acct-carddav" label="Contacts server (CardDAV)" type="url" placeholder="https://dav.example.com/" autoCapitalize="none" value={contactsUrl} onChange={(e) => setContactsUrl(e.target.value)} />
+      <TextField id="acct-carddav" error={contactsError} label="Contacts server (CardDAV)" type="url" placeholder="https://dav.example.com/" autoCapitalize="none" value={contactsUrl} onChange={(e) => setContactsUrl(e.target.value)} />
     </>
   )
 }
@@ -594,12 +636,17 @@ function ConnectDavForm({ account, onBack }: { account: Account; onBack: () => v
   // Without a preset, JMAP accounts (API tokens) need their own DAV password.
   const separate = fixed?.separateSecret ?? !!account.jmap
   const [password, setPassword] = useState("")
+  const urls = davProblems(calendarUrl, contactsUrl)
+  const fields = useFieldCheck({
+    ...urls,
+    calendarUrl: !calendarUrl.trim() && !contactsUrl.trim() ? "Enter a calendar or contacts server." : urls.calendarUrl,
+    password: separate && !password && "Enter the app password.",
+  })
   const phone = useAppFrame().phone
   const qc = useQueryClient()
   const connect = useMutation({
     mutationFn: async () => {
       const dav: DavConfig = { calendarUrl: calendarUrl.trim() || null, contactsUrl: contactsUrl.trim() || null, separateSecret: separate }
-      if (!dav.calendarUrl && !dav.contactsUrl) throw new Error("Enter a calendar or contacts server.")
       return (await getCoreClient()).setAccountDav(account.id, dav, password || null)
     },
     onSuccess: () => {
@@ -609,15 +656,23 @@ function ConnectDavForm({ account, onBack }: { account: Account; onBack: () => v
     },
   })
   return (
-    <form onSubmit={(e) => (e.preventDefault(), connect.mutate())} className="flex flex-col gap-8">
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (fields.check()) connect.mutate()
+        else focusFirstProblem(e.currentTarget)
+      }}
+      className="flex flex-col gap-8"
+    >
       <AccountScreenHead title={`Calendars and contacts · ${account.displayName}`} onBack={onBack} />
       <div className="flex flex-col gap-4">
-        {!fixed && <DavUrlFields calendarUrl={calendarUrl} setCalendarUrl={setCalendarUrl} contactsUrl={contactsUrl} setContactsUrl={setContactsUrl} />}
+        {!fixed && <DavUrlFields calendarUrl={calendarUrl} setCalendarUrl={setCalendarUrl} contactsUrl={contactsUrl} setContactsUrl={setContactsUrl} calendarError={fields.error("calendarUrl")} contactsError={fields.error("contactsUrl")} />}
         <TextField
           id="dav-password"
           label={separate ? "App password for calendars and contacts" : "Password"}
           type="password"
-          required={separate}
+          error={fields.error("password")}
           autoComplete="off"
           value={password}
           onChange={(e) => setPassword(e.target.value)}

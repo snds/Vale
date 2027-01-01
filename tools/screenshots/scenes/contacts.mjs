@@ -1,5 +1,5 @@
 // Contacts: the list, a person, editing, groups, sharing, duplicates and restore.
-import { area, button, discardQuestion, ensure, formLayer, formPrimary, goBack, groups, headSays, headTitle, leaveLayer, liveEnd, oneCurrent, pick, press, sidebar, switcherLayer, toastGone } from "./helpers.mjs"
+import { area, button, discardQuestion, ensure, ensureMarks, formLayer, formPrimary, goBack, groups, headSays, headTitle, leaveLayer, liveEnd, oneCurrent, pick, press, sidebar, switcherLayer, toastGone } from "./helpers.mjs"
 
 /** The people in the open list (ADR-0102): letter sections of rows. */
 const people = (page) => page.getByRole("group", { name: "People", exact: true })
@@ -323,7 +323,10 @@ export const scenes = [
       await press(app, newContact(app))
       const f = contactForm(app, "New contact")
       const layer = () => page.getByRole("dialog", { name: "Paste a signature" })
+      // SAVE on an empty card: NAME says what a card needs (ADR-0130).
+      await ensureMarks(app, f, f.getByRole("button", { name: "Save", exact: true }), f.getByRole("textbox", { name: "Name", exact: true }), "Add a name, an email or a company.")
       await press(app, paster(app, f))
+      await ensureMarks(app, layer(), layer().getByRole("button", { name: "Fill in", exact: true }), layer().getByRole("textbox", { name: "Signature" }), "Paste the signature first.")
       await layer().getByRole("textbox", { name: "Signature" }).fill("Thanks!")
       await press(app, layer().getByRole("button", { name: "Fill in", exact: true }))
       ensure(await layer().getByText("Couldn't find a name, phone or email in that text", { exact: true }).isVisible(), "text with no card in it gave no error")

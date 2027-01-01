@@ -28,6 +28,7 @@ import { getCoreClient } from "@/core/client"
 import { useCollections, useNotesPrefs } from "@/core/queries"
 import type { Collection, NoteTask, TimeSlot } from "@/core/types"
 import { useConfirm } from "@/lib/confirm"
+import { focusFirstProblem } from "@/lib/field-check"
 import { leaveThen, useLeaveGuard } from "@/lib/leave-guard"
 import { calendarSwatches, swatchSquare } from "@/lib/swatches"
 
@@ -184,6 +185,7 @@ function usePlan(task: NoteTask, onOpen: (eventId: string, start: number) => voi
   const minutes = Math.max(15, Math.round((to.getTime() - from.getTime()) / 60_000))
 
   const submit = async () => {
+    // Each already says so where it stands; the form puts focus there (ADR-0130).
     if (endError || !writable.length) return
     setBusy(true)
     setError(null)
@@ -262,7 +264,7 @@ function PlanFields({ plan }: { plan: Plan }) {
           <CalendarName calendar={calendar} square={swatchSquare(calendar ? swatches.get(calendar.id) : null)} />
         </FieldRow>
       ) : (
-        <Banner size="compact" tone="critical" body="No calendar takes new events. Add an account with a calendar first." />
+        <Banner data-problem="" tabIndex={-1} size="compact" tone="critical" body="No calendar takes new events. Add an account with a calendar first." />
       )}
     </div>
   )
@@ -353,14 +355,16 @@ export function TaskPlanPane({ onOpen }: { onOpen: (eventId: string, start: numb
 function PlanPane({ task, onOpen }: { task: NoteTask; onOpen: (eventId: string, start: number) => void }) {
   const plan = usePlan(task, onOpen, stopPlanning)
   useLeaveGuard(plan.dirty, stopPlanning)
-  const submit = (e: FormEvent) => {
+  const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     void plan.submit()
+    focusFirstProblem(e.currentTarget)
   }
   const keys = (e: KeyboardEvent<HTMLFormElement>) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
       e.preventDefault()
       void plan.submit()
+      focusFirstProblem(e.currentTarget)
     } else if (e.key === "Escape" && !e.defaultPrevented) leaveThen(stopPlanning)
   }
   return (
@@ -370,7 +374,7 @@ function PlanPane({ task, onOpen }: { task: NoteTask; onOpen: (eventId: string, 
         <PlanFields plan={plan} />
         {plan.error && <Banner size="compact" tone="critical" body={plan.error} />}
         <div className="flex flex-wrap items-center gap-4" role="group" aria-label="Plan actions">
-          <Button type="submit" loading={plan.busy} disabled={!!plan.endError || !plan.writable.length} aria-keyshortcuts="Control+Enter Meta+Enter">
+          <Button type="submit" loading={plan.busy} aria-keyshortcuts="Control+Enter Meta+Enter">
             Plan
           </Button>
           <Button type="button" variant="secondary" onClick={() => openNote(task)}>
@@ -399,7 +403,7 @@ function PlanLayer({ task, onOpen }: { task: NoteTask; onOpen: (eventId: string,
     <FormLayerForm
       overline={`Plan · ${task.noteTitle || "Untitled note"}`}
       title={task.text}
-      primary={{ label: "Plan", disabled: !!plan.endError || !plan.writable.length, loading: plan.busy }}
+      primary={{ label: "Plan", loading: plan.busy }}
       error={plan.error}
       onSubmit={() => void plan.submit()}
       footerStart={

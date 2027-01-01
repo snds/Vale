@@ -1,5 +1,5 @@
 // Calendar: every view, an event and its editor, the calendars list, booking links, and the menu-bar window.
-import { area, button, closeForm, ensure, formLayer, formPrimary, goBack, groups, headTitle, leaveLayer, oneCurrent, pick, press, sidebar, switcherLayer, toastGone } from "./helpers.mjs"
+import { area, button, closeForm, ensure, ensureMarks, formLayer, formPrimary, goBack, groups, headTitle, leaveLayer, oneCurrent, pick, press, sidebar, switcherLayer, toastGone } from "./helpers.mjs"
 import { compose, sendLater, toolRow } from "./mail.mjs"
 import { settings } from "./settings.mjs"
 
@@ -833,6 +833,7 @@ export const scenes = [
       await press(app, holidays())
       await press(app, list.getByRole("button", { name: "Save as set…", exact: true }))
       const form = page.getByRole("dialog", { name: /New set/ })
+      await ensureMarks(app, form, formPrimary(form, "Save set"), form.getByRole("textbox", { name: "Set name" }), "Give the set a name.")
       await form.getByRole("textbox", { name: "Set name" }).fill("No holidays")
       await press(app, formPrimary(form, "Save set"))
       await toastGone(app)
@@ -1077,7 +1078,9 @@ export const scenes = [
       // A phone and medium width pushed it over the list: back to the list for the next one.
       if (!(await button(app.page, "New link").count())) await goBack(app)
       await press(app, button(app.page, "New link").first())
-      await linkForm(app.page).getByRole("textbox", { name: "Title" }).fill("Office hours")
+      const form = linkForm(app.page)
+      await ensureMarks(app, form, formPrimary(form, "Create link"), form.getByRole("textbox", { name: "Title" }), "Give the link a title.")
+      await form.getByRole("textbox", { name: "Title" }).fill("Office hours")
       await app.page.mouse.move(0, 0)
     },
     assert: async (app) => {
@@ -1175,6 +1178,23 @@ export const scenes = [
       ensure((await page.getByRole("radiogroup", { name: "Free times" }).getByRole("radio").count()) > 4, "the page offers almost no times")
       for (const name of ["Name", "Email", "Note"]) ensure(await page.getByRole("textbox", { name }).isVisible(), `YOUR DETAILS has no ${name}`)
       ensure((await page.getByRole("button", { name: "Book", exact: true }).count()) === 1, "the page has no BOOK")
+    },
+  },
+  {
+    // BOOK stays on (ADR-0130): pressed with nothing filled in, the times, NAME and EMAIL each say what is
+    // missing, and focus goes to the first time.
+    name: "booking-page-missing",
+    path: INTRO,
+    scenario: "booking-links",
+    run: async (app) => {
+      const { page } = app
+      await press(app, page.getByRole("button", { name: "Book", exact: true }))
+      for (const words of ["Pick a time.", "Add your name.", "Add your email address."]) ensure(await page.getByText(words, { exact: true }).isVisible(), `BOOK does not say “${words}”`)
+      const times = page.getByRole("radiogroup", { name: "Free times" }).getByRole("radio")
+      ensure(await times.first().evaluate((el) => el === document.activeElement), "focus is not on the first time")
+      await press(app, times.first())
+      ensure(!(await page.getByText("Pick a time.", { exact: true }).count()), "the times stay marked once one is picked")
+      await ensureMarks(app, page, page.getByRole("button", { name: "Book", exact: true }), page.getByRole("textbox", { name: "Name" }), "Add your name.")
     },
   },
   {

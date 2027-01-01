@@ -1,5 +1,5 @@
 // Notes: the list, cards and map, a note and its menu, folders, import, sync and the quick note.
-import { area, button, ensure, formatBar, formLayer, formPrimary, goBack, groups, headSays, headTitle, leaveLayer, oneCurrent, pick, press, settingsButton, switcherLayer, toastGone } from "./helpers.mjs"
+import { area, button, ensure, ensureMarks, formatBar, formLayer, formPrimary, goBack, groups, headSays, headTitle, leaveLayer, oneCurrent, pick, press, settingsButton, switcherLayer, toastGone } from "./helpers.mjs"
 import { conversation } from "./mail.mjs"
 
 /** The notes list: its sections of rows, or of cards (ADR-0105). */
@@ -561,6 +561,7 @@ export const scenes = [
       await press(app, chips.getByRole("button", { name: "Tag", exact: true }))
       const tagLayer = page.getByRole("dialog", { name: "Tag" })
       // The field offers the tags in use, so it is a combobox.
+      await ensureMarks(app, tagLayer, tagLayer.getByRole("button", { name: "Add tag" }), tagLayer.getByRole("combobox", { name: "Tag" }), "Type a tag.")
       await tagLayer.getByRole("combobox", { name: "Tag" }).fill("packing")
       await press(app, tagLayer.getByRole("button", { name: "Add tag" }))
       ensure((await chips.textContent()).includes("#packing"), "the tag did not go on")
@@ -682,7 +683,7 @@ export const scenes = [
       ensure((await form.innerText()).includes("One passphrase opens every locked note, on all your devices."), "the form does not say what the passphrase does")
       ensure(await form.getByText("Forget it and locked notes can't be opened. Nobody can reset it.").isVisible(), "the warning is not shown")
       for (const f of ["Passphrase", "Again", "Hint (optional)"]) ensure(await form.getByLabel(f, { exact: true }).count(), `the form has no ${f} field`)
-      ensure(await formPrimary(form, "Set passphrase").isDisabled(), "SET PASSPHRASE works before anything is typed")
+      ensure(await formPrimary(form, "Set passphrase").isEnabled(), "SET PASSPHRASE is off before anything is typed")
       const box = await form.boundingBox()
       if (!app.phone) ensure(Math.abs(box.width - 640) < 2, `the lock form is ${Math.round(box.width)} wide, not 640`)
     },
@@ -694,11 +695,13 @@ export const scenes = [
       const { page } = app
       await noteAction(app, "Lock note")
       const form = lockForm(page)
+      await ensureMarks(app, form, formPrimary(form, "Set passphrase"), form.getByLabel("Passphrase", { exact: true }), "Enter a passphrase.")
+      ensure(await form.getByText("Type it again.").isVisible(), "the second passphrase is not marked too")
       await form.getByLabel("Passphrase", { exact: true }).fill(PASSPHRASE)
       await form.getByLabel("Again", { exact: true }).fill("lake house")
       await app.settle()
       ensure(await form.getByText("Doesn't match yet.").isVisible(), "two passphrases that differ do not say so")
-      ensure(await formPrimary(form, "Set passphrase").isDisabled(), "SET PASSPHRASE works while the two differ")
+      await ensureMarks(app, form, formPrimary(form, "Set passphrase"), form.getByLabel("Again", { exact: true }), "Doesn't match yet.")
       await form.getByLabel("Again", { exact: true }).fill(PASSPHRASE)
       await form.getByLabel("Hint (optional)", { exact: true }).fill(HINT)
       await press(app, formPrimary(form, "Set passphrase"))
@@ -727,7 +730,7 @@ export const scenes = [
       ensure((await panel.innerText()).includes("This note is locked."), "the locked note does not say so")
       ensure(await panel.getByRole("button", { name: "Show hint", exact: true }).isVisible(), "SHOW HINT is not beside the field")
       ensure(!(await panel.getByText(HINT).count()), "the hint shows before it is asked for")
-      ensure(await panel.getByRole("button", { name: "Unlock", exact: true }).isDisabled(), "UNLOCK works with no passphrase")
+      ensure(await panel.getByRole("button", { name: "Unlock", exact: true }).isEnabled(), "UNLOCK is off with no passphrase")
       ensure(await panel.getByRole("button", { name: "Unlock with your identity", exact: true }).isVisible(), "UNLOCK WITH YOUR IDENTITY is not offered on a device that holds the identity")
       ensure(/Locked/i.test(await app.page.locator('[data-role="note-overline"]').textContent()), "the overline does not end LOCKED")
     },
@@ -743,6 +746,7 @@ export const scenes = [
       await press(app, panel.getByRole("button", { name: "Show hint", exact: true }))
       ensure(await panel.getByText(`Hint: ${HINT}`).isVisible(), "the hint does not show under the field")
       ensure(!(await panel.getByRole("button", { name: "Show hint", exact: true }).count()), "SHOW HINT stays once the hint shows")
+      await ensureMarks(app, panel, panel.getByRole("button", { name: "Unlock", exact: true }), panel.getByLabel("Passphrase", { exact: true }), "Enter the passphrase.")
       await panel.getByLabel("Passphrase", { exact: true }).fill("lake house")
       await press(app, panel.getByRole("button", { name: "Unlock", exact: true }))
       await panel.getByText("That isn't the passphrase.").waitFor()
@@ -1489,7 +1493,7 @@ export const scenes = [
       await form.getByLabel("Link", { exact: true }).fill("https://example.com/notes/cabin")
       await app.settle()
       await form.getByText("That isn't a shared-note link.").waitFor()
-      ensure(await formPrimary(form, "Add to my notes").isDisabled(), "ADD TO MY NOTES works for a link that is not one")
+      await ensureMarks(app, form, formPrimary(form, "Add to my notes"), form.getByLabel("Link", { exact: true }), "That isn't a shared-note link.")
       await form.getByLabel("Link", { exact: true }).fill(THREAD_LINK)
       await app.settle()
       ensure(await formPrimary(form, "Open in Team").count(), "a conversation's link does not offer OPEN IN TEAM")

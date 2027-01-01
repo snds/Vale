@@ -7,6 +7,7 @@ import { getCoreClient } from "@/core/client"
 import { useNotesLock } from "@/core/queries"
 import type { NotesLockInfo } from "@/core/types"
 import { useLeaveGuard } from "@/lib/leave-guard"
+import { focusFirstProblem, useFieldCheck } from "@/lib/field-check"
 
 /** The server's words as a sentence: a capital, and a full stop. */
 const sentence = (e: unknown) => {
@@ -48,8 +49,12 @@ function SetForm({ onDone }: { onDone: () => void }) {
   const refresh = useRefreshNotes()
   useLeaveGuard(!!(pass || again || hint))
   const mismatch = again.length > 0 && pass !== again
+  const fields = useFieldCheck({
+    pass: !pass ? "Enter a passphrase." : [...pass].length < 6 && "Use at least 6 characters.",
+    again: !again && "Type it again.",
+  })
   const submit = async () => {
-    if (pass !== again) return
+    if (!fields.check() || mismatch) return
     setBusy(true)
     setError(null)
     try {
@@ -66,7 +71,7 @@ function SetForm({ onDone }: { onDone: () => void }) {
     <FormLayerForm
       overline="Locked notes"
       title="Lock notes"
-      primary={{ label: "Set passphrase", icon: "locked", disabled: !pass || !again || mismatch, loading: busy }}
+      primary={{ label: "Set passphrase", icon: "locked", loading: busy }}
       error={error}
       onSubmit={() => void submit()}
     >
@@ -78,6 +83,7 @@ function SetForm({ onDone }: { onDone: () => void }) {
         autoComplete="new-password"
         data-form-focus
         helper="At least 6 characters."
+        error={fields.error("pass")}
         value={pass}
         onChange={(e) => (setPass(e.target.value), setError(null))}
       />
@@ -86,7 +92,7 @@ function SetForm({ onDone }: { onDone: () => void }) {
         type="password"
         autoComplete="new-password"
         value={again}
-        error={mismatch ? "Doesn't match yet." : undefined}
+        error={mismatch ? "Doesn't match yet." : fields.error("again")}
         onChange={(e) => (setAgain(e.target.value), setError(null))}
       />
       <TextField label="Hint (optional)" autoComplete="off" helper="Shown on request, to anyone who opens a locked note." value={hint} onChange={(e) => setHint(e.target.value)} />
@@ -102,7 +108,7 @@ function useUnlock(onDone?: () => void) {
   const [busy, setBusy] = useState<"pass" | "identity" | null>(null)
   const refresh = useRefreshNotes()
   const unlock = async () => {
-    if (!pass) return
+    if (!pass) return setError("Enter the passphrase.")
     setBusy("pass")
     try {
       await (await getCoreClient()).unlockNotes(pass)
@@ -163,7 +169,7 @@ function UnlockForm({ info, onDone }: { info: NotesLockInfo; onDone: () => void 
     <FormLayerForm
       overline="Locked notes"
       title="Unlock notes"
-      primary={{ label: "Unlock", icon: "unlocked", disabled: !u.pass, loading: u.busy === "pass" }}
+      primary={{ label: "Unlock", icon: "unlocked", loading: u.busy === "pass" }}
       footerStart={
         info.identity ? (
           <Button type="button" variant="secondary" loading={u.busy === "identity"} onClick={() => void u.withIdentity()}>
@@ -190,9 +196,10 @@ export function LockedPanel({ title }: { title: string }) {
   const u = useUnlock()
   // The note's own title size: large on a desktop, as its title field (note-editor.tsx).
   const large = !useAppFrame().phone
-  const submit = (e: FormEvent) => {
+  const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     void u.unlock()
+    focusFirstProblem(e.currentTarget)
   }
   return (
     <section aria-labelledby="locked-note-title" data-role="locked-note" className="locked-note">
@@ -206,7 +213,7 @@ export function LockedPanel({ title }: { title: string }) {
         <form className="flex flex-col gap-4" onSubmit={submit} aria-label="Unlock">
           <PassphraseField u={u} info={info} />
           <div className="flex flex-wrap items-center gap-4">
-            <Button type="submit" disabled={!u.pass} loading={u.busy === "pass"}>
+            <Button type="submit" loading={u.busy === "pass"}>
               Unlock
             </Button>
             {info.identity && (

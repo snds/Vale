@@ -1,12 +1,12 @@
 import { useEditorState } from "@tiptap/react"
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactElement } from "react"
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type DragEvent, type ReactElement } from "react"
 
 import { useUi, type ComposerDraft } from "@/app/ui-store"
 import { FormLayer, FormLayerForm } from "@/components/editor-frame"
 import { useFormLayerClose } from "@/components/form-layer-context"
 import { FormatBar } from "@/components/format-bar"
 import { RecipientField } from "@/components/recipient-field"
-import { hasWrongAddress, recipientProblemId } from "@/components/recipients"
+import { hasWrongAddress } from "@/components/recipients"
 import { RichEditor } from "@/components/rich-editor"
 import { useRichEditor } from "@/components/use-rich-editor"
 import {
@@ -39,6 +39,7 @@ import { useAccounts, useCore, useLocalTimes, useMailPrefs, useSignatures, useTe
 import type { Account, Draft, LocalTime, OutgoingAttachment, Template } from "@/core/types"
 import { useSettingsSections } from "@/features/settings/sections"
 import { useNowSecs } from "@/hooks/use-now"
+import { useFieldCheck } from "@/lib/field-check"
 import { useLeaveGuard } from "@/lib/leave-guard"
 import { FOLLOW_UP_OPTIONS, longTime, nextLocalHour, partOfDay, timeThere } from "@/lib/time"
 
@@ -66,8 +67,9 @@ import { htmlToText, textToHtml } from "./rich-text"
  * - Phone: Send in the top row (held: Send later), Attach and More at the
  *   foot. With Formatting on and the keyboard up, the format bar takes the
  *   foot's place.
- * - Send is off with a visible reason, and stays in the tab order, while an
- *   address is wrong, too much is attached or there is no account.
+ * - Send stays on (ADR-0130). Pressed with nobody to send to, a wrong address,
+ *   too much attached or no account, it sends nothing, says which, and puts
+ *   focus there.
  */
 
 /** Most providers reject messages over 25 MB; base64 adds about a third. */
@@ -176,7 +178,6 @@ function WritingForm({ initial, onDone, onSaveTemplate, full, onFull }: { initia
   const closeLayer = useFormLayerClose()
   const sections = useSettingsSections()
   const { phone, keyboardOpen } = useAppFrame()
-  const ids = useId()
   // A new message starts from the account chosen in Settings › Mail, else the first.
   const startFrom = useMailChoices((s) => s.accountId)
   const [chosenAccount, setAccountId] = useState(initial.accountId ?? "")
@@ -187,10 +188,7 @@ function WritingForm({ initial, onDone, onSaveTemplate, full, onFull }: { initia
   const [to, setTo] = useState(formatRecipients(initial.to))
   const [cc, setCc] = useState(formatRecipients(initial.cc))
   const [showCc, setShowCc] = useState((initial.cc?.length ?? 0) > 0)
-  // A chip that is not an address (ADR-0089): its field says so under its box, and Send points at that line as its reason.
-  const [toProblem, setToProblem] = useState<string | null>(null)
-  const [ccProblem, setCcProblem] = useState<string | null>(null)
-  const addressProblem = toProblem ?? (showCc ? ccProblem : null)
+  const fields = useFieldCheck({ to: !to.trim() && !(showCc && cc.trim()) && "Add someone to send to." })
   const [subject, setSubject] = useState(initial.subject ?? "")
   const [sendAt, setSendAt] = useState<number | null>(initial.sendAt ?? null)
   const [followUp, setFollowUp] = useState<number | null>(initial.followUpAfter ?? null)
@@ -301,6 +299,7 @@ function WritingForm({ initial, onDone, onSaveTemplate, full, onFull }: { initia
   }, [])
   const totalBytes = files.reduce((n, f) => n + bytesOf(f), 0)
   const tooBig = totalBytes > MAX_ATTACHMENTS
+  const noAccount = accounts.length === 0
 
   const addFiles = async (list: FileList | null) => {
     if (!list?.length) return
@@ -329,8 +328,8 @@ function WritingForm({ initial, onDone, onSaveTemplate, full, onFull }: { initia
   }
 
   const send = async () => {
-    // Sent from the keyboard with a wrong address still being typed: the field turns it red and Send says why.
-    if (hasWrongAddress(to) || (showCc && hasWrongAddress(cc))) return
+    // A wrong address is already red, with its line (ADR-0089); so are too much attached and no account.
+    if (!fields.check() || hasWrongAddress(to) || (showCc && hasWrongAddress(cc)) || tooBig || noAccount) return
     setError(null)
     setSending(true)
     const html = editor.isEmpty ? null : editor.getHTML()
@@ -391,13 +390,6 @@ function WritingForm({ initial, onDone, onSaveTemplate, full, onFull }: { initia
     const html = editor.isEmpty ? "" : editor.getHTML()
     return htmlToText(shownBlock.current ? html.replace(shownBlock.current, "") : html).trim() !== ""
   })
-
-  // Why Send is off: the line under a recipient field, the attachments' line, or the no-account notice.
-  const tooBigId = `${ids}-too-big`
-  const noticeId = `${ids}-notice`
-  const noAccount = accounts.length === 0
-  const reasonId = addressProblem ? recipientProblemId(toProblem ? "composer-to" : "composer-cc") : tooBig ? tooBigId : noAccount ? noticeId : undefined
-  const cannotSend = reasonId !== undefined
 
   // One notice at a time, the first that applies (brief M6).
   const notice: { tone: BannerTone; body: string; action?: { label: string; run: () => void } } | null = error
@@ -512,11 +504,7 @@ function WritingForm({ initial, onDone, onSaveTemplate, full, onFull }: { initia
       />
       <Button
         type="submit"
-        disabled={cannotSend}
-        // Off with a reason: still a Tab stop, and it says the reason with its name (brief 4.0).
-        focusableWhenDisabled={cannotSend || undefined}
         loading={sending}
-        aria-describedby={reasonId}
         aria-keyshortcuts="Control+Enter Meta+Enter"
       >
         <Icon name={sendAt === null ? "send--alt" : "time"} data-icon="inline-start" /> {sendWord}
@@ -619,9 +607,7 @@ function WritingForm({ initial, onDone, onSaveTemplate, full, onFull }: { initia
       primary={{
         label: sendWord,
         icon: sendAt === null ? "send--alt" : "time",
-        disabled: cannotSend,
         loading: sending,
-        describedBy: reasonId,
         onLongPress: noAccount ? undefined : () => setLaterOpen(true),
         longPressLabel: "Send later",
       }}
@@ -635,7 +621,7 @@ function WritingForm({ initial, onDone, onSaveTemplate, full, onFull }: { initia
         {fromRow}
         {/* The shared recipient field (ADR-0089): people as chips, suggestions from Contacts. */}
         <div className={phone ? "flex items-start gap-2" : "compose-line"}>
-          <RecipientField id="composer-to" label="To" value={to} onChange={setTo} onProblem={setToProblem} focusFirst={!initial.to?.length} />
+          <RecipientField id="composer-to" label="To" value={to} onChange={setTo} error={fields.error("to")} focusFirst={!initial.to?.length} />
           {!showCc && (
             // Level with the field's box: below its overline (16) and the gap under it (4), and as tall as the box.
             <div className={phone ? "shrink-0 pt-5" : "shrink-0"}>
@@ -648,7 +634,7 @@ function WritingForm({ initial, onDone, onSaveTemplate, full, onFull }: { initia
         {showCc && (
           // In a row as To is: the field grows across, never down the column a phone's body fills.
           <div className={phone ? "flex items-start" : "compose-line"}>
-            <RecipientField id="composer-cc" label="Cc" value={cc} onChange={setCc} onProblem={setCcProblem} />
+            <RecipientField id="composer-cc" label="Cc" value={cc} onChange={setCc} />
           </div>
         )}
         <div className={phone ? "contents" : "compose-line"}>
@@ -656,7 +642,7 @@ function WritingForm({ initial, onDone, onSaveTemplate, full, onFull }: { initia
         </div>
         {notice && (
           <Banner
-            id={noticeId}
+            data-problem={noAccount ? "" : undefined}
             size="compact"
             tone={notice.tone}
             body={notice.body}
@@ -673,7 +659,7 @@ function WritingForm({ initial, onDone, onSaveTemplate, full, onFull }: { initia
         <RichEditor editor={editor} label="Message" fill bare />
         {formatting && !phone && <FormatBar editor={editor} />}
         {files.length > 0 && (
-          <ul className="flex flex-wrap gap-2" aria-label="Attachments">
+          <ul className="flex flex-wrap gap-2" aria-label="Attachments" data-problem={tooBig ? "" : undefined}>
             {files.map((f, i) => (
               <li key={`${f.filename}-${i}`} className="min-w-0 max-w-full">
                 <FileChip
@@ -690,7 +676,7 @@ function WritingForm({ initial, onDone, onSaveTemplate, full, onFull }: { initia
           </ul>
         )}
         {tooBig && (
-          <p id={tooBigId} role="alert" className="type-caption text-destructive">
+          <p role="alert" className="type-caption text-destructive">
             {megabytes(totalBytes)} attached. Most servers take 25 MB.
           </p>
         )}
@@ -710,7 +696,9 @@ function SaveTemplateForm({ subject, html, onDone }: { subject: string; html: st
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   useLeaveGuard(() => name.trim() !== "")
+  const fields = useFieldCheck({ name: !name.trim() && "Give the template a name." })
   const save = async () => {
+    if (!fields.check()) return
     const named = name.trim()
     setError(null)
     setSaving(true)
@@ -727,11 +715,11 @@ function SaveTemplateForm({ subject, html, onDone }: { subject: string; html: st
     <FormLayerForm
       overline="Save as template"
       title={name.trim() || "Save as template"}
-      primary={{ label: "Save template", disabled: !name.trim(), loading: saving }}
+      primary={{ label: "Save template", loading: saving }}
       error={error}
       onSubmit={() => void save()}
     >
-      <TextField id="template-name" data-form-focus="" label="Name" required value={name} onChange={(e) => setName(e.target.value)} helper="Insert it into any message from Templates." />
+      <TextField id="template-name" data-form-focus="" label="Name" value={name} onChange={(e) => setName(e.target.value)} helper="Insert it into any message from Templates." error={fields.error("name")} />
     </FormLayerForm>
   )
 }

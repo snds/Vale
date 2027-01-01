@@ -24,6 +24,7 @@ import { useAccounts, useNoteAction, useNotesRelay } from "@/core/queries"
 import type { NoteSummary, ShareMode } from "@/core/types"
 import { useConfirm } from "@/lib/confirm"
 import { useCopy } from "@/lib/copy"
+import { useFieldCheck } from "@/lib/field-check"
 
 import { openSyncSetup } from "./open-sync-setup"
 import { type ShareLink, parseShareUrl, shareToken, shareUrl } from "./share-link"
@@ -239,8 +240,9 @@ function OpenSharedForm({ initial, onDone }: { initial: string; onDone: () => vo
   const [busy, setBusy] = useState(false)
   const phone = useAppFrame().phone
   const wrong = !!text.trim() && !link
+  const fields = useFieldCheck({ link: !text.trim() && "Paste the link first." })
   const submit = () => {
-    if (!link) return
+    if (!fields.check() || !link) return
     setBusy(true)
     void (link.kind === "thread" ? openTeam(link) : add(link)).then((ok) => (ok ? onDone() : setBusy(false)))
   }
@@ -248,7 +250,7 @@ function OpenSharedForm({ initial, onDone }: { initial: string; onDone: () => vo
     <FormLayerForm
       overline="Shared notes"
       title="Open a shared note"
-      primary={{ label: link?.kind === "thread" ? "Open in Team" : "Add to my notes", icon: link?.kind === "thread" ? "launch" : "add", disabled: !link, loading: busy }}
+      primary={{ label: link?.kind === "thread" ? "Open in Team" : "Add to my notes", icon: link?.kind === "thread" ? "launch" : "add", loading: busy }}
       onSubmit={submit}
     >
       <TextField
@@ -257,7 +259,7 @@ function OpenSharedForm({ initial, onDone }: { initial: string; onDone: () => vo
         autoComplete="off"
         placeholder="https://…/share#…"
         helper={link ? undefined : "Paste the link someone sent you."}
-        error={wrong ? "That isn't a shared-note link." : undefined}
+        error={wrong ? "That isn't a shared-note link." : fields.error("link")}
         value={text}
         onChange={(e) => setText(e.target.value)}
       />

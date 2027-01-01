@@ -26,6 +26,7 @@ import { getCoreClient } from "@/core/client"
 import { useAccounts, useInboxOverview, useMailAction, useSplits } from "@/core/queries"
 import type { Category, Split, SplitInput } from "@/core/types"
 import { useLeaveGuard } from "@/lib/leave-guard"
+import { useFieldCheck } from "@/lib/field-check"
 
 import { CATEGORIES } from "./lanes"
 import { rowTime } from "./row-time"
@@ -135,8 +136,10 @@ function SplitForm({ id, initial, onDone }: { id?: string; initial: Partial<Spli
   useLeaveGuard(values !== opened)
   const [error, setError] = useState<string | null>(null)
   const bad = senders.some(badSender)
+  const fields = useFieldCheck({ name: !name.trim() && "Give the split a name." })
   const submit = async () => {
     setError(null)
+    const named = fields.check()
     // An address still being typed counts, as if Enter had taken it.
     const typed = senderText(typing)
     const all = typed && !senders.includes(typed) ? [...senders, typed] : senders
@@ -145,6 +148,7 @@ function SplitForm({ id, initial, onDone }: { id?: string; initial: Partial<Spli
       setTyping("")
       return
     }
+    if (!named) return
     const input = inputOf({ name, senders: all, subject: subject || null, hasAttachments: attachments, accountId: account || null, exclusive })
     try {
       const split = (await save.mutateAsync(input)) as Split
@@ -198,7 +202,7 @@ function SplitForm({ id, initial, onDone }: { id?: string; initial: Partial<Spli
       }
     >
       <p className="type-body text-muted-foreground">Mail must match everything you fill in.</p>
-      <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} data-form-focus="" autoComplete="off" />
+      <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} data-form-focus="" autoComplete="off" error={fields.error("name")} />
       <ChipField
         label="From"
         helper="An address, or a domain with @ in front."
