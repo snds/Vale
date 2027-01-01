@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-10-30
 - **Builds on:** [ADR-0016](0016-web-gateway.md) (the web demo on sample mail), [ADR-0071](0071-rename-to-vale.md) (the app id)
+- **Changed by:** [ADR-0130](0130-builds-github-never-starts.md): a push to main no longer cancels the demo build before it.
 
 Sean wants to try the desktop app's look and feel before setting up real accounts. The web app already runs a full demo on sample mail, calendar, contacts and notes, and the browser suites test it. Lockdown ships its demo the same way: no account, a bar on every screen, and one way back to a clean start (Lockdown D488).
 
