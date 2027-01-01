@@ -193,6 +193,21 @@ export function CalendarView() {
     setSelected({ eventId, start })
     setPanelOpen(true)
   }
+  // A jump while the calendar is already open (a result from the search dialog) goes to its day and opens it.
+  useEffect(
+    () =>
+      useUi.subscribe((s) => {
+        if (s.jump?.kind !== "event") return
+        const { id, start } = s.jump
+        if (start != null) {
+          setCalendarDay(startOfDay(fromSecs(start)))
+          setSelected({ eventId: id, start })
+          setPanelOpen(true)
+        }
+        s.takeJump("event")
+      }),
+    [],
+  )
   // A birthday is the contact's: open the card, not an event view.
   const select = (o: Occurrence) => (o.contactId ? useUi.getState().jumpTo({ kind: "contact", id: o.contactId }) : open(o.eventId, o.start))
   const swatches = useMemo(() => calendarSwatches(calendars.values()), [calendars])

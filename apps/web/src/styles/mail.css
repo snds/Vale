@@ -112,3 +112,96 @@
     background: var(--surface-selected);
   }
 }
+
+/* ── New message on a desktop (ADR-0127) ─────────────────────────────────── */
+/* From, To and Subject are lines of a letter, not boxes: the name at the left, a rule under each,
+   44 tall, edge to edge. The line you are in shows the focus color in its rule. */
+[data-slot="dialog-content"][data-compose] {
+  --c-dialog-padding-top: 0px;
+  --c-compose-label: calc(var(--spacing) * 13);
+  --c-compose-row: calc(var(--spacing) * 11);
+  /* The header is one line, 48 tall: unicron's stacks an overline over a title. */
+  & [data-one-line] {
+    flex-direction: row;
+    align-items: center;
+    height: calc(var(--spacing) * 12);
+    padding-bottom: 0;
+  }
+  & [data-one-line] [data-slot="dialog-title"] {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--type-ui-emphasis-size);
+    line-height: var(--type-ui-emphasis-leading);
+    font-weight: var(--type-ui-emphasis-weight);
+  }
+  & [data-slot="dialog-close-anchor"] {
+    top: calc(var(--spacing) * 2);
+    right: calc(var(--spacing) * 3);
+    height: calc(var(--spacing) * 8);
+  }
+  &[data-expanded] {
+    width: calc(100% - 2 * var(--c-dialog-margin));
+    max-width: none;
+    height: calc(100% - 2 * var(--c-dialog-margin));
+    /* The message takes the room, and the foot stays at the bottom. */
+    & [data-slot="dialog-body"],
+    & [data-slot="dialog-body"] > div {
+      flex: 1;
+    }
+    & [data-slot="rich-editor"] {
+      flex: 1;
+    }
+  }
+}
+.compose-fields {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  gap: calc(var(--spacing) * 3);
+}
+.compose-row,
+.compose-line {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 2);
+  min-height: var(--c-compose-row);
+  margin-inline: calc(-1 * var(--c-dialog-padding));
+  margin-bottom: calc(var(--spacing) * -3);
+  padding-inline: var(--c-dialog-padding);
+  box-shadow: inset 0 -1px 0 var(--line-rule);
+}
+.compose-row > :first-child {
+  flex: 0 0 var(--c-compose-label);
+}
+.compose-line:focus-within:not(:has(button:focus-visible)) {
+  box-shadow: inset 0 -2px 0 var(--line-focus);
+}
+.compose-line :is([data-slot="chip-field"], [data-slot="text-field"]) {
+  display: grid;
+  grid-template-columns: var(--c-compose-label) 1fr;
+  align-items: center;
+  gap: 0 calc(var(--spacing) * 2);
+  & > :is([data-slot$="-error"], [data-slot$="-helper"]) {
+    grid-column: 2;
+    padding-bottom: calc(var(--spacing) * 2);
+  }
+}
+.compose-line :is([data-slot="chip-field-label"], [data-slot="text-field-label"]) {
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-leading);
+  font-weight: var(--type-ui-weight);
+  color: var(--muted-foreground);
+}
+.compose-line :is([data-slot="chip-field-box"], [data-slot="text-field-box"]) {
+  padding-inline: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.compose-fields [data-slot="rich-editor"] {
+  min-height: calc(var(--spacing) * 56);
+  padding-top: calc(var(--spacing) * 4);
+}

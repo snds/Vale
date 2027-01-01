@@ -267,7 +267,7 @@ export const scenes = [
         await keep("NEW CONTACT")
         await page.keyboard.press("Control+KeyK")
         await app.settle()
-        const menu = page.getByRole("dialog", { name: "Command menu" })
+        const menu = page.getByRole("dialog", { name: "Search", exact: true })
         await menu.getByRole("combobox").fill("new contact")
         await press(app, menu.getByRole("option", { name: "New contact", exact: true }))
         await keep("⌘K › New contact")

@@ -5,11 +5,6 @@ import {
   AdaptiveMenuGroup,
   AdaptiveMenuItem,
   AdaptiveMenuSeparator,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  Icon,
   useAdaptiveSheet,
 } from "@unicron/ui"
 import { DateTimePicker } from "@/components/date-picker"
@@ -41,47 +36,6 @@ const Choice = ({ label, at }: { label: string; at: number }) => (
     <span className="ps-4 type-meta text-muted-foreground">{rowTime(at)}</span>
   </>
 )
-
-/**
- * Send later as the rows of the SplitButton's own menu (ADR-0095; brief M7):
- * the mono label SEND LATER, `sendLaterOptions` with their times in mono, a
- * THEIR TIME group when a recipient lives in another zone, then "Pick date
- * and time…", which the host opens (`onCustom`) as the shared picker.
- */
-export function SendLaterItems({ theirs = [], onPick, onCustom }: { theirs?: TheirMorning[]; onPick: (at: number) => void; onCustom: () => void }) {
-  return (
-    <>
-      <DropdownMenuGroup>
-        <DropdownMenuLabel>Send later</DropdownMenuLabel>
-        {sendLaterOptions().map((o) => (
-          <DropdownMenuItem key={o.label} onClick={() => onPick(o.until)}>
-            <Icon name="time" />
-            <Choice label={o.label} at={o.until} />
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuGroup>
-      {theirs.length > 0 && (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>Their time</DropdownMenuLabel>
-            {theirs.map((t) => (
-              <DropdownMenuItem key={t.label} onClick={() => onPick(t.at)}>
-                <Icon name="earth" />
-                <Choice label={t.label} at={t.at} />
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuGroup>
-        </>
-      )}
-      <DropdownMenuSeparator />
-      <DropdownMenuItem onClick={onCustom}>
-        <Icon name="calendar" />
-        Pick date and time…
-      </DropdownMenuItem>
-    </>
-  )
-}
 
 /**
  * The same choices as a menu of their own (unicron's AdaptiveMenu: a menu on

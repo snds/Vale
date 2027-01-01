@@ -12,11 +12,17 @@ const results = (page) => page.getByRole("region", { name: "Results" })
 const rows = (page) => results(page).locator('[data-slot="list-row-main"], button:has(> [data-slot="calendar-event-bar"])')
 /** What a result opens: Search's own detail column, or the screen it pushes on a phone. */
 const opened = (page) => page.getByRole("region", { name: "Search: what is open" })
-const onSearch = (page) => field(page).isVisible()
+// Contacts has a search field of its own, so the page is known by its column.
+const onSearch = (page) => page.getByRole("region", { name: "Search", exact: true }).isVisible()
 
-/** Opens Search by its button: the sidebar's or the rail's item, or the phone's search button. */
+/** Opens the Search page: with its key beside a sidebar, whose own Search is the dialog (ADR-0127), or the phone's search button. */
 const open = async (app) => {
-  await press(app, button(app.page, "Search"))
+  if (app.phone) await press(app, button(app.page, "Search"))
+  else {
+    await app.page.evaluate(() => document.activeElement?.blur())
+    await app.page.keyboard.press("/")
+    await app.settle()
+  }
   await field(app.page).waitFor()
 }
 /** Types into Search and waits for the results to stand still. */
@@ -55,7 +61,7 @@ const openResult = async (app, n = 0) => {
 const commandMenu = async (app) => {
   await app.page.keyboard.press("Control+KeyK")
   await app.settle()
-  return app.page.getByRole("dialog", { name: "Command menu" })
+  return app.page.getByRole("dialog", { name: "Search", exact: true })
 }
 /** The command menu's group headings, in order. */
 const headings = (menu) => menu.locator("[cmdk-group-heading]").evaluateAll((els) => els.map((el) => el.textContent.trim().toLowerCase()))
@@ -362,9 +368,47 @@ export const scenes = [
       const menu = await commandMenu(app)
       const groups = await headings(menu)
       for (const g of ["create", "mail", "go to", "settings", "view"]) ensure(groups.includes(g), `the command menu has no ${g.toUpperCase()} group (it has ${groups.join(", ")})`)
-      ensure(await menu.getByText("lists every key.", { exact: false }).isVisible(), "the command menu's footer does not name ?")
+      ensure(await menu.getByText("every key", { exact: false }).isVisible(), "the command menu's footer does not name ?")
       // One highlighted row.
       ensure((await menu.locator('[cmdk-item][data-selected="true"]').count()) === 1, "the command menu does not highlight one row")
+    },
+  },
+  {
+    // The dialog finds things as you type (ADR-0127): the best of each kind, chips with their counts, then what you
+    // can do. The first result has the highlight, Tab goes to the next kind, and Enter opens.
+    name: "search-dialog",
+    sizes: ["desktop", "medium", "phone"],
+    sean: { kind: "drawn", area: "search", screen: "dialog", sizes: ["desktop"] },
+    run: async (app) => {
+      const { page } = app
+      const menu = await commandMenu(app)
+      await menu.getByRole("combobox").pressSequentially("design", { delay: 30 })
+      await menu.getByRole("group", { name: "Mail", exact: true }).waitFor()
+      await app.settle()
+      const groups = await headings(menu)
+      ensure(groups.includes("mail") && groups.includes("notes") && groups.at(-1) === "do", `the dialog's groups are ${groups.join(", ")}`)
+      const lit = menu.locator('[cmdk-item][data-selected="true"]')
+      ensure((await lit.count()) === 1 && /^found /.test(await lit.getAttribute("data-value")), "the first result does not have the highlight")
+      ensure((await menu.locator("mark").count()) > 0, "the matched words are not heavier")
+      await page.waitForTimeout(400)
+      const at = (name) => chips(menu).getByRole("radio", { name: new RegExp(`^${name}`) })
+      ensure(/\d/.test(await at("Mail").innerText()), "the Mail chip has no count")
+      await page.keyboard.press("Tab")
+      await app.settle()
+      ensure(await at("Mail").isChecked(), "Tab did not go to the next kind")
+      ensure((await headings(menu)).join() === "mail", "the Mail chip shows other kinds")
+      await page.keyboard.press("Shift+Tab")
+      await app.settle()
+      ensure(await at("All").isChecked(), "Shift+Tab did not go back")
+      // Enter opens the first result where it lives.
+      await page.keyboard.press("Enter")
+      await app.settle()
+      ensure(!(await menu.count()), "Enter left the dialog open")
+      ensure(await page.getByRole("article").count(), "Enter did not open the first conversation")
+      const again = await commandMenu(app)
+      await again.getByRole("combobox").fill("design")
+      await again.getByRole("group", { name: "Mail", exact: true }).waitFor()
+      await rest(app)
     },
   },
   {

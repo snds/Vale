@@ -25,7 +25,7 @@ import {
   FileChip,
   FloatButton,
   Icon,
-  SplitButton,
+  IconButton,
   TextField,
   Toolbar,
   ToolbarButton,
@@ -45,7 +45,7 @@ import { FOLLOW_UP_OPTIONS, longTime, nextLocalHour, partOfDay, timeThere } from
 import { UNDO_SECONDS, formatRecipients, formatSize, parseRecipients } from "./format"
 import { rowTime } from "./row-time"
 import { backToOutbox } from "./outbox"
-import { SendLaterItems, SendLaterMenu, SendLaterPicker } from "./send-later"
+import { SendLaterMenu } from "./send-later"
 import { signatureBlock, withSignature } from "./signature"
 import { htmlToText, textToHtml } from "./rich-text"
 
@@ -60,8 +60,8 @@ import { htmlToText, textToHtml } from "./rich-text"
  * - One notice at a time between the fields and the message: a server error,
  *   a send time, or the hour where the first recipient lives.
  * - Desktop footer: a Toolbar (Attach, Formatting, Templates, Remind me if no
- *   reply, More) and SEND with its Send later half, the layer's one primary.
- *   No Cancel: the close button asks before it drops writing.
+ *   reply, More, Discard), then Send later and SEND, the layer's one primary.
+ *   Discard and the close button ask before they drop writing (ADR-0127).
  * - Phone: Send in the top row (held: Send later), Attach and More at the
  *   foot. With Formatting on and the keyboard up, the format bar takes the
  *   foot's place.
@@ -149,11 +149,14 @@ export function ComposeMail() {
   // Loaded while closed, so a new message opens with its signature in place.
   useSignatures()
   useTemplates()
+  // Full screen is for this message: the next one opens at its own size.
+  const [full, setFull] = useState(false)
+  const done = () => (setFull(false), close())
   return (
     <>
       {/* Closed without sending: a message EDIT took out of the Outbox goes back at its time (brief M7). */}
-      <FormLayer open={draft !== null} onClose={() => (draft?.outbox && void backToOutbox(draft.outbox), close())} size="compose" finalFocus={returnFocus}>
-        {draft !== null && <WritingForm key={JSON.stringify(draft)} initial={draft} onDone={close} onSaveTemplate={setTemplate} />}
+      <FormLayer open={draft !== null} onClose={() => (draft?.outbox && void backToOutbox(draft.outbox), done())} size="compose" expanded={full} finalFocus={returnFocus}>
+        {draft !== null && <WritingForm key={JSON.stringify(draft)} initial={draft} onDone={done} onSaveTemplate={setTemplate} full={full} onFull={setFull} />}
       </FormLayer>
       <FormLayer open={template !== null} onClose={() => setTemplate(null)}>
         {template !== null && <SaveTemplateForm subject={template.subject} html={template.html} onDone={() => setTemplate(null)} />}
@@ -162,7 +165,7 @@ export function ComposeMail() {
   )
 }
 
-function WritingForm({ initial, onDone, onSaveTemplate }: { initial: ComposerDraft; onDone: () => void; onSaveTemplate: (t: { subject: string; html: string }) => void }) {
+function WritingForm({ initial, onDone, onSaveTemplate, full, onFull }: { initial: ComposerDraft; onDone: () => void; onSaveTemplate: (t: { subject: string; html: string }) => void; full: boolean; onFull: (full: boolean) => void }) {
   const { data: accounts = [] } = useAccounts()
   const { data: core } = useCore()
   const { data: signatures } = useSignatures()
@@ -410,7 +413,6 @@ function WritingForm({ initial, onDone, onSaveTemplate }: { initial: ComposerDra
 
   // The layers the tools open: a menu from its own button on a desktop; from More, by an anchor, on a phone.
   const [laterOpen, setLaterOpen] = useState(false)
-  const [picking, setPicking] = useState(false)
   const [templatesOpen, setTemplatesOpen] = useState(false)
   const [remindOpen, setRemindOpen] = useState(false)
   const canSaveTemplate = !empty && unsigned().replace(/<p><\/p>/g, "").trim() !== ""
@@ -422,8 +424,6 @@ function WritingForm({ initial, onDone, onSaveTemplate }: { initial: ComposerDra
   const overline = account ? `${kind} · ${account.displayName}` : kind
   const sendWord = sendAt === null ? "Send" : "Schedule"
   const demo = core?.kind === "demo" ? <span className="shrink-0 type-caption text-muted-foreground">Demo. Nothing leaves.</span> : null
-
-  const laterPicker = picking && <SendLaterPicker value={sendAt} onClose={() => setPicking(false)} onPick={setSendAt} />
 
   const templatesMenu = (trigger: ReactElement<Record<string, unknown>>, controlled: boolean) => (
     <AdaptiveMenu title="Templates" align="start" trigger={trigger} open={controlled ? templatesOpen : undefined} onOpenChange={controlled ? setTemplatesOpen : undefined}>
@@ -474,7 +474,7 @@ function WritingForm({ initial, onDone, onSaveTemplate }: { initial: ComposerDra
   const filePicker = <input ref={picker} type="file" multiple hidden onChange={(e) => (void addFiles(e.target.files), (e.target.value = ""))} />
   const attach = () => picker.current?.click()
 
-  // ── Desktop and medium: the footer's tools, and SEND with its Send later half ──
+  // ── Desktop and medium: the footer's tools, then Send later and SEND ──
   const desktopTools = (
     <>
       {filePicker}
@@ -488,29 +488,35 @@ function WritingForm({ initial, onDone, onSaveTemplate }: { initial: ComposerDra
             Ask for a read receipt
           </AdaptiveMenuCheckboxItem>
         </AdaptiveMenu>
+        <ToolbarButton icon="trash-can" label="Discard" onClick={closeLayer} />
       </Toolbar>
       {reminderChip}
     </>
   )
   const desktopSend = (
-    <div className="relative flex min-w-0 items-center gap-4">
+    <div className="flex min-w-0 items-center gap-2">
       {demo}
-      <SplitButton
+      <SendLaterMenu
+        theirs={theirs}
+        value={sendAt}
+        onPick={setSendAt}
+        trigger={
+          <Button type="button" variant="secondary" disabled={noAccount}>
+            <Icon name="time" data-icon="inline-start" /> Send later
+          </Button>
+        }
+      />
+      <Button
         type="submit"
-        menuLabel="Send later"
         disabled={cannotSend}
         // Off with a reason: still a Tab stop, and it says the reason with its name (brief 4.0).
         focusableWhenDisabled={cannotSend || undefined}
         loading={sending}
         aria-describedby={reasonId}
         aria-keyshortcuts="Control+Enter Meta+Enter"
-        menuProps={{ width: "auto" }}
-        menu={<SendLaterItems theirs={theirs} onPick={setSendAt} onCustom={() => setPicking(true)} />}
       >
         <Icon name={sendAt === null ? "send--alt" : "time"} data-icon="inline-start" /> {sendWord}
-      </SplitButton>
-      {anchor}
-      {laterPicker}
+      </Button>
     </div>
   )
 
@@ -550,35 +556,62 @@ function WritingForm({ initial, onDone, onSaveTemplate }: { initial: ComposerDra
     </div>
   )
 
-  const fromRow = account && (phone || accounts.length > 1) && (
+  const fromChoices = (
+    <AdaptiveMenuRadioGroup value={accountId} onValueChange={setAccountId}>
+      {accounts.map((a: Account) => (
+        <AdaptiveMenuRadioItem key={a.id} value={a.id}>
+          {a.displayName} · {a.address}
+        </AdaptiveMenuRadioItem>
+      ))}
+    </AdaptiveMenuRadioGroup>
+  )
+  const fromWords = account ? `${account.displayName} · ${account.address}` : ""
+  // A desktop's From is a row like To and Subject (ADR-0127): the account is the button that changes it.
+  const fromRow = account && !phone ? (
+    <div className="compose-row" role="group" aria-label="From">
+      <span className="type-ui text-muted-foreground">From</span>
+      {accounts.length > 1 ? (
+        <AdaptiveMenu
+          title="From"
+          align="start"
+          trigger={
+            <Button type="button" variant="ghost" size="sm" className="-ms-2.5 justify-self-start" aria-label={`From ${fromWords}, change`}>
+              {fromWords} <Icon name="chevron--down" size="sm" />
+            </Button>
+          }
+        >
+          {fromChoices}
+        </AdaptiveMenu>
+      ) : (
+        <span className="truncate type-ui text-foreground">{fromWords}</span>
+      )}
+    </div>
+  ) : account && (
     <FieldRow
       label="From"
-      size={phone ? "stacked" : "default"}
+      size="stacked"
       rule="none"
       action={
         accounts.length > 1 ? (
           <AdaptiveMenu title="From" align="end" trigger={<FieldRowAction>Change</FieldRowAction>}>
-            <AdaptiveMenuRadioGroup value={accountId} onValueChange={setAccountId}>
-              {accounts.map((a: Account) => (
-                <AdaptiveMenuRadioItem key={a.id} value={a.id}>
-                  {a.displayName} · {a.address}
-                </AdaptiveMenuRadioItem>
-              ))}
-            </AdaptiveMenuRadioGroup>
+            {fromChoices}
           </AdaptiveMenu>
         ) : undefined
       }
     >
-      {`${account.displayName} · ${account.address}`}
+      {fromWords}
     </FieldRow>
   )
 
   return (
     <FormLayerForm
       ref={formRef}
-      overline={overline}
+      overline={phone ? overline : kind}
       title={subject.trim() || kind}
       phoneKind
+      headerActions={
+        <IconButton type="button" icon="maximize" label="Full screen" aria-pressed={full} size="icon" onClick={() => onFull(!full)} />
+      }
       primary={{
         label: sendWord,
         icon: sendAt === null ? "send--alt" : "time",
@@ -594,15 +627,15 @@ function WritingForm({ initial, onDone, onSaveTemplate }: { initial: ComposerDra
       {...drop}
       footerStart={phone ? phoneTools : desktopTools}
     >
-      <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <div className={phone ? "flex min-h-0 flex-1 flex-col gap-4" : "compose-fields"}>
         {fromRow}
         {/* The shared recipient field (ADR-0089): people as chips, suggestions from Contacts. */}
-        <div className="flex items-start gap-2">
+        <div className={phone ? "flex items-start gap-2" : "compose-line"}>
           <RecipientField id="composer-to" label="To" value={to} onChange={setTo} onProblem={setToProblem} focusFirst={!initial.to?.length} />
           {!showCc && (
             // Level with the field's box: below its overline (16) and the gap under it (4), and as tall as the box.
-            <div className="shrink-0 pt-5">
-              <Button type="button" variant="ghost" size="lg" onClick={() => setShowCc(true)}>
+            <div className={phone ? "shrink-0 pt-5" : "shrink-0"}>
+              <Button type="button" variant="ghost" size={phone ? "lg" : "sm"} onClick={() => setShowCc(true)}>
                 Cc
               </Button>
             </div>
@@ -610,11 +643,13 @@ function WritingForm({ initial, onDone, onSaveTemplate }: { initial: ComposerDra
         </div>
         {showCc && (
           // In a row as To is: the field grows across, never down the column a phone's body fills.
-          <div className="flex items-start">
+          <div className={phone ? "flex items-start" : "compose-line"}>
             <RecipientField id="composer-cc" label="Cc" value={cc} onChange={setCc} onProblem={setCcProblem} />
           </div>
         )}
-        <TextField id="composer-subject" label="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} />
+        <div className={phone ? "contents" : "compose-line"}>
+          <TextField id="composer-subject" label="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} />
+        </div>
         {notice && (
           <Banner
             id={noticeId}
@@ -630,8 +665,9 @@ function WritingForm({ initial, onDone, onSaveTemplate }: { initial: ComposerDra
             }
           />
         )}
-        {/* The shared rich-text field. On a desktop Formatting shows its bar on the box's bottom edge; a phone's body has no box. */}
-        <RichEditor editor={editor} label="Message" fill bare={phone} bar={formatting && !phone ? <FormatBar editor={editor} /> : undefined} />
+        {/* The shared rich-text field. The message has no box of its own; on a desktop Formatting shows its bar under it. */}
+        <RichEditor editor={editor} label="Message" fill bare />
+        {formatting && !phone && <FormatBar editor={editor} />}
         {files.length > 0 && (
           <ul className="flex flex-wrap gap-2" aria-label="Attachments">
             {files.map((f, i) => (

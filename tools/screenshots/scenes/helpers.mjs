@@ -124,7 +124,7 @@ export const formPrimary = (form, name) => form.getByRole("button", { name, exac
  * enough to save; `primary` is the primary's word; `cancel: false` for a form whose close
  * button is its only way out (the composer). Leaves the form closed and saved.
  */
-export const formLayer = async (app, { open, write, primary, width = 640, cancel = true }) => {
+export const formLayer = async (app, { open, write, primary, width = 640, cancel = true, overline = true }) => {
   const { page } = app
   let form = await open(app)
   const box = await form.boundingBox()
@@ -137,7 +137,8 @@ export const formLayer = async (app, { open, write, primary, width = 640, cancel
     ensure(!(await form.getByRole("button", { name: "Cancel", exact: true }).count()), "the phone's form has a Cancel besides its close button")
   } else {
     ensure(Math.round(box.width) === width, `the form is ${Math.round(box.width)} wide, not ${width}`)
-    ensure(await form.locator('[data-slot="dialog-overline"]').isVisible(), "the form's header has no overline")
+    // New message has a header of one line (ADR-0127).
+    if (overline) ensure(await form.locator('[data-slot="dialog-overline"]').isVisible(), "the form's header has no overline")
     ensure(await form.locator('[data-slot="dialog-title"]').isVisible(), "the form's header has no title")
     ensure(await form.getByRole("button", { name: "Close", exact: true }).isVisible(), "the form's header has no close button")
     const footer = form.locator('[data-slot="dialog-footer"]').getByRole("button")

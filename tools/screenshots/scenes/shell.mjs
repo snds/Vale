@@ -268,14 +268,23 @@ export const scenes = [
       // The keys that stay: ⌘K and ?.
       await page.keyboard.press("Control+KeyK")
       await app.settle()
-      ensure(await page.getByRole("dialog", { name: "Command menu" }).isVisible(), "⌘K did not open the command menu")
+      ensure(await page.getByRole("dialog", { name: "Search", exact: true }).isVisible(), "⌘K did not open the command menu")
       await leave(app)
       await page.keyboard.press("?")
       await app.settle()
       ensure(await page.getByRole("dialog", { name: "Keyboard shortcuts" }).isVisible(), "? did not open the keys list")
       await leave(app)
       // Search is a place (ADR-0085): its button opens it, and Esc with nothing typed leaves it. search.mjs checks the rest.
-      await press(app, button(page, "Search"))
+      if (app.phone) await press(app, button(page, "Search"))
+      else {
+        // Beside a sidebar its Search row is the same dialog as ⌘K (ADR-0127); the page has its key.
+        await press(app, button(page, "Search"))
+        ensure(await page.getByRole("dialog", { name: "Search", exact: true }).isVisible(), "the sidebar's Search did not open the dialog")
+        await leave(app)
+        await page.evaluate(() => document.activeElement?.blur())
+        await page.keyboard.press("/")
+        await app.settle()
+      }
       ensure(await page.getByRole("searchbox", { name: /^Search / }).isVisible(), "Search did not open")
       await page.keyboard.press("Escape")
       await app.settle()

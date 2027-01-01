@@ -1167,7 +1167,7 @@ export const scenes = [
   {
     // Desktop / 02 and Mobile / 03 (ADR-0094; brief M6): the 720 dialog over the scrim, NEW MESSAGE // PERSONAL, the
     // subject as its title, FROM with CHANGE (two accounts), TO, SUBJECT, the message of six lines at least, and the
-    // footer: the tools at the left, SEND with its Send later half at the right. No Cancel and no Save draft (W2).
+    // footer: the tools at the left, Send later and SEND at the right. No Cancel and no Save draft (W2).
     // A phone: close, the title and Send in the top row; FROM stacked; the body with no box; Attach and More at the foot.
     name: "mail-compose",
     sizes: ["desktop", "phone", "medium"],
@@ -1185,11 +1185,22 @@ export const scenes = [
         const top = (await form.locator('[data-slot="top-bar-title"]').first().innerText()).trim()
         ensure(top === "New message", `the phone's top row reads “${top}”, not New message`)
       } else {
-        const overline = (await form.locator('[data-slot="dialog-overline"]').first().textContent()).trim()
-        ensure(/^New message · Personal$/i.test(overline), `the overline reads “${overline}”, not New message · Personal`)
+        const head = (await form.locator('[data-slot="dialog-title"]').first().textContent()).trim()
+        ensure(head === "New message", `the header reads “${head}”, not New message`)
+        // Full screen takes the window's room, and gives it back (ADR-0127).
+        const full = form.getByRole("button", { name: "Full screen", exact: true })
+        // At medium width the message already has the window's width, so the room it gains is its height.
+        const room = async () => { const box = await form.boundingBox(); return box.width * box.height }
+        const before = await room()
+        await press(app, full)
+        ensure((await room()) > before && (await full.getAttribute("aria-pressed")) === "true", "Full screen did not widen the message")
+        await press(app, full)
+        ensure((await room()) === before, "Full screen did not give the room back")
+        await page.evaluate(() => document.activeElement?.blur())
+        await page.mouse.move(0, 0)
       }
       ensure(await form.getByRole("group", { name: "From", exact: true }).isVisible(), "the message has no FROM row")
-      ensure(await form.getByRole("group", { name: "From", exact: true }).getByRole("button", { name: /^Change/ }).isVisible(), "FROM has no Change with two accounts")
+      ensure(await form.getByRole("group", { name: "From", exact: true }).getByRole("button", { name: app.phone ? /^Change/ : /, change$/ }).isVisible(), "FROM has no Change with two accounts")
       ensure(!(await form.getByRole("button", { name: "Cancel", exact: true }).count()), "the message has a Cancel besides its close button")
       ensure(!(await form.getByRole("button", { name: /save draft/i }).count()), "the message offers Save draft, which has no store (W2)")
       ensure(!(await form.getByRole("textbox", { name: /^Bcc/ }).count()), "the message has a Bcc field (W2)")
@@ -1204,8 +1215,8 @@ export const scenes = [
       } else {
         const tools = form.getByRole("toolbar", { name: "Message tools" })
         const names = await tools.locator('[data-slot="toolbar-button"], [data-slot="toolbar-toggle"]').evaluateAll((list) => list.map((el) => el.getAttribute("aria-label")))
-        ensure(JSON.stringify(names) === JSON.stringify(["Attach files", "Formatting", "Templates", "Remind me if no reply", "More"]), `the tools read ${names.join(", ")}`)
-        ensure((await form.locator('[data-slot="split-button"]').count()) === 1, "Send is not the split button")
+        ensure(JSON.stringify(names) === JSON.stringify(["Attach files", "Formatting", "Templates", "Remind me if no reply", "More", "Discard"]), `the tools read ${names.join(", ")}`)
+        ensure(await form.getByRole("button", { name: "Send later", exact: true }).isVisible(), "Send later is not beside Send")
         ensure((await form.locator('[data-slot="format-bar"]').count()) === 0, "the format bar shows before Formatting is on")
       }
     },
@@ -1385,7 +1396,9 @@ export const scenes = [
       ensure(/Marcus Lee\s*marcus@example\.com/.test(await options.first().innerText()), "a suggestion is not a name and an address")
       const box = await field.locator('[data-slot="chip-field-box"]').boundingBox()
       const under = await list.boundingBox()
-      ensure(under.y >= box.y + box.height - 1 && Math.abs(under.x - box.x) < 24, "the list does not hang under the field's box")
+      // On a desktop the field is a line of the letter, name and all (ADR-0127), and the list hangs from that line.
+      const line = app.phone ? box : await field.boundingBox()
+      ensure(under.y >= box.y + box.height - 1 && Math.abs(under.x - line.x) < 24, `the list does not hang under the field: ${JSON.stringify({ under, line, box })}`)
       // Esc closes the list, not the message.
       await page.keyboard.press("Escape")
       await app.settle()
@@ -1521,13 +1534,13 @@ export const scenes = [
         await page.keyboard.type("The 08:15 crossing is booked. Shall we meet at the pier at 7:45?")
       }
       // Ctrl+Enter from the message's own text sends it.
-      await formLayer(app, { open: compose, write, primary: "Send", width: 720, cancel: false })
+      await formLayer(app, { open: compose, write, primary: "Send", width: 720, cancel: false, overline: false })
       // Sent: take it back, so the picture is the form as it was written.
       await page.evaluate(() => document.activeElement?.blur())
       await page.keyboard.press("Control+KeyZ")
       await app.settle()
       ensure((await message.getByRole("textbox", { name: "Subject" }).inputValue()) === "Saturday ferry", "Ctrl+Enter did not send the message, or Undo did not bring it back")
-      if (!app.phone) ensure(/Saturday ferry/.test(await message.locator('[data-slot="dialog-title"]').innerText()), "the header does not show the subject as typed")
+      ensure(await page.getByRole("dialog", { name: /New message.*Saturday ferry/ }).count(), "the layer's name does not carry the subject")
       // Send later is still there: beside Send on a desktop; held on Send, or from More, on a phone.
       if (app.phone) ensure(/Shift\+Enter/.test(await message.getByRole("button", { name: "Send", exact: true }).getAttribute("aria-keyshortcuts")), "Send has no long press for Send later")
       else ensure(await message.getByRole("button", { name: "Send later", exact: true }).isVisible(), "Send later is not reachable from the form")

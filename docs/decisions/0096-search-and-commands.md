@@ -2,6 +2,7 @@
 
 - **Status:** Accepted for the build. It records **DC14 as Proposed**: ADR-0032's fixed keys grow from Esc, `?` and ⌘K to ⌘K, ⌘,, ⌘\, ⌥N, `?`, ⌘Z (while a send can be taken back), the Menu key or Shift+F10, and Esc, and the person's search key (`mail.search`) works in every section, not only Mail. The question for Sean is whether that list, and a search key that is listed under Everywhere but kept under Mail's id, are right. It cites W3 (no From or Has-attachment filter in `MessageQuery`).
 - **Date:** 2026-11-15
+- **Changed by:** [ADR-0127](0127-search-dialog-and-new-message.md): the command menu finds things too, and the sidebar's Search opens it.
 - **Builds on:** [ADR-0032](0032-your-keys.md) (single keys), [ADR-0055](0055-power-settings.md) (when opening a conversation reads it), [ADR-0063](0063-shared-inbox.md) (a team member's mail-only view), [ADR-0075](0075-settings-page-and-shortcuts.md) (the keys list), [ADR-0085](0085-search-place.md) (Search as a place, the row adapters, the settings sections list), [ADR-0086](0086-status.md) (`LoadState`), [ADR-0092](0092-conversation.md) (the conversation).
 - **Design:** briefs X2, X3 and X7 of the undrawn-areas design; Mobile / 04 and Desktop / 03 (Mail — Search); cross-app decisions §6, §9, §12, §13, §14.
 
