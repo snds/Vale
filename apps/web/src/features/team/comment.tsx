@@ -27,7 +27,7 @@ export function CommentRow({ comment, label, onDelete }: { comment: CommentItem;
       <InitialTile size="s" initials={initials({ name: comment.author, email: comment.author })} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="flex min-w-0 items-baseline gap-2">
-          <span className="truncate type-ui-emphasis text-foreground">{comment.author}</span>
+          <span className="fade-truncate type-ui-emphasis text-foreground">{comment.author}</span>
           <span className="shrink-0 type-meta text-muted-foreground">{rowTime(comment.at)}</span>
         </p>
         <p className="type-body break-words whitespace-pre-wrap text-foreground">{comment.text}</p>

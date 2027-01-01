@@ -29,7 +29,7 @@ const dayName = (day: number) => new Date(2026, 10, 15 + day).toLocaleDateString
 
 /**
  * WEEK STARTS (Vale 46; the W4 preference): Sunday or Monday as chips, kept on this device. Until
- * it is changed the region's day is the one picked. The chip shows the fact, so the row has no
+ * it is changed Sunday is the one picked (ADR-0129). The chip shows the fact, so the row has no
  * description. Every week and month follows at once.
  */
 export function WeekStartsRow() {

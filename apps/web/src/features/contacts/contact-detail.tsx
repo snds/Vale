@@ -547,7 +547,7 @@ export function Activity({ activity: { threads, upcoming, past }, onThread, line
               <li key={t.threadId} className={lines ? "rule-b" : undefined}>
                 {lines ? (
                   <Button variant="ghost" className="h-10 w-full justify-start gap-3 px-0" onClick={() => jumpTo({ kind: "thread", id: t.threadId, row: t })}>
-                    <span className="min-w-0 flex-1 truncate text-left type-ui text-foreground">{t.subject || "(no subject)"}</span>
+                    <span className="min-w-0 flex-1 fade-truncate text-left type-ui text-foreground">{t.subject || "(no subject)"}</span>
                     <span className="shrink-0 type-meta text-muted-foreground">{rowTime(t.date, now)}</span>
                   </Button>
                 ) : (

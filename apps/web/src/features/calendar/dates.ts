@@ -35,7 +35,7 @@ export const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear()
 /** Where this device keeps WEEK STARTS (Vale 46; the W4 preference): "0" Sunday, "1" Monday. Unset follows the region. */
 export const WEEK_STARTS_KEY = "vale.calendar.weekStarts"
 
-/** The day weeks start on (0 Sunday, 1 Monday) as chosen on this device, or null to follow the region. */
+/** The day weeks start on (0 Sunday, 1 Monday) as chosen on this device, or null while none is chosen. */
 export const useWeekStarts = create<{ day: number | null }>(() => ({ day: storedWeekStart() }))
 
 function storedWeekStart(): number | null {
@@ -57,22 +57,9 @@ export function setWeekStarts(day: 0 | 1) {
   useWeekStarts.setState({ day })
 }
 
-/** The first day of the week (0 = Sunday): this device's choice, else the region's, via Intl where available. */
+/** The first day of the week (0 = Sunday): this device's choice, else Sunday, in every app (ADR-0129). */
 export function firstDayOfWeek(): number {
-  const chosen = useWeekStarts.getState().day
-  return chosen ?? regionFirstDay()
-}
-
-/** The region's own first day of the week (0 = Sunday), via Intl where available. */
-export function regionFirstDay(): number {
-  try {
-    const loc = new Intl.Locale(navigator.language) as Intl.Locale & { getWeekInfo?: () => { firstDay: number }; weekInfo?: { firstDay: number } }
-    const info = loc.getWeekInfo?.() ?? loc.weekInfo
-    if (info) return info.firstDay % 7 // Intl uses 1–7 with Monday = 1
-  } catch {
-    // fall through
-  }
-  return 0
+  return useWeekStarts.getState().day ?? 0
 }
 
 export function startOfWeek(d: Date, first = firstDayOfWeek()) {

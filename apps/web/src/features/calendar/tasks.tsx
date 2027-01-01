@@ -116,7 +116,7 @@ export function TasksPanel({ onOpen, onPlan }: { onOpen: (eventId: string, start
               title={t.text}
               meta={
                 <span className="flex min-w-0 items-baseline gap-2">
-                  <span className="truncate">{t.noteTitle || "Untitled note"}</span>
+                  <span className="fade-truncate">{t.noteTitle || "Untitled note"}</span>
                   {t.planned && (
                     <>
                       <span aria-hidden>//</span>
@@ -273,7 +273,7 @@ function CalendarName({ calendar, square }: { calendar: Collection | undefined; 
   return (
     <span className="flex min-w-0 items-center gap-2">
       {square && <span className={square} aria-hidden data-slot="swatch" />}
-      <span className="truncate">{calendar?.name ?? "None"}</span>
+      <span className="fade-truncate">{calendar?.name ?? "None"}</span>
     </span>
   )
 }

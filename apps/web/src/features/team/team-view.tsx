@@ -292,7 +292,7 @@ function SharedMessages({ messages, live }: { messages: TeamMessage[]; live: boo
         <li key={m.id} aria-label={`Message from ${m.from}`} className="flex flex-col gap-4 rule-t pt-4 pb-6" data-role="team-message">
           <div className="flex min-h-8 items-center gap-3">
             <InitialTile size="s" initials={initials({ name: m.from, email: m.email })} />
-            <span className="min-w-0 flex-1 truncate type-ui-emphasis text-foreground">{m.from}</span>
+            <span className="min-w-0 flex-1 fade-truncate type-ui-emphasis text-foreground">{m.from}</span>
             <span className="shrink-0 type-meta text-muted-foreground">{longTime(m.date)}</span>
           </div>
           <p className="max-w-(--c-app-frame-reading) type-body break-words whitespace-pre-wrap text-foreground">{m.text || "(no text)"}</p>

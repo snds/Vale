@@ -2,6 +2,7 @@
 
 - **Status:** Accepted for the move itself. One part is a proposal for Sean: marking the 2026-10-15 design rules as superseded (DC8, below).
 - **Date:** 2026-11-14
+- **Changed by:** [ADR-0129](0129-shared-rules.md): the themes are named System, Light and Dark.
 - **Builds on:** [ADR-0080](0080-unicron-0-24.md) (unicron 0.24), [ADR-0052](0052-unicron-packages.md) (unicron as packages), [ADR-0081](0081-harness-and-scenarios.md) (screenshots by area), [ADR-0075](0075-settings-page-and-shortcuts.md) (settings as a page)
 
 unicron 1.0 changes the look of everything at once: the 2026-11 design direction. Each app gets its own theme, type is Geist and Geist Mono, icons are IBM Carbon, corners are square, and `primary` stops meaning "the strongest ink" and becomes the app's one identity color. This is the first step of Vale's rebuild on it. It moves Vale onto 1.0 and the new look and changes nothing else: every screen keeps the layout it had, so the lanes that rebuild the shell, mail, calendar, contacts, notes and settings each start from a working app.

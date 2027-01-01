@@ -115,11 +115,11 @@ export function CalendarEvent({ tone = "neutral", time, title, place, note, swat
         </span>
       ) : form === "line" || tight ? (
         <span data-slot="calendar-event-text" className="flex min-w-0 flex-1 items-baseline gap-2">
-          {titleNode("min-w-0 truncate type-meta font-medium")} {form === "line" ? timeNode("shrink-0 type-meta text-muted-foreground") : null}
+          {titleNode("min-w-0 fade-truncate type-meta font-medium")} {form === "line" ? timeNode("shrink-0 type-meta text-muted-foreground") : null}
         </span>
       ) : (
         <span data-slot="calendar-event-text" className="flex min-w-0 flex-1 flex-col">
-          {titleNode("truncate type-meta font-medium")} {placeNode("truncate type-meta", note ?? place ?? time)}
+          {titleNode("fade-truncate type-meta font-medium")} {placeNode("fade-truncate type-meta", note ?? place ?? time)}
         </span>
       )}
     </>

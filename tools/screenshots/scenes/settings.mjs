@@ -506,10 +506,10 @@ export const scenes = [
       for (const group of ["Calls", "Menu bar", "Time"]) ensure(await region(page, group).count(), `Calendar has no ${group} group`)
       ensure(await page.getByRole("switch", { name: "Calls open in their apps" }).isChecked(), "Calls open in their apps is not on")
       ensure(await page.getByRole("switch", { name: "Show what's next" }).isChecked(), "Show what's next is not on")
-      // WEEK STARTS (Vale 46): Sunday and Monday as chips, the region's day (en-US: Sunday) picked until changed; no description.
+      // WEEK STARTS (Vale 46): Sunday and Monday as chips, Sunday picked until changed; no description.
       const week = page.getByRole("radiogroup", { name: "Week starts" })
       ensure((await week.getByRole("radio").allInnerTexts()).map((t) => t.trim().toLowerCase()).join(",") === "sunday,monday", "WEEK STARTS is not the chips Sunday and Monday")
-      ensure((await week.getByRole("radio", { name: /Sunday/i }).getAttribute("aria-checked")) === "true", "the region's Sunday is not picked")
+      ensure((await week.getByRole("radio", { name: /Sunday/i }).getAttribute("aria-checked")) === "true", "Sunday is not picked")
       ensure(!(await page.getByText("From your device's region.").count()), "WEEK STARTS still has its description")
       ensure(!(await page.getByText(/Week numbers|Default alert/).count()), "Calendar shows a row it has no setting for")
     },
@@ -599,7 +599,7 @@ export const scenes = [
     },
   },
   {
-    // Appearance (brief T9): one Theme row, SYSTEM · STONE · GRAPHITE. A chip switches the whole app at
+    // Appearance (brief T9): one Theme row, System, Light and Dark. A chip switches the whole app at
     // once, and the choice is read back after a reload. The picture ends on the picture's own theme.
     name: "settings-appearance",
     sizes: ["desktop", "phone", "medium"],
@@ -609,21 +609,21 @@ export const scenes = [
       await settings(app, "Appearance")
       const chips = () => page.getByRole("radiogroup", { name: "Theme" })
       const dark = () => page.evaluate(() => document.documentElement.classList.contains("dark"))
-      const own = app.theme === "dark" ? "Graphite" : "Stone"
-      const other = app.theme === "dark" ? "Stone" : "Graphite"
+      const own = app.theme === "dark" ? "Dark" : "Light"
+      const other = app.theme === "dark" ? "Light" : "Dark"
       ensure(await chips().getByRole("radio", { name: own, exact: true }).isChecked(), `${own} is not the checked theme`)
       await press(app, chips().getByRole("radio", { name: other, exact: true }))
-      ensure((await dark()) === (other === "Graphite"), `${other} did not switch the app`)
+      ensure((await dark()) === (other === "Dark"), `${other} did not switch the app`)
       const ground = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
       const stored = await page.evaluate(() => localStorage.getItem("theme"))
-      ensure(stored === (other === "Graphite" ? "dark" : "light"), `the choice is stored as ${stored}`)
+      ensure(stored === (other === "Dark" ? "dark" : "light"), `the choice is stored as ${stored}`)
       // A reload: the harness writes the picture's theme on every load, so the scene puts back what the
       // app stored, as a browser that kept its storage would; the app must start on it.
       await page.context().addInitScript((t) => localStorage.setItem("theme", t), stored)
       await page.reload()
       await page.waitForFunction(() => !!document.getElementById("root")?.innerText.trim())
       await app.settle()
-      ensure((await dark()) === (other === "Graphite"), `${other} did not survive a reload`)
+      ensure((await dark()) === (other === "Dark"), `${other} did not survive a reload`)
       ensure((await page.evaluate(() => getComputedStyle(document.body).backgroundColor)) === ground, "the ground changed on reload")
       // Back to the picture's theme, in Settings › Appearance.
       await settings(app, "Appearance")
@@ -633,7 +633,7 @@ export const scenes = [
     assert: async (app) => {
       const chips = app.page.getByRole("radiogroup", { name: "Theme" })
       ensure((await chips.getByRole("radio").count()) === 3, "the Theme row does not have its three choices")
-      const picked = app.theme === "dark" ? "Graphite" : "Stone"
+      const picked = app.theme === "dark" ? "Dark" : "Light"
       ensure(await chips.getByRole("radio", { name: picked, exact: true }).isChecked(), `${picked} is not the checked theme`)
     },
   },

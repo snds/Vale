@@ -88,12 +88,12 @@ function ZoneList({ value, onPick, at, none }: { value: string | null; onPick: (
         <CommandGroup>
           {none ? (
             <CommandItem value="none" keywords={["None", "off", "remove"]} onSelect={() => onPick(null)}>
-              <span className="min-w-0 flex-1 truncate">None</span>
+              <span className="min-w-0 flex-1 fade-truncate">None</span>
               {mark(value === null)}
             </CommandItem>
           ) : (
             <CommandItem value={`yours ${mine}`} keywords={["Yours", "mine", zoneCity(mine), zoneAbbr(mine, groups.when)]} onSelect={() => onPick(mine)}>
-              <span className="min-w-0 flex-1 truncate">Yours · {zoneCity(mine)}</span>
+              <span className="min-w-0 flex-1 fade-truncate">Yours · {zoneCity(mine)}</span>
               <span className="type-meta">{zoneAbbr(mine, groups.when)}</span>
               {mark(value === mine)}
             </CommandItem>
@@ -103,7 +103,7 @@ function ZoneList({ value, onPick, at, none }: { value: string | null; onPick: (
           <CommandGroup key={region} heading={region}>
             {list.map(({ zone, city, abbr }) => (
               <CommandItem key={zone} value={zone} keywords={[city, region, abbr]} onSelect={() => onPick(zone)}>
-                <span className="min-w-0 flex-1 truncate">{city}</span>
+                <span className="min-w-0 flex-1 fade-truncate">{city}</span>
                 <span className="type-meta">{abbr}</span>
                 {mark(value === zone)}
               </CommandItem>
