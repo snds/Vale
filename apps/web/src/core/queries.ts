@@ -172,6 +172,11 @@ export function useSignatures() {
   return useQuery({ queryKey: keys.signatures, queryFn: () => call((c) => c.listSignatures()) })
 }
 
+/** Your own name, for the account row (the core's `owner_name`). A new sent message or account can change it. The owner's only: a team member has a name of their own. */
+export function useOwnerName(enabled = true) {
+  return useQuery({ queryKey: ["accounts", "owner-name"], queryFn: () => call((c) => c.ownerName()), enabled })
+}
+
 /** Under "messages", so every mail change refreshes them. */
 export function useScreener() {
   return useQuery({ queryKey: ["messages", "screener-status"], queryFn: () => call((c) => c.screenerStatus()) })

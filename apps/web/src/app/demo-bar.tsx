@@ -36,7 +36,7 @@ export function DemoBar({ in: place }: { in: "frame" | "column" }) {
       }
     />
   )
-  if (place === "frame") return <div className="pt-4">{banner}</div>
+  if (place === "frame") return <div className="px-5 pt-4 pb-1">{banner}</div>
   // Under the floating top row, over the content that scrolls beneath it.
   return <div className="sticky top-0 z-10 bg-surface-ground px-4 pb-2">{banner}</div>
 }

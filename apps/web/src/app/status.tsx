@@ -1,9 +1,8 @@
-import { Accessory, AppFrameAccessory, StatusItem, Tooltip, TooltipContent, TooltipTrigger, useAppFrame, type AccessoryAction } from "@unicron/ui"
+import { Accessory, AppFrameAccessory, StatusItem, useAppFrame, type AccessoryAction } from "@unicron/ui"
 
-import { useCore } from "@/core/queries"
-
-import { checkMail, useLiveStatus, type LiveStatus } from "./live-status"
+import { useLiveStatus, type LiveStatus } from "./live-status"
 import { useScreen } from "./screen"
+import { useSyncLine } from "./sync-line"
 import { useUi } from "./ui-store"
 
 /** The bar under a countdown: one cell a second of the undo window. */
@@ -77,44 +76,34 @@ export function FormStrip() {
 }
 
 /**
- * The end of the desktop's status line: two items at most, the live one
- * first, then the screen's own fact. An account that stopped syncing, or no
- * network, takes the fact's place in Mail, where the fact is the sync time
- * (Desktop / 05).
- * In Mail the idle fact is a button: "Check again".
+ * The end of the desktop's title row: what is live, then the screen's own fact. The sync state is
+ * the sidebar's foot's (`useSyncLine`); it stands here only where the foot is not drawn (the rail),
+ * and a screen reader hears it from here either way.
  */
-export function LineStatus({ fact }: { fact: string | null }) {
+export function LineStatus({ fact, foot }: { fact: string | null; foot: boolean }) {
   const live = useLiveStatus()
-  const { data: core } = useCore()
-  const inMail = useUi((s) => s.vertical === "mail" && !s.settings && !s.search)
-  // Mail's own fact is the sync time, which these two already say.
-  const showFact = fact && !(inMail && (live?.kind === "not-syncing" || live?.kind === "offline"))
+  const sync = useSyncLine()
+  const show = live && (live.kind === "sending" || !foot) ? live : null
   return (
     <>
-      {live && (
+      {show && (
         <StatusItem
-          tone={live.tone}
-          mark={live.tone === "live" ? "square" : live.tone === "critical" ? "warning--alt" : undefined}
-          text={live.line}
-          announce={live.announce}
-          countdown={live.countdown}
-          progress={bar(live)}
-          action={live.undo ? { label: "Undo", onClick: live.undo } : undefined}
+          tone={show.tone}
+          mark={show.tone === "live" ? "square" : show.tone === "critical" ? "warning--alt" : undefined}
+          text={show.line}
+          announce={show.announce}
+          countdown={show.countdown}
+          progress={bar(show)}
+          action={show.undo ? { label: "Undo", onClick: show.undo } : undefined}
         />
       )}
-      {showFact &&
-        (inMail && core && !live ? (
-          <Tooltip>
-            {/* A plain element takes the hover and the focus inside it, so the item keeps its own slot and name. */}
-            <TooltipTrigger render={<span className="flex min-w-0" />}>
-              {/* The words on it lead its name (WCAG 2.5.3, label in name): "Synced · 09:16. Check again". */}
-              <StatusItem text={fact} label={`${fact}. Check again`} onClick={() => void checkMail()} />
-            </TooltipTrigger>
-            <TooltipContent>Check for new mail</TooltipContent>
-          </Tooltip>
-        ) : (
-          <StatusItem text={fact} />
-        ))}
+      {live && !show && (
+        <span role="status" className="sr-only">
+          {live.announce}
+        </span>
+      )}
+      {!foot && !live && !fact && sync && <StatusItem text={sync.text} label={`${sync.text}. Check again`} onClick={sync.onClick} />}
+      {fact && <StatusItem text={fact} />}
     </>
   )
 }

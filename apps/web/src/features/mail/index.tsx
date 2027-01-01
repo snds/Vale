@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-import { factTime, usePlaceStrip, useRefresh, useScreenFact, useScreenPlace } from "@/app/screen"
+import { factTime, usePlaceStrip, useRefresh, useScreenPlace } from "@/app/screen"
 import { checkMail, useStatus } from "@/app/live-status"
 import { useSectionSwitcher } from "@/app/places"
 import { useSectionBanner, type SectionBanner } from "@/app/section-banner"
@@ -139,8 +139,6 @@ export function MailView() {
     .join(" · ")
   useScreenPlace(laneInfo.label)
   usePlaceStrip(where, tab === "scheduled" || tab === "team" ? null : (list[0]?.subject ?? null))
-  const synced = syncedAt(account ? [account] : accounts)
-  useScreenFact(synced ? `Synced · ${synced}` : null)
   // Pull to refresh, and a second tap on Mail's tab: the core checks the servers, and the lists are read again (app/status.tsx).
   useRefresh(checkMail)
 
@@ -234,7 +232,7 @@ export function MailView() {
           below={
             <div className="flex flex-col gap-3">
               <SectionSwitcher state={switching} overline={["Mail", accountName].filter(Boolean).join(" · ")} title="Folders">
-                <MailNav layer more={switching.sheet} />
+                <MailNav more={switching.sheet} />
               </SectionSwitcher>
               {/* The Inbox's filters (brief M2): All, the categories and the splits, one choice at a time. */}
               {tab === "inbox" && accounts.length > 0 && <InboxChips accountId={accountId} onPick={() => setSelected(null)} />}
@@ -360,12 +358,6 @@ export function MailView() {
 
 /** The date beside a title: `Thu, Nov 12`. */
 const folioDate = (d: Date) => dayDate(d)
-
-/** When the accounts shown last finished a sync: the oldest of them, so the line never claims more than is true. */
-function syncedAt(accounts: { lastSync: number | null }[]) {
-  if (!accounts.length || accounts.some((a) => a.lastSync === null)) return null
-  return factTime(Math.min(...accounts.map((a) => a.lastSync!)))
-}
 
 /** "at 8:00 AM tomorrow": when snoozed mail comes back, as a sentence says it, in the device's format. */
 function comesBack(at: number, now: number) {

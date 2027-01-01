@@ -29,10 +29,10 @@ const lane = (id: MailTab) => LANES.find((l) => l.id === id)!
 /**
  * Mail's second level (ADR-0084; brief X1): the folders, the team's two
  * lists, and the accounts as a filter. In the sidebar on a desktop; in the
- * page head's sheet or popover elsewhere (`layer`), where `more` adds the
+ * page head's sheet or popover elsewhere, where `more` adds the
  * phone's own last group.
  */
-export function MailNav({ layer = false, more = false }: { layer?: boolean; more?: boolean }) {
+export function MailNav({ more = false }: { more?: boolean }) {
   const { tab, account, accounts, folders, team, waiting } = useMailPlace()
   // Settings or Search stands in the section's place: then none of its rows is the current one.
   const settings = useUi((s) => !!s.settings || !!s.search)
@@ -58,7 +58,7 @@ export function MailNav({ layer = false, more = false }: { layer?: boolean; more
   )
   return (
     <>
-      <FirstGroup layer={layer} title="Mail · folders">
+      <FirstGroup title="Folders">
         {folders.map(row)}
       </FirstGroup>
       {accounts.length > 1 && (

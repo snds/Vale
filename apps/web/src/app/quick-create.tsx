@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type TouchEvent } from "react"
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react"
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger, FloatButton, Icon, useAppFrame } from "@unicron/ui"
 import { isMember } from "@/core/client"
@@ -8,9 +8,6 @@ import { VERTICALS, type Vertical, type VerticalId } from "./verticals"
 
 /** Each kind's create flow, as the command menu runs it: it opens the section, then its form. */
 export type CreateHandlers = Record<VerticalId, () => void>
-
-/** How far a finger moves up on the create button before quick create opens. */
-const SWIPE_UP = 24
 
 /**
  * The rows of quick create (States / 03, brief X10): one per kind this person
@@ -44,33 +41,18 @@ function QuickCreateRows({ handlers }: { handlers: CreateHandlers }) {
 }
 
 /**
- * The phone's create button (ADR-0083). A tap makes the open section's item.
- * A long press or a swipe up opens quick create above it, over the menu
- * scrim; Shift+Enter, the Menu key and a right-click do the same, so it is
- * never gesture-only. While the menu is open the button shows close.
+ * The phone's create button (ADR-0083, ADR-0122), on the page title's line. A tap makes the
+ * open section's item. A long press opens quick create under it, over the
+ * menu scrim; Shift+Enter, the Menu key and a right-click do the same, so it
+ * is never gesture-only. While the menu is open the button shows close.
  */
 export function QuickCreateButton({ section, onCreate, handlers }: { section: Vertical; onCreate: () => void; handlers: CreateHandlers }) {
   const [open, setOpen] = useState(false)
   const frame = useAppFrame()
-  const from = useRef<number | null>(null)
-  const swipe = {
-    onTouchStart: (e: TouchEvent) => {
-      from.current = e.touches[0]?.clientY ?? null
-    },
-    onTouchMove: (e: TouchEvent) => {
-      const y = e.touches[0]?.clientY
-      if (from.current === null || y === undefined || from.current - y < SWIPE_UP) return
-      from.current = null
-      setOpen(true)
-    },
-    onTouchEnd: () => {
-      from.current = null
-    },
-  }
   return (
     <DropdownMenu
       open={open}
-      // A press on the button makes the section's item; only a long press, a swipe or a key opens the menu.
+      // A press on the button makes the section's item; only a long press or a key opens the menu.
       onOpenChange={(next, details) => (next && details.reason === "trigger-press" ? undefined : setOpen(next))}
     >
       <DropdownMenuTrigger
@@ -78,17 +60,14 @@ export function QuickCreateButton({ section, onCreate, handlers }: { section: Ve
           <FloatButton
             label={open ? "Close quick create" : section.create.label}
             icon={open ? "close" : section.create.icon}
-            kind="primary"
-            size="l"
             onClick={open ? undefined : onCreate}
             onLongPress={() => setOpen(true)}
             longPressLabel="Quick create"
-            {...swipe}
           />
         }
       />
       {/* On a short screen the button stands in the trailing column, so the menu opens beside it. */}
-      <DropdownMenuContent width="auto" side={frame.layout === "rail" ? "left" : "top"} align="end" sideOffset={8} scrim aria-label="Quick create">
+      <DropdownMenuContent width="auto" side={frame.layout === "rail" ? "left" : "bottom"} align="end" sideOffset={8} scrim aria-label="Quick create">
         <QuickCreateRows handlers={handlers} />
       </DropdownMenuContent>
     </DropdownMenu>

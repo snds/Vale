@@ -14,7 +14,7 @@ import { useContactsPlace } from "./use-contacts-place"
  * smart group, and the clean-up tools. Duplicates and Recently deleted are
  * places; Restore contacts opens its form.
  */
-export function ContactsNav({ layer = false }: { layer?: boolean }) {
+export function ContactsNav() {
   const at = useContactsPlace()
   const { place, labels, groups } = at
   // Settings or Search stands in the section's place: then none of its rows is the current one.
@@ -30,7 +30,7 @@ export function ContactsNav({ layer = false }: { layer?: boolean }) {
   const is = (kind: ContactsPlace["kind"]) => !settings && place.kind === kind
   return (
     <>
-      <FirstGroup layer={layer} title="Groups" count={1 + labels.length + groups.length}>
+      <FirstGroup title="Groups">
         <NavItem label="All contacts" icon="user--multiple" current={is("all")} mark={everyone ? { count: everyone.length, label: `${everyone.length} people` } : undefined} onClick={() => go({ kind: "all" })} />
         {labels.map((l) => (
           <NavItem

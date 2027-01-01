@@ -21,7 +21,8 @@
  * surface-selected, and unread is the shared count blue; both are drawn by
  * unicron's own parts (ADR-0120).
  *
- * The shell itself has no rules here: it is unicron's frame parts (ADR-0083).
+ * The shell is unicron's frame parts (ADR-0083). It has one rule here, the
+ * sidebar's open area (ADR-0122): unicron's NavItem has no such look yet.
  */
 
 /* ── Tier 3 · Knobs for parts every area uses ────────────────────────────── */
@@ -35,4 +36,23 @@
   --c-composer-quote-text: var(--muted-foreground);
   --c-composer-link: var(--primary-text);
   --c-composer-placeholder: var(--muted-foreground);
+}
+
+/* ── The sidebar's open area ─────────────────────────────────────────────── */
+/* The area you are in, while its own list below marks the place: the full ink
+   and no fill, so one row in the column is filled. */
+[data-open-area],
+[data-open-area] [data-slot="nav-item-label"] {
+  color: var(--text-body);
+  font-weight: 500;
+}
+
+/* ── Page margins beside the flush sidebar ───────────────────────────────── */
+/* The flush sidebar takes the frame's page gutters away: each page keeps its
+   own. These are the canvas's 20, for the first and the last column. */
+[data-flush] [data-column][data-shown]:not([data-column][data-shown] + *) {
+  padding-inline-start: calc(var(--spacing) * 5);
+}
+[data-flush] [data-column][data-shown]:not(:has(~ [data-column][data-shown])) {
+  padding-inline-end: calc(var(--spacing) * 5);
 }

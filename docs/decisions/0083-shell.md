@@ -2,6 +2,7 @@
 
 - **Status:** Accepted for the build. Four parts are proposals for Sean, each marked below: the three width classes, DC12 (no toast for an update), DC14 (⌘, and ⌘\), and what the sidebar's collapse replaces in ADR-0073.
 - **Date:** 2026-11-14
+- **Changed by:** [ADR-0122](0122-sidebar-and-title-row.md): the sidebar, the status line, and the phone's top and bottom rows.
 - **Builds on:** [ADR-0082](0082-unicron-1-0.md) (unicron 1.0), [ADR-0081](0081-harness-and-scenarios.md) (screenshots by area, demo scenarios), [ADR-0075](0075-settings-page-and-shortcuts.md) (Settings as a page), [ADR-0073](0073-icons-by-code-point-and-the-rail.md) (the rail and the floating "new"), [ADR-0063](0063-shared-inbox.md) (a team member has Mail only), [ADR-0032](0032-your-keys.md) (keys)
 
 ADR-0082 put every screen on the new look in its old layout. This is the first step of the new layout: the shell around the four sections. It is built from unicron 1.0's frame parts, as Figma draws it at 390 and 1440 (Mobile / 01, Desktop / 01, States / 02 and 03). Each section's own screens keep their old content inside it; their lanes rebuild them next.

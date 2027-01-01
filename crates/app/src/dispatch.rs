@@ -83,6 +83,7 @@ pub const COMMANDS: &[&str] = &[
     "delete_template",
     "list_signatures",
     "set_signature",
+    "owner_name",
     "screener_status",
     "set_screener",
     "decide_sender",
@@ -341,6 +342,7 @@ pub async fn dispatch(app: &AppHandle, state: &Shared, name: &str, args: Value) 
             Output::json(compose_commands::delete_template(app.clone(), state, id)?)
         }
         "list_signatures" => Output::json(compose_commands::list_signatures(state)?),
+        "owner_name" => Output::json(sender_commands::owner_name(state)?),
         "screener_status" => Output::json(sender_commands::screener_status(state)?),
         "set_screener" => {
             args!(args, enabled: bool);

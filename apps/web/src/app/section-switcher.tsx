@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 
-import { NavSection, Popover, PopoverContent, PopoverHeader, PopoverTrigger, Sheet, SheetBody, SheetContent, SheetHeader, SheetOverline, SheetTitle } from "@unicron/ui"
+import { Popover, PopoverContent, PopoverHeader, PopoverTrigger, Sheet, SheetBody, SheetContent, SheetHeader, SheetOverline, SheetTitle } from "@unicron/ui"
 
 import { PickedContext, type SectionSwitch } from "./places"
 
@@ -66,16 +66,14 @@ export function SectionSwitcher({ state, overline, title, children }: SectionSwi
 }
 
 /**
- * A nav list's first group. In the sidebar it is a section under its
- * overline ("Mail · folders"). In the page head's layer the layer's own
- * header already names it ("Folders"), as Mobile / 05 draws it, so there the
- * rows stand alone.
+ * A nav list's first group: its rows alone, with no heading on screen. In the sidebar it stands
+ * right under the areas, and in the page head's layer the layer's own header names it ("Folders").
+ * A screen reader hears `title`.
  */
-export function FirstGroup({ layer, title, count, children }: { layer: boolean; title: string; count?: number; children: ReactNode }) {
-  if (layer) return <div className="flex flex-col gap-1">{children}</div>
+export function FirstGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <NavSection title={title} count={count}>
+    <div role="group" aria-label={title} className="flex flex-col gap-0.5">
       {children}
-    </NavSection>
+    </div>
   )
 }

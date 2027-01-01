@@ -37,11 +37,11 @@ interface ShellProps {
  * Vale's shell, as one tree of unicron's frame parts (ADR-0083). The frame
  * picks the shell from the window's width, so nothing here is a media query:
  *
- *   compact  (under 600)   the phone's floating rows: lockup and Settings on
- *                          top; Search, the tab bar and create at the foot
+ *   compact  (under 600)   the phone's floating rows: create and you on the
+ *                          title's line; the tab bar and Search at the foot
  *   medium   (600 to 1023) the sidebar as its rail, one content column, a
- *                          pushed detail with its way back in the status line
- *   expanded (1024 up)     the sidebar, the status line, list beside detail
+ *                          pushed detail with its way back in the title row
+ *   expanded (1024 up)     the sidebar, the title row, list beside detail
  *
  * A short screen (a phone on its side) stands the bottom row as a column at
  * the trailing edge; that is the frame's rule too. Settings opens in place of
@@ -83,9 +83,9 @@ export function AppShell({ active, onNavigate, onCreate, handlers, settingsOpen,
         onQuickCreate={() => setQuickOpen(true)}
       />
       <TopLine section={settingsOpen ? "Settings" : searchOpen ? "Search" : section.label} onSection={settingsOpen ? onSettings : searchOpen ? onSearch : returnToRoot} />
-      <PhoneTopRow settingsOpen={settingsOpen} searchOpen={searchOpen} onSettings={onSettings} onCloseSettings={leaveSettings} onLeaveSearch={onLeaveSearch} />
+      <PhoneTopRow active={section} onCreate={onCreate} handlers={handlers} settingsOpen={settingsOpen} searchOpen={searchOpen} onSettings={onSettings} onCloseSettings={leaveSettings} onLeaveSearch={onLeaveSearch} />
       <AppFrameMain>{children}</AppFrameMain>
-      <PhoneBottomRow sections={sections} active={section} onNavigate={onNavigate} settingsOpen={settingsOpen} searchOpen={searchOpen} onSearch={onSearch} onCreate={onCreate} handlers={handlers} />
+      <PhoneBottomRow sections={sections} active={section} onNavigate={onNavigate} settingsOpen={settingsOpen} searchOpen={searchOpen} onSearch={onSearch} />
       {/* What is live, on every phone screen: above the bottom row, inside it once scrolled, alone where there is no row (ADR-0086). */}
       <StatusStrip />
       <QuickCreateMenu open={quickOpen} onOpenChange={setQuickOpen} handlers={handlers} />
@@ -95,7 +95,7 @@ export function AppShell({ active, onNavigate, onCreate, handlers, settingsOpen,
   )
 }
 
-/** The desktop's header cell: the demo's notice, pinned above the status line (brief X10), the line itself, then the open section's banner (ADR-0086). */
+/** The desktop's header cell: the demo's notice, pinned above the title row (brief X10), the line itself, then the open section's banner (ADR-0086). */
 function TopLine({ section, onSection }: { section: string; onSection: () => void }) {
   const frame = useAppFrame()
   if (frame.phone) return null

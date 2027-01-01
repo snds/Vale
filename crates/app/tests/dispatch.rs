@@ -344,6 +344,9 @@ async fn compose_commands() {
     assert_eq!(call("list_signatures", Value::Null).await.unwrap(), json!([{ "accountId": account, "html": "<p>— Me</p>" }]));
     assert!(host.events.lock().unwrap().contains(&"compose:changed".to_string()));
 
+    // The person's own name: with nothing sent yet, the account's name on sent mail.
+    assert_eq!(call("owner_name", Value::Null).await.unwrap(), call("list_accounts", Value::Null).await.unwrap()[0]["displayName"]);
+
     // The Screener and sender decisions, by their UI names.
     assert_eq!(call("screener_status", Value::Null).await.unwrap()["enabled"], false);
     assert_eq!(call("set_screener", json!({ "enabled": true })).await.unwrap()["enabled"], true);

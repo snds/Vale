@@ -13,7 +13,7 @@ import { DEFAULT_KEYS, KEY_COMMANDS, keyProblem, mergedKeys } from "@/lib/keys"
 import { createDemoAi } from "./demo-ai"
 import { createDemoTeam } from "./demo-team"
 import { createDemoNotes } from "./demo-notes"
-import { createDemoPim, type DemoInviteSeed } from "./demo-pim"
+import { createDemoPim, HOST, type DemoInviteSeed } from "./demo-pim"
 import { withDemoScenario } from "./demo-scenarios"
 import { signatureFromMessage } from "./demo-signature"
 import { downloadVcard } from "@/lib/download"
@@ -767,6 +767,7 @@ export function createDemoClient(): CoreClient {
       emit("compose:changed")
     },
     listSignatures: () => later(signatures),
+    ownerName: () => later(state.accounts.length ? HOST : null),
     screenerStatus: async () => {
       const waiting = new Set(state.messages.filter((m) => !m.archived && screened(m)).map((m) => key(m.from.email))).size
       return later({ enabled: screener.since !== null, since: screener.since, waiting })

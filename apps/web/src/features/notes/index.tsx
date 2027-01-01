@@ -173,7 +173,7 @@ export function NotesView() {
             }
             below={
               <SectionSwitcher state={switching} overline={["Notes", place.folder.kind === "all" ? null : placeName, tag ? `#${tag}` : null].filter(Boolean).join(" · ")} title="Folders">
-                <NotesNav layer more={switching.sheet} />
+                <NotesNav more={switching.sheet} />
               </SectionSwitcher>
             }
           />
