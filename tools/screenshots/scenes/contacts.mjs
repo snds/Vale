@@ -39,7 +39,7 @@ const field = (f, name) => f.getByRole("textbox", { name, exact: true })
 /** PASTE A SIGNATURE: at the head's right in the pane, at the form's top right in the layer. */
 const paster = (app, f) => (inPane(app) ? app.page : f).getByRole("button", { name: "Paste a signature", exact: true })
 const crumbs = (page) => page.getByRole("navigation", { name: "Breadcrumb" })
-const statusLine = (page) => page.locator('[data-slot="app-frame-status-line"]')
+const statusLine = (page) => page.locator('[data-slot="title-row"]')
 /** Opens a person, then EDIT: the button on a desktop, the top bar's on a phone. */
 const editPerson = async (app, name) => {
   await person(app, name)
@@ -147,7 +147,7 @@ export const scenes = [
         ensure(!(await page.getByRole("dialog").count()), "on a desktop the form opened as a dialog, not in the pane")
         ensure(await people(page).isVisible(), "the list is not beside the form")
         ensure((await people(page).locator('[aria-current="true"]').count()) === 1, "Priya's row is not the selected one while she is edited")
-        ensure(/contacts\s*\/\s*priya raman\s*·\s*edit/i.test(await crumbs(page).innerText()), `the breadcrumb reads ${await crumbs(page).innerText()}`)
+        ensure(/contacts\s*priya raman\s*·\s*edit/i.test(await crumbs(page).innerText()), `the breadcrumb reads ${await crumbs(page).innerText()}`)
         ensure(!/unsaved/i.test(await statusLine(page).innerText()), "an untouched form says it has unsaved changes")
         const words = (await f.getByRole("group", { name: "Form actions" }).getByRole("button").allInnerTexts()).map((w) => w.trim().toLowerCase())
         ensure(words.join() === "cancel,save", `the form's buttons read ${words.join(", ")}, not Cancel, Save`)
@@ -227,7 +227,7 @@ export const scenes = [
       ensure(await f.isVisible(), "NEW CONTACT did not open the form")
       ensure(await f.getByRole("group", { name: "Saved in", exact: true }).isVisible(), "a new contact has no SAVED IN")
       ensure(await f.getByRole("button", { name: "Change", exact: true }).isVisible(), "SAVED IN has no CHANGE")
-      if (inPane(app)) ensure(/contacts\s*\/\s*new/i.test(await crumbs(page).innerText()), `the breadcrumb reads ${await crumbs(page).innerText()}`)
+      if (inPane(app)) ensure(/contacts\s*new/i.test(await crumbs(page).innerText()), `the breadcrumb reads ${await crumbs(page).innerText()}`)
     },
   },
   {

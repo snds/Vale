@@ -17,7 +17,7 @@ type View = "list" | "cards" | "map"
  * and the tags, which narrow the open folder one at a time. `more` adds the
  * phone sheet's last group: how the notes are drawn.
  */
-export function NotesNav({ layer = false, more = false }: { layer?: boolean; more?: boolean }) {
+export function NotesNav({ more = false }: { more?: boolean }) {
   const { place, folders, tags } = useNotesPlace()
   // Settings or Search stands in the section's place: then none of its rows is the current one.
   const settings = useUi((s) => !!s.settings || !!s.search)
@@ -29,7 +29,7 @@ export function NotesNav({ layer = false, more = false }: { layer?: boolean; mor
   const is = (kind: NotesPlace["folder"]["kind"]) => !settings && place.folder.kind === kind
   return (
     <>
-      <FirstGroup layer={layer} title="Folders" count={3 + folders.length}>
+      <FirstGroup title="Folders">
         <NavItem label="All notes" icon="notebook" current={is("all")} onClick={() => go({ kind: "all" })} />
         <NavItem label="Pinned" icon="pin" current={is("pinned")} onClick={() => go({ kind: "pinned" })} />
         {folders.map((f) => (

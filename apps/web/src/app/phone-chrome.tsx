@@ -1,8 +1,10 @@
-import { AppFrameBottomRow, AppFrameTopRow, AppLockup, FloatButton, TabBar, TabBarItem, TopBar, useAppFrame } from "@unicron/ui"
+import { AppFrameBottomRow, AppFrameTopRow, FloatButton, TabBar, TabBarItem, TopBar, useAppFrame } from "@unicron/ui"
 
 import { QuickCreateButton, type CreateHandlers } from "./quick-create"
 import { returnToRoot, useScreen } from "./screen"
+import { usePersonName } from "./person"
 import { useUpdateMark } from "./update-mark"
+import { initials } from "@/features/mail/format"
 import { useWaitingOnYou, waitingMark } from "@/features/mail/waiting-on-you"
 import type { Vertical, VerticalId } from "./verticals"
 
@@ -23,15 +25,17 @@ interface PhoneChromeProps {
 }
 
 /**
- * The phone's top row (ADR-0083; Mobile / 01, States / 02). On a section's
- * first screen: the lockup, and the Settings button with the update mark.
- * Once the page has scrolled the frame shows the mark alone, the place as a
- * small centred title and a hairline. A pushed screen (an open item,
- * Settings) gets the top bar instead: back, then what its lane adds.
+ * The phone's top row (ADR-0122). On a section's first screen there is no
+ * lockup: the page's large title leads, with the section's create button and
+ * you (the way to Settings, with the update mark) on the same line. Once the
+ * page has scrolled the frame shows the place as a small centred title, the
+ * two buttons and a hairline. A pushed screen (an open item, Settings) gets
+ * the top bar instead: back, then what its lane adds.
  */
-export function PhoneTopRow({ settingsOpen, searchOpen, onSettings, onCloseSettings, onLeaveSearch }: Pick<PhoneChromeProps, "settingsOpen" | "searchOpen" | "onSettings" | "onCloseSettings" | "onLeaveSearch">) {
+export function PhoneTopRow({ active, settingsOpen, searchOpen, onSettings, onCloseSettings, onLeaveSearch, onCreate, handlers }: Pick<PhoneChromeProps, "active" | "settingsOpen" | "searchOpen" | "onSettings" | "onCloseSettings" | "onLeaveSearch" | "onCreate" | "handlers">) {
   const frame = useAppFrame()
   const mark = useUpdateMark()
+  const name = usePersonName()
   const place = useScreen((s) => s.place)
   const pushed = useScreen((s) => s.pushed)
   if (frame.detailOpen || settingsOpen) {
@@ -59,24 +63,29 @@ export function PhoneTopRow({ settingsOpen, searchOpen, onSettings, onCloseSetti
   }
   return (
     <AppFrameTopRow
-      lockup={<AppLockup name="Vale" />}
+      headed
       title={place ?? undefined}
       // The small title is the page head collapsed: where the head is the section's switcher, so is it (ADR-0084).
       switcher={frame.head?.switcher}
-      actions={<FloatButton label="Settings" icon="user--avatar" size="l" mark={mark} onClick={onSettings} />}
+      actions={
+        <>
+          <QuickCreateButton section={active} onCreate={onCreate} handlers={handlers} />
+          <FloatButton label="Settings" avatar={{ initials: initials({ name, email: name }) }} mark={mark} onClick={onSettings} />
+        </>
+      }
     />
   )
 }
 
 /**
- * The phone's bottom row (ADR-0083; Mobile / 01): Search, the tab bar of
- * sections, and the open section's create button. Scrolled, the frame
+ * The phone's bottom row (ADR-0122): the tab bar of sections, then Search as
+ * a round button of its own. Scrolled, the frame
  * shrinks the bar to the active tab and the status strip joins the row
  * (States / 02; the strip is the shell's, app/status.tsx). A pushed item gets the detail row its lane fills; Settings
  * has no row. A team member's one section draws no tab bar (brief X10).
  * Search keeps the row (ADR-0085).
  */
-export function PhoneBottomRow({ sections, active, onNavigate, settingsOpen, searchOpen, onSearch, onCreate, handlers }: Omit<PhoneChromeProps, "onSettings" | "onCloseSettings" | "onLeaveSearch">) {
+export function PhoneBottomRow({ sections, active, onNavigate, settingsOpen, searchOpen, onSearch }: Pick<PhoneChromeProps, "sections" | "active" | "onNavigate" | "settingsOpen" | "searchOpen" | "onSearch">) {
   const frame = useAppFrame()
   const pushed = useScreen((s) => s.pushed)
   const mailMark = waitingMark(useWaitingOnYou().length)
@@ -88,8 +97,6 @@ export function PhoneBottomRow({ sections, active, onNavigate, settingsOpen, sea
     <>
       <AppFrameBottomRow
         variant="tabs"
-        // On Search the button is the current place, and no tab is (cross-app decisions §6).
-        start={<FloatButton label="Search" icon="search" size="l" current={searchOpen ? "page" : undefined} onClick={onSearch} />}
         tabs={
           <TabBar label="Sections" value={searchOpen ? undefined : active.id} onValueChange={(id) => onNavigate(id as VerticalId)} onReselect={returnToRoot}>
             {sections.map((v) => (
@@ -97,7 +104,8 @@ export function PhoneBottomRow({ sections, active, onNavigate, settingsOpen, sea
             ))}
           </TabBar>
         }
-        end={<QuickCreateButton section={active} onCreate={onCreate} handlers={handlers} />}
+        // On Search the button is the current place, and no tab is (cross-app decisions §6).
+        end={<FloatButton label="Search" icon="search" size="l" current={searchOpen ? "page" : undefined} onClick={onSearch} />}
       />
     </>
   )

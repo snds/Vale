@@ -16,7 +16,7 @@ export function SectionNotice({ in: place }: { in: "frame" | "column" }) {
   const banner = useSectionBanners((s) => (section ? (s[section] ?? null) : null))
   if (!banner || frame.phone !== (place === "column")) return null
   return (
-    <div data-role="section-banner" className={place === "frame" ? "pt-6" : "px-4 pb-4"}>
+    <div data-role="section-banner" className={place === "frame" ? "px-5 pt-5" : "px-4 pb-4"}>
       <Banner
         tone="critical"
         title={banner.title}

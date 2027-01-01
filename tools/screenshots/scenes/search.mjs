@@ -36,7 +36,7 @@ const counted = async (page, name) => /\d+$/.test(((await chip(page, name).textC
 const searchIsCurrent = async (app) => {
   const { page } = app
   // The breadcrumb's last part says so too, as a breadcrumb does; it is not a way to go anywhere.
-  const current = page.locator('[aria-current="page"]:visible:not([data-slot="app-frame-crumbs"] *)')
+  const current = page.locator('[aria-current="page"]:visible:not([data-slot="title-row-crumbs"] *)')
   const names = await current.evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? el.textContent))
   ensure(names.length === 1 && /^Search/.test(names[0] ?? ""), `on Search, the current items are: ${names.join(" | ") || "none"}`)
   if (await tabBar(page).count()) ensure(!(await tabBar(page).getByRole("tab", { selected: true }).count()), "a tab is marked on Search")

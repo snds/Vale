@@ -214,7 +214,7 @@ export const scenes = [
       ensure(!(await page.locator('[style*="--c-note-card"]').count()), "a note's color still tints a surface")
       ensure(!(await page.locator('[data-slot="note-color-dot"]').count()), "the old round color dot is still drawn")
       // The status line says the relay's state (Desktop / 11's fact, brief N1).
-      if (app.size === "desktop") ensure(/Sync off · edited \d+:\d\d/.test((await page.locator('[data-slot="app-frame-status-line"]').textContent()) ?? ""), "the status line does not say the relay's state")
+      if (app.size === "desktop") ensure(/Sync off · edited \d+:\d\d/.test((await page.locator('[data-slot="title-row"]').textContent()) ?? ""), "the title row does not say the relay's state")
     },
   },
   {

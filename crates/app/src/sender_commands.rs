@@ -6,6 +6,11 @@ use crate::commands::{Res, with_store};
 use crate::host::AppHandle;
 use crate::{Shared, events, workers};
 
+/// Your own name, for the account row at the sidebar's foot (the core's `owner_name`, as the booking page names you).
+pub fn owner_name(state: &Shared) -> Res<Option<String>> {
+    with_store(state, |s| s.owner_name(None))
+}
+
 pub fn screener_status(state: &Shared) -> Res<ScreenerStatus> {
     with_store(state, |s| s.screener_status())
 }

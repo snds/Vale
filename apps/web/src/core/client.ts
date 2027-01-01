@@ -169,6 +169,8 @@ export interface CoreClient {
   listSignatures(): Promise<Signature[]>
   /** An empty signature removes it. */
   setSignature(accountId: string, html: string): Promise<void>
+  /** Your own name: the one on your newest sent mail, else your first account's. Null with no account. */
+  ownerName(): Promise<string | null>
   // The Screener and senders (ADR-0018)
   screenerStatus(): Promise<ScreenerStatus>
   setScreener(enabled: boolean): Promise<ScreenerStatus>
@@ -461,6 +463,7 @@ function commands(call: Call): Omit<CoreClient, "kind" | "remote" | "on"> {
     deleteTemplate: (id) => call("delete_template", { id }),
     listSignatures: () => call("list_signatures"),
     setSignature: (accountId, html) => call("set_signature", { accountId, html }),
+    ownerName: () => call("owner_name"),
     screenerStatus: () => call("screener_status"),
     setScreener: (enabled) => call("set_screener", { enabled }),
     decideSender: (email, decision) => call("decide_sender", { email, decision }),

@@ -421,7 +421,7 @@ export const scenes = [
       if (app.size === "desktop") {
         // The sheet makes the page behind it inert, so the column is found by its label, not its role.
         const detail = Math.round((await page.locator('[aria-label="Mail: what is open"] article').first().boundingBox()).width)
-        ensure(Math.abs(detail - 648) <= 2, `the detail column is ${detail} wide at 1440, not 648`)
+        ensure(Math.abs(detail - 708) <= 2, `the detail column is ${detail} wide at 1440, not 708`)
         const box = await panel.boundingBox()
         ensure(Math.round(box.x + box.width) >= 1438 && box.x > 1000, "the panel is not a sheet at the right edge")
       }
@@ -569,7 +569,7 @@ export const scenes = [
         ensure(Math.round(box.x) === 16 && Math.round(box.x + box.width) === app.viewport.width - 16, `the toast spans ${Math.round(box.x)} to ${Math.round(box.x + box.width)}`)
         ensure((await bars(page)) === 2, `the foot holds ${await bars(page)} bars`)
       } else {
-        const content = await page.locator('[data-slot="app-frame-status-line"]').boundingBox()
+        const content = await page.locator('[data-slot="title-row"]').boundingBox()
         ensure(Math.abs(box.x - content.x) <= 1, `the toast starts at ${Math.round(box.x)}, the content at ${Math.round(content.x)}`)
         ensure(app.viewport.height - (box.y + box.height) <= 48, "the toast is not at the bottom")
         ensure(box.x + box.width / 2 < content.x + content.width / 2, "the toast is not at the left of the content")
@@ -953,7 +953,7 @@ export const scenes = [
       const { page } = app
       ensure((await replyField(page).inputValue()) === "", "the reply field kept the text after Send")
       if (app.phone) ensure(/SENDING/i.test(await strip(page).first().innerText()), "the sending strip did not appear")
-      else ensure(/SENDING/i.test(await page.locator('[data-slot="app-frame-status-line"]').innerText()), "the status line does not say it is sending")
+      else ensure(/SENDING/i.test(await page.locator('[data-slot="title-row"]').innerText()), "the status line does not say it is sending")
     },
   },
   {
@@ -1215,7 +1215,7 @@ export const scenes = [
     name: "mail-send-undo",
     run: async (app) => {
       const { page } = app
-      const undo = () => (app.phone ? page.locator('[data-slot="accessory"]') : page.locator('[data-slot="app-frame-status-line"]')).getByRole("button", { name: "Undo", exact: true })
+      const undo = () => (app.phone ? page.locator('[data-slot="accessory"]') : page.locator('[data-slot="title-row"]')).getByRole("button", { name: "Undo", exact: true })
       await send(app, "Saturday ferry")
       ensure(await undo().isVisible(), "the send shows no UNDO")
       await press(app, undo())
@@ -2448,7 +2448,7 @@ export const scenes = [
   },
   {
     // States / 04: five skeleton rows, two bars 20 apart, while the lane's first read is out, and the check for new
-    // mail the person asked for as live status (the phone's strip, the desktop's status line).
+    // mail the person asked for as live status (the phone's strip, the desktop's sidebar foot).
     name: "mail-loading",
     scenario: ["slow", "syncing"],
     loading: true,
@@ -2456,12 +2456,12 @@ export const scenes = [
     run: async (app) => {
       const { page } = app
       if (app.phone) await press(app, tabBar(page).getByRole("tab", { name: "Mail", exact: true }))
-      else await press(app, page.locator('[data-slot="app-frame-status-line"]').getByRole("button", { name: /\. Check again$/ }))
+      else await press(app, page.locator('[data-slot="sidebar-foot-status"]'))
       await page.mouse.move(0, 0)
       await app.settle()
     },
     assert: async ({ page, phone }) => {
-      const live = phone ? page.locator('[data-slot="accessory"]:visible').first() : page.locator('[data-slot="app-frame-status-line"]')
+      const live = phone ? page.locator('[data-slot="accessory"]:visible').first() : page.locator('[data-slot="sidebar-foot-status"]')
       ensure(/syncing|checking/i.test(await live.innerText()), "the check the person asked for does not show as live status")
       const rows = page.getByRole("region", { name: "Mail", exact: true }).locator('[data-slot="skeleton"][data-variant="row"]')
       ensure((await rows.count()) === 5, `the list shows ${await rows.count()} skeleton rows, not five`)
@@ -2691,6 +2691,8 @@ export const scenes = [
         // Scrolled, the small title the head collapses to is the same button (cross-app decisions §7).
         // The demo's mail fits a tall phone, so this is a short one.
         await page.setViewportSize({ width: 390, height: 667 })
+        // The list has to take its new height first: before it does, there is nothing to scroll.
+        await app.settle()
         const list = page.getByRole("region", { name: "Mail", exact: true })
         await list.evaluate((el) => el.scrollTo(0, 400))
         await app.settle()

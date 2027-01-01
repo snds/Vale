@@ -175,7 +175,7 @@ export function ContactsView() {
   const switching = useSectionSwitcher("Change group.")
   const switcher = (
     <SectionSwitcher state={switching} overline={`Contacts · ${placeName}`} title="Groups">
-      <ContactsNav layer />
+      <ContactsNav />
     </SectionSwitcher>
   )
 

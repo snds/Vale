@@ -22,11 +22,14 @@ const topRow = (page) => page.locator('[data-slot="app-frame-top-row"]')
 const smallTitle = (page) => page.locator('[data-slot="app-frame-top-row-title"]')
 const strip = (page) => page.locator('[data-slot="accessory"]')
 
-const statusLine = (page) => page.locator('[data-slot="app-frame-status-line"]')
+const statusLine = (page) => page.locator('[data-slot="title-row"]')
+/** The sync state's place on a desktop: the sidebar's foot, or the title row beside the rail. */
+const foot = (page) => page.locator('[data-slot="sidebar-foot-status"]')
+const syncState = async ({ page, phone }) => (phone ? strip(page) : (await foot(page).count()) ? foot(page) : statusItems(page).first())
 const statusItems = (page) => statusLine(page).locator('[data-slot="status-item"]')
 const toasts = (page) => page.locator("[data-sonner-toast]")
 /** Where live status shows: the phone's strip, the desktop's status line. */
-const live = ({ page, phone }) => (phone ? strip(page) : statusLine(page).locator('[data-slot="app-frame-status-line-status"]'))
+const live = ({ page, phone }) => (phone ? strip(page) : statusLine(page).locator('[data-slot="title-row-end"]'))
 /** What a part says, on one line. */
 const said = async (part) => ((await part.count()) ? (await part.first().innerText()).replace(/\s+/g, " ").trim() : "")
 /** The place a phone names: the page head's title, or the small title once it has collapsed. */
@@ -101,18 +104,6 @@ export const scenes = [
       ensure(!(await quickCreate(page).count()), "a tap on create opened quick create")
       await leave(app)
       await area(app, "Mail")
-      // A swipe up on create opens it too.
-      await button(page, "Compose").evaluate((el) => {
-        const at = el.getBoundingClientRect()
-        const touch = (y) => new Touch({ identifier: 1, target: el, clientX: at.x + at.width / 2, clientY: y })
-        const send = (type, y, lifted = false) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: lifted ? [] : [touch(y)], changedTouches: [touch(y)] }))
-        send("touchstart", at.y + at.height / 2)
-        send("touchmove", at.y - 40)
-        send("touchend", at.y - 40, true)
-      })
-      await app.settle()
-      ensure(await quickCreate(page).isVisible(), "a swipe up on create did not open quick create")
-      await leave(app)
       await longPress(app, "Compose")
     },
     assert: async ({ page }) => {
@@ -158,7 +149,7 @@ export const scenes = [
     assert: async ({ page }) => {
       if (await sidebar(page).count()) {
         for (const name of AREAS) ensure(!(await sidebar(page).getByRole("button", { name, exact: true }).count()), `${name} is in a team member's sidebar`)
-        ensure(!(await sidebar(page).getByText("Apps", { exact: false }).count()), "a team member's sidebar has the APPS group")
+        ensure(!(await sidebar(page).getByText("Apps", { exact: false }).count()), "a team member's sidebar has a heading over the areas")
       } else {
         ensure(!(await tabBar(page).count()), "a team member's phone has a tab bar")
       }
@@ -264,11 +255,11 @@ export const scenes = [
         await app.settle()
         ensure((await sidebar(page).getAttribute("data-state")) === "expanded", "⌘\\ did not expand the sidebar")
         ensure(!(await switcher(page).count()), "the page head is still a switcher beside the full sidebar")
-        // Tab order: the sidebar first (its head, Search, Apps, the section's own groups, Settings), then the content.
+        // Tab order: the sidebar first (its head, Search, the areas, the section's own groups, Settings), then the content.
         await page.keyboard.press("Tab")
         ensure(await page.evaluate(() => !!document.activeElement?.closest('[data-slot="app-frame-sidebar"]')), "the first Tab stop is not in the sidebar")
         for (let i = 0; i < 40 && (await page.evaluate(() => !!document.activeElement?.closest('[data-slot="app-frame-sidebar"]'))); i++) await page.keyboard.press("Tab")
-        ensure(await page.evaluate(() => !!document.activeElement?.closest('[data-slot="app-frame-status-line"], [data-slot="app-frame-main"]')), "Tab does not go from the sidebar to the content")
+        ensure(await page.evaluate(() => !!document.activeElement?.closest('[data-slot="title-row"], [data-slot="app-frame-main"]')), "Tab does not go from the sidebar to the content")
         await page.evaluate(() => document.activeElement?.blur())
       }
       // The keys that stay: ⌘K and ?.
@@ -348,10 +339,10 @@ export const scenes = [
         ensure(await page.getByRole("dialog", { name: "Folders", exact: true }).isVisible(), "the syncing strip did not open the Folders sheet")
         await leave(app)
       } else {
-        const again = statusLine(page).getByRole("button", { name: /\. Check again$/ })
-        await again.hover()
-        await page.locator('[data-slot="tooltip-content"]').filter({ hasText: "Check for new mail" }).waitFor()
-        await press(app, again)
+        // The sync state is the button: in the sidebar's foot, or in the title row beside the rail.
+        const again = await syncState(app)
+        ensure(/^Synced /.test(await said(again)), `before the check the sync state says “${await said(again)}”`)
+        await press(app, app.size === "medium" ? again.getByRole("button") : again)
       }
       await rest(page)
     },
@@ -363,10 +354,9 @@ export const scenes = [
         ensure((await strip(page).getAttribute("data-tone")) === "live", "the syncing strip is not live")
         ensure(await strip(page).locator('[data-slot="accessory-open"]').count(), "the strip's text area is not a button")
       } else {
-        const items = await statusItems(page).allInnerTexts()
-        ensure(items.length === 2 && /^CHECKING · 2 ACCOUNTS$/i.test(items[0].trim()) && /^SYNCED · 9:16$/i.test(items[1].trim()), `the status line says ${JSON.stringify(items)}`)
-        ensure((await statusItems(page).first().getAttribute("data-tone")) === "live", "the live item is not first")
-        ensure(!(await statusLine(page).getByRole("button", { name: /Check again$/ }).count()), "Check again is still offered while checking")
+        const words = await said(await syncState(app))
+        ensure(/^Checking · 2 accounts$/.test(words), `the sync state says “${words}”`)
+        ensure(!(await page.getByRole("button", { name: /^Synced|^Checking ·/ }).count()), "a second check is still offered while checking")
       }
       ensure(!(await toasts(page).count()), "a check for mail raised a toast")
     },
@@ -377,9 +367,9 @@ export const scenes = [
     sizes: ["desktop", "phone", "medium"],
     scenario: "first-sync",
     assert: async (app) => {
-      const words = await said(app.phone ? strip(app.page) : statusItems(app.page).first())
+      const words = await said(await syncState(app))
       ensure(app.phone ? /^FIRST SYNC · WORK Fetching mail$/i.test(words) : /^FIRST SYNC · WORK$/i.test(words), `the first sync reads “${words}”`)
-      ensure((await (app.phone ? strip(app.page) : statusItems(app.page).first()).getAttribute("data-tone")) === "live", "the first sync is not live")
+      if (app.phone) ensure((await strip(app.page).getAttribute("data-tone")) === "live", "the first sync is not live")
     },
   },
   {
@@ -448,7 +438,7 @@ export const scenes = [
       ensure(await live(app).locator('[data-slot="accessory-progress"], [data-slot="status-item-progress"]').count(), "there is no progress bar")
       if (app.phone) ensure(/Saturday ferry/.test(words), "the strip does not name the message")
       else {
-        ensure((await statusItems(page).count()) === 2, "the status line holds more than the live item and the screen's fact")
+        ensure((await statusItems(page).count()) === 1, "the title row holds more than the live item")
         ensure((await statusItems(page).first().getAttribute("data-tone")) === "live", "the live item is not first")
       }
       ensure(!(await toasts(page).count()), "a toast shows while the send can still be undone")
@@ -474,17 +464,18 @@ export const scenes = [
         const box = await banner.boundingBox()
         ensure(box.y > head.y + head.height, "the banner is not under the page head")
       } else {
-        const items = await statusItems(page).allInnerTexts()
-        ensure(items.length === 1 && /^WORK · NOT SYNCING SINCE 8:36$/i.test(items[0].trim()), `the status line says ${JSON.stringify(items)}`)
-        ensure((await statusItems(page).first().getAttribute("data-tone")) === "critical", "the item is not critical")
+        const words = await said(await syncState(app))
+        ensure(/^Work · Not syncing since 8:36$/i.test(words), `the sync state says “${words}”`)
+        if (app.size === "desktop") ensure(await foot(page).locator(".text-critical-text").count(), "the sync state's mark is not critical")
+        else ensure((await statusItems(page).first().getAttribute("data-tone")) === "critical", "the item is not critical")
         const line = await statusLine(page).boundingBox()
         const box = await banner.boundingBox()
-        ensure(box.y >= line.y + line.height && Math.abs(box.x - line.x) < 1 && Math.abs(box.width - line.width) < 1, "the banner does not stand under the status line, across the content")
+        ensure(box.y >= line.y + line.height && Math.abs(box.x - line.x) < 1 && Math.abs(box.width - line.width) < 1, "the banner does not stand under the title row, across the content")
       }
-      // The banner belongs to Mail: another section shows none, and the line still says what stopped.
+      // The banner belongs to Mail: another section shows none, and the sync state still says what stopped.
       await area(app, "Contacts")
       ensure(!(await banner.count()), "Mail's banner shows in Contacts")
-      if (!app.phone) ensure((await statusItems(page).count()) === 2, "outside Mail the line should hold the critical item and the screen's fact")
+      if (!app.phone) ensure(/Not syncing/i.test(await said(await syncState(app))), "outside Mail the sync state does not say what stopped")
       await area(app, "Mail")
       await rest(page)
     },
@@ -497,11 +488,10 @@ export const scenes = [
     offline: true,
     assert: async (app) => {
       const { page } = app
-      const part = app.phone ? strip(page) : statusItems(page).first()
+      const part = await syncState(app)
       const words = await said(part)
       ensure(app.phone ? /^OFFLINE Last synced 9:16$/i.test(words) : /^OFFLINE · LAST SYNCED 9:16$/i.test(words), `offline reads “${words}”`)
-      if (!app.phone) ensure((await statusItems(page).count()) === 1, "Mail's sync time shows beside Offline, which already says it")
-      ensure((await part.getAttribute("data-tone")) === "neutral", "offline is not neutral")
+      if (app.size !== "desktop") ensure((await part.getAttribute("data-tone")) === "neutral", "offline is not neutral")
     },
   },
   {
@@ -519,7 +509,7 @@ export const scenes = [
       const { page } = app
       ensure(!(await page.locator('[data-slot="skeleton"]:visible').count()), "a section opened offline waits on skeletons")
       ensure(await page.getByRole("group", { name: "People" }).getByRole("listitem").first().isVisible(), "a section opened offline shows no list")
-      const part = app.phone ? strip(page) : statusItems(page).first()
+      const part = await syncState(app)
       ensure(/OFFLINE/i.test(await said(part)), "the status does not say Offline")
     },
   },
