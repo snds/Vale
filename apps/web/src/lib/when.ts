@@ -47,3 +47,7 @@ export const dayDate = (d: Date, now = new Date()) => d.toLocaleDateString(undef
 /** `Nov 9 – 15`, `Nov 30 – Dec 6`; the years only when they differ. */
 export const dateRange = (from: Date, last: Date) =>
   spaced(new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", ...year(from, last) }).formatRange(from, last))
+
+/** `November 9 – 15`, for a title: the month in full, and the year when it is another one. */
+export const longRange = (from: Date, last: Date, now = new Date()) =>
+  spaced(new Intl.DateTimeFormat(undefined, { month: "long", day: "numeric", ...(from.getFullYear() === last.getFullYear() ? year(last, now) : { year: "numeric" }) }).formatRange(from, last))

@@ -10,8 +10,8 @@ import { useUi } from "./ui-store"
  * place and not a way back, so there it is a plain word before a rule. The view sets the place and
  * the fact (`useScreenPlace`, `useScreenFact`). At medium width a pushed detail's Back leads the row.
  */
-/** Sections whose columns have their own headers (`ColumnHead`, ADR-0123), so no row stands over both. */
-const OWN_HEADS = ["Mail"]
+/** The screens whose columns have their own headers (`ColumnHead`, ADR-0123), so no row stands over both. */
+const ownHead = (section: string, calendarPlace: string) => section === "Mail" || (section === "Calendar" && calendarPlace === "calendar")
 
 export function StatusLine({ section, onSection }: { section: string; onSection: () => void }) {
   const place = useScreen((s) => s.place)
@@ -21,7 +21,8 @@ export function StatusLine({ section, onSection }: { section: string; onSection:
   const frame = useAppFrame()
   // The rail has its own expand control, so the row's toggle only hides the full sidebar.
   const full = frame.layout === "expanded" && !collapsed && !frame.sidebarRail
-  if (OWN_HEADS.includes(section)) return null
+  const calendarPlace = useUi((s) => s.calendarPlace)
+  if (ownHead(section, calendarPlace)) return null
   const named = place && place !== section ? place : null
   return (
     <TitleRow

@@ -890,6 +890,18 @@ pub struct EventDetail {
     /// Reschedule and cancel links from the booking tool that made it.
     #[serde(default)]
     pub manage: Vec<crate::meeting::ManageLink>,
+    /// The invitation this event came from, while its mail is on this device: what answering needs (ADR-0125).
+    #[serde(default)]
+    pub invite: Option<EventInvite>,
+}
+
+/// The mail that invited you to an event, and your answer so far.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventInvite {
+    pub message_id: String,
+    pub thread_id: String,
+    pub my_status: Option<String>,
 }
 
 /// Who sent a message, beside it in the mail pane (ADR-0036): their card if

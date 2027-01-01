@@ -9,21 +9,12 @@ import { nextLine } from "./next-up"
 import { travelLabel } from "./reminders"
 
 /**
- * What every calendar view needs to draw an event the same way (ADR-0098;
- * brief C1, "Event color and emphasis").
+ * What every calendar view needs to draw an event the same way (ADR-0125).
  */
 export interface CardContext {
   /** Each calendar's swatch, for a neutral card's bar. */
   swatches: Map<string, SwatchNumber>
-  /**
-   * The view has a detail column (Upcoming and Day on a desktop): the open
-   * event is `selected`, and the next event is a neutral card that says so.
-   * Without one (a phone's Day, Week, Month, the time grid) nothing can be
-   * selected, and the next event takes the primary look instead. The two never
-   * show in one view.
-   */
-  selecting: boolean
-  /** The open event's key, where the view selects. */
+  /** The key of the event open in the panel beside the view, if one is. */
   selected: string | null
   /** The event on now, or the next to start (next-up.ts). */
   next: Occurrence | null
@@ -32,18 +23,13 @@ export interface CardContext {
   onOpen: (o: Occurrence) => void
 }
 
-/** How one event looks in a view: selected, the next one, or neutral in its calendar's swatch. */
-export function cardLook(o: Occurrence, ctx: CardContext): { selected: boolean; next: boolean; swatch: SwatchId | undefined; note: string | undefined } {
+/** How one event looks in a view: its calendar's bar, whether it is open beside the view, and what it is now ("Next · in 40 min"). */
+export function cardLook(o: Occurrence, ctx: CardContext): { selected: boolean; swatch: SwatchId | undefined; note: string | undefined } {
   const key = occurrenceKey(o)
-  const selected = ctx.selecting && ctx.selected === key
-  const isNext = !!ctx.next && occurrenceKey(ctx.next) === key
-  const primary = selected || (isNext && !ctx.selecting)
   return {
-    selected,
-    next: isNext && !ctx.selecting,
-    // The primary look keeps its own bar: a swatch would make it read as a calendar's.
-    swatch: primary ? undefined : eventSwatch(ctx.swatches.get(o.calendarId)),
-    note: isNext ? nextLine(o, ctx.now) : undefined,
+    selected: ctx.selected === key,
+    swatch: eventSwatch(ctx.swatches.get(o.calendarId)),
+    note: ctx.next && occurrenceKey(ctx.next) === key ? nextLine(o, ctx.now) : undefined,
   }
 }
 

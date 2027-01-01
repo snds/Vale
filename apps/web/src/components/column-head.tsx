@@ -6,9 +6,11 @@ import { LineStatus } from "@/app/status"
 import { useUi } from "@/app/ui-store"
 
 interface ColumnHeadProps {
-  at: "list" | "detail" | "side"
+  at: "list" | "detail" | "side" | "page"
   /** What the column lists. A detail names itself in its own heading, so it leaves this out. */
   title?: string
+  /** A mark before the title or what follows it: an event's calendar swatch. */
+  lead?: ReactNode
   /** The filter in force, after the title ("All accounts"). */
   sub?: string | null
   /** Makes the title the button that opens the section's second level, where the sidebar does not list it (`useSectionSwitcher`). */
@@ -22,24 +24,26 @@ interface ColumnHeadProps {
  * it is and holds its own controls, so the screen has no title row over both. It stays at the top while
  * the column scrolls under it. Where the detail is pushed over the list (medium width), its Back leads.
  */
-export function ColumnHead({ at, title, sub, switcher, actions }: ColumnHeadProps) {
+export function ColumnHead({ at, title, lead, sub, switcher, actions }: ColumnHeadProps) {
   const frame = useAppFrame()
   const fact = useScreen((s) => s.fact)
   const collapsed = useUi((s) => s.sidebarCollapsed)
   if (frame.phone) return null
   // The full sidebar's foot already says what is live at rest.
   const full = frame.layout === "expanded" && !collapsed && !frame.sidebarRail
+  // A page's header is full of its own controls, so at rest it says nothing there.
   // What is live reads once: over the detail where both columns show, else over the one that does.
-  const says = at === "detail" || (at === "list" && !frame.split)
+  const says = at === "detail" || at === "page" || (at === "list" && !frame.split)
   const Heading = at === "side" ? "h2" : "h1"
   return (
     <header data-slot="column-head" data-at={at} className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 ps-5 pe-3">
       {at === "detail" && frame.back && <IconButton icon="arrow--left" label={frame.back.label} size="icon-sm" onClick={frame.back.onBack} />}
+      {lead}
       {title && (
         <Heading data-slot="column-head-title" className={at === "side" ? "min-w-0 truncate type-ui-emphasis text-foreground" : "min-w-0 truncate type-subtitle text-foreground"}>
           {switcher ? (
             <Button variant="ghost" size="sm" data-slot="page-head-switcher" aria-label={`${title}, ${switcher.label}`} aria-haspopup={switcher["aria-haspopup"]} aria-expanded={switcher["aria-expanded"]} onClick={switcher.onClick}>
-              {title}
+              <span className={at === "side" ? undefined : "truncate type-subtitle"}>{title}</span>
               <Icon name="chevron--down" size="sm" />
             </Button>
           ) : (
@@ -47,9 +51,9 @@ export function ColumnHead({ at, title, sub, switcher, actions }: ColumnHeadProp
           )}
         </Heading>
       )}
-      {sub && <span data-slot="column-head-sub" className="min-w-0 truncate type-caption text-muted-foreground">{sub}</span>}
+      {sub && <span data-slot="column-head-sub" className="min-w-0 truncate type-meta text-muted-foreground">{sub}</span>}
       <span className="ms-auto flex shrink-0 items-center gap-1">
-        {says && <span data-slot="column-head-status"><LineStatus fact={fact} foot={full} /></span>}
+        {says && <span data-slot="column-head-status"><LineStatus fact={fact} foot={full || at === "page"} /></span>}
         {actions}
       </span>
     </header>

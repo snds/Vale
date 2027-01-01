@@ -73,7 +73,7 @@
   background: var(--surface-ground);
 }
 /* A later column's rule runs its full height, beside the header. */
-[data-slot="column-head"]:not([data-at="list"]) {
+[data-slot="column-head"]:not([data-at="list"], [data-at="page"]) {
   margin-inline-start: var(--stroke-rule);
 }
 /* The third column (a sender, an event): 320 on the raised ground, its header at the top edge. */
@@ -92,6 +92,10 @@
 [role="dialog"] [data-slot="column-head"][data-at="side"] {
   display: none;
 }
-[data-slot="app-frame-side-panel"] [data-slot="sender-panel-body"] {
+[data-slot="app-frame-side-panel"] :is([data-slot="sender-panel-body"], [data-slot="event-panel-body"]) {
   padding: calc(var(--spacing) * 2) calc(var(--spacing) * 5) calc(var(--spacing) * 6);
+}
+/* A sheet has its own inset. */
+[role="dialog"] [data-slot="app-frame-side-panel"] :is([data-slot="sender-panel-body"], [data-slot="event-panel-body"]) {
+  padding-inline: 0;
 }

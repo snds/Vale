@@ -109,7 +109,7 @@ impl Store {
             .into_iter()
             .find(|o| o.contact_id.as_deref() == Some(contact_id))
             .ok_or_else(|| crate::Error::NotFound("that contact has no birthday".into()))?;
-        Ok(EventDetail { occurrence, notes: None, repeat: Repeat::Yearly, time_zone: None, organizer: None, attendees: vec![], url: None, writable: false, reminders: vec![], meeting: None, manage: vec![] })
+        Ok(EventDetail { occurrence, notes: None, repeat: Repeat::Yearly, time_zone: None, organizer: None, attendees: vec![], url: None, writable: false, reminders: vec![], meeting: None, manage: vec![], invite: None })
     }
 
     /// Fill in birthdays for contacts stored before the column existed.

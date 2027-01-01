@@ -24,8 +24,8 @@ interface MonthProps {
 }
 
 /**
- * Six weeks around a month (ADR-0098; brief C1). On a desktop each day lists
- * up to three compact events, then "+2 more", which opens that day. On a
+ * Six weeks around a month (ADR-0098, ADR-0125). On a desktop each day lists
+ * up to three one-line events, then "+2 more", which opens that day. On a
  * phone, the shared month grid (ADR-0088) with up to three swatch squares a
  * day; pressing a day picks it and lists its events under the grid.
  */
@@ -100,11 +100,11 @@ function DesktopMonth({ month, occurrences, ctx, onDay, loading }: MonthProps) {
                 data-outside={d.getMonth() !== first.getMonth() ? "" : undefined}
                 data-col=""
               >
-                <span className="month-cell-date type-meta" data-today={isToday ? "" : undefined} aria-hidden>
+                <span className="month-cell-date type-ui-emphasis" data-today={isToday ? "" : undefined} aria-hidden>
                   {d.getDate()}
                 </span>
                 {list.slice(0, PER_DAY).map((o) => (
-                  <EventCard key={occurrenceKey(o)} o={o} ctx={ctx} compact />
+                  <EventCard key={occurrenceKey(o)} o={o} ctx={ctx} form="line" />
                 ))}
                 {list.length > PER_DAY && (
                   <div>

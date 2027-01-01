@@ -786,7 +786,7 @@ impl Store {
             travel: None,
             meeting_app_url: None,
         };
-        Ok(EventDetail { occurrence, notes, repeat: Repeat::None, time_zone: None, organizer: None, attendees: vec![], url: None, writable: false, reminders: vec![], meeting: None, manage: vec![] })
+        Ok(EventDetail { occurrence, notes, repeat: Repeat::None, time_zone: None, organizer: None, attendees: vec![], url: None, writable: false, reminders: vec![], meeting: None, manage: vec![], invite: None })
     }
 }
 

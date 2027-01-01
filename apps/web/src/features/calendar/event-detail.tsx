@@ -1,5 +1,8 @@
-import { cloneElement, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react"
+import { cloneElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react"
 
+import { useQueryClient } from "@tanstack/react-query"
+
+import { ColumnHead } from "@/components/column-head"
 import { usePushedChrome } from "@/app/screen"
 import { useUi } from "@/app/ui-store"
 import {
@@ -7,21 +10,16 @@ import {
   AdaptiveMenuItem,
   AppFrameInset,
   AppFramePageHead,
+  AppFrameSidePanel,
   Badge,
   Button,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogOverline,
-  DialogTitle,
   EmptyState,
   FieldRow,
   FieldRowAction,
   FieldRowValue,
   FloatButton,
   Icon,
+  IconButton,
   InitialTile,
   ListRow,
   RadioGroup,
@@ -30,10 +28,11 @@ import {
   Skeleton,
   toast,
   useAppFrame,
+  type IconName,
 } from "@unicron/ui"
 import { getCoreClient } from "@/core/client"
 import { useAccounts, useEvent, usePimAction } from "@/core/queries"
-import type { Collection, EditScope, EventDetail as Detail, Repeat } from "@/core/types"
+import type { Collection, EditScope, EventDetail as Detail, InviteResponse, Repeat } from "@/core/types"
 import { useConfirm } from "@/lib/confirm"
 import { mapLink } from "@/lib/maps"
 import { calendarSwatches, swatchSquare } from "@/lib/swatches"
@@ -42,7 +41,7 @@ import { timeRange } from "@/lib/when"
 import { displayName, initials } from "../mail/format"
 import { LinkedNotes } from "../notes/linked-notes"
 import { useQuickContext } from "../notes/use-quick-context"
-import { addDays, clock, folio, fromSecs, hoursOf, sameDay } from "./dates"
+import { addDays, clock, dayLabel, fmt, folio, fromSecs, hoursOf, sameDay } from "./dates"
 import { MeetingPanel } from "./meeting-panel"
 import { placeLabel, useJoin } from "./meeting"
 import { inputFromDetail } from "./quick-add"
@@ -207,7 +206,7 @@ function ReadOnly({ cal }: { cal: Collection | undefined }) {
 /**
  * Everything about one event, in the order of brief C2: the call, the Field
  * Rows that have a value, the guests, the notes, and the notes linked to it.
- * The same in the detail column, the review dialog and a pushed screen.
+ * A pushed screen on a phone, and the detail column beside Tasks.
  */
 function EventBody({ e, facts, join }: { e: Detail; facts: NonNullable<ReturnType<typeof useEventFacts>>; join: boolean }) {
   const frame = useAppFrame()
@@ -219,10 +218,6 @@ function EventBody({ e, facts, join }: { e: Detail; facts: NonNullable<ReturnTyp
   const zone = e.timeZone && !e.allDay && e.timeZone !== deviceZone() ? e.timeZone : null
   const link = safeUrl(e.url)
   const square = swatchSquare(swatch)
-  // The organizer first, then the guests; the organizer is in the list once.
-  const people = [...(e.organizer && !e.attendees.some((a) => a.email.toLowerCase() === e.organizer!.email.toLowerCase()) ? [{ ...e.organizer, status: null as string | null }] : []), ...e.attendees]
-  const isOrganizer = (email: string) => !!e.organizer && e.organizer.email.toLowerCase() === email.toLowerCase()
-
   return (
     <div className="flex flex-col gap-8">
       {(e.meeting || e.manage?.length || e.meetingUrl) && (
@@ -293,25 +288,54 @@ function EventBody({ e, facts, join }: { e: Detail; facts: NonNullable<ReturnTyp
         )}
       </div>
 
-      {people.length > 0 && (
-        <section className="flex flex-col gap-2" aria-label="Guests">
-          <SectionHeader title="Guests" count={people.length} level={3} />
-          <ul className="flex flex-col">
-            {people.map((p) => (
-              <ListRow
-                key={p.email}
-                render={<li />}
-                size="compact"
-                leading={<InitialTile size="s" initials={initials(p)} />}
-                title={displayName(p)}
-                badge={isOrganizer(p.email) ? <Badge>Organizer</Badge> : undefined}
-                status={p.status ? (ANSWER[p.status] ?? undefined) : undefined}
-              />
-            ))}
-          </ul>
-        </section>
-      )}
+      <Guests e={e} />
+      <EventNotes e={e} />
+    </div>
+  )
+}
 
+/** The organizer, then everyone asked, each with their answer. `narrow` is the event panel's: the answer under the name, flush with the panel's other parts. */
+function Guests({ e, narrow = false }: { e: Detail; narrow?: boolean }) {
+  // The organizer first, then the guests; the organizer is in the list once.
+  const people = [...(e.organizer && !e.attendees.some((a) => a.email.toLowerCase() === e.organizer!.email.toLowerCase()) ? [{ ...e.organizer, status: null as string | null }] : []), ...e.attendees]
+  const isOrganizer = (email: string) => !!e.organizer && e.organizer.email.toLowerCase() === email.toLowerCase()
+  if (people.length === 0) return null
+  const answer = (p: (typeof people)[number]) => (p.status ? (ANSWER[p.status] ?? undefined) : undefined)
+  return (
+    <section className="flex flex-col gap-2" aria-label="Guests">
+      <SectionHeader title="Guests" count={people.length} level={3} />
+      <ul className={narrow ? "flex flex-col gap-2" : "flex flex-col"}>
+        {people.map((p) =>
+          narrow ? (
+            <li key={p.email} className="flex items-center gap-2.5">
+              <InitialTile size="s" initials={initials(p)} />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate type-ui text-foreground">{displayName(p)}</span>
+                {isOrganizer(p.email) && <span className="type-meta text-muted-foreground">Organizer</span>}
+              </span>
+              {answer(p) && <span className="shrink-0 type-meta text-muted-foreground">{answer(p)}</span>}
+            </li>
+          ) : (
+            <ListRow
+              key={p.email}
+              render={<li />}
+              size="compact"
+              leading={<InitialTile size="s" initials={initials(p)} />}
+              title={displayName(p)}
+              badge={isOrganizer(p.email) ? <Badge>Organizer</Badge> : undefined}
+              status={answer(p)}
+            />
+          ),
+        )}
+      </ul>
+    </section>
+  )
+}
+
+/** The event's own notes, then Vale's notes linked to it. */
+function EventNotes({ e }: { e: Detail }) {
+  return (
+    <>
       {e.notes && (
         <section className="flex flex-col gap-1" aria-labelledby={`notes-${e.eventId}`}>
           <h3 id={`notes-${e.eventId}`} className="type-overline text-text-label">
@@ -324,7 +348,7 @@ function EventBody({ e, facts, join }: { e: Detail; facts: NonNullable<ReturnTyp
       {!e.eventId.startsWith("special:") && (
         <LinkedNotes target={{ kind: "event", id: e.eventId }} title={`${e.title} · ${fromSecs(e.start).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`} />
       )}
-    </div>
+    </>
   )
 }
 
@@ -430,70 +454,210 @@ function usePhoneChrome(e: Detail | undefined, latest: RefObject<ReturnType<type
   usePushedChrome(chrome)
 }
 
-/**
- * An event opened from the Week, the Month or the Day's hours on a desktop
- * (brief C2, Q2): a review dialog of 560 over the full-width view. Its
- * footer holds EDIT and DELETE, then JOIN, the dialog's one primary.
- */
-export function EventReview({ eventId, start, calendars, onClose }: { eventId: string | null; start: number; calendars: Map<string, Collection>; onClose: () => void }) {
-  if (!eventId) return null
-  return <EventReviewOpen key={`${eventId}@${start}`} eventId={eventId} start={start} calendars={calendars} onClose={onClose} />
+/** A fact about the event: a mark, what it is, and a quieter line under it. */
+function Fact({ icon, name, children, sub, action }: { icon: IconName; name: string; children: ReactNode; sub?: ReactNode; action?: ReactNode }) {
+  return (
+    <li className="flex items-start gap-3 py-2" aria-label={name} data-slot="event-fact">
+      <span className="flex pt-0.5 text-muted-foreground">
+        <Icon name={icon} size="sm" />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col break-words">
+        <span className="type-ui text-foreground">{children}</span>
+        {sub && <span className="type-caption text-muted-foreground">{sub}</span>}
+      </span>
+      {action}
+    </li>
+  )
 }
 
-function EventReviewOpen({ eventId, start, calendars, onClose }: { eventId: string; start: number; calendars: Map<string, Collection>; onClose: () => void }) {
-  const { data: e, error, isPending } = useEvent(eventId, start)
-  useQuickContext(e && !eventId.startsWith("special:") ? { kind: "event", id: eventId, label: e.title } : null)
-  const facts = useEventFacts(e, calendars)
-  const actions = useEventActions(e, facts?.organizerIsMe ?? true, eventId, onClose)
-  const call = e?.meeting ?? (e?.meetingUrl ? { url: e.meetingUrl, appUrl: e.meetingAppUrl ?? null } : null)
+const GOING: { value: InviteResponse; label: string }[] = [
+  { value: "accepted", label: "Going" },
+  { value: "tentative", label: "Maybe" },
+  { value: "declined", label: "No" },
+]
+
+/** Your answer to an invitation, and the mail it came in. Only where that mail is on this device: the answer goes back through it. */
+function YourAnswer({ invite }: { invite: NonNullable<Detail["invite"]> }) {
+  const qc = useQueryClient()
+  const respond = usePimAction((c, answer: InviteResponse) => c.respondToInvite(invite.messageId, answer))
+  const answer = (to: InviteResponse) =>
+    respond.mutate(to, {
+      onSuccess: () => void qc.invalidateQueries({ queryKey: ["thread"] }),
+      onError: (e) => toast.error(e instanceof Error ? e.message : String(e)),
+    })
+  // Mail opens a conversation by its row, which may not be in the lane that shows.
+  const openMail = async () => {
+    try {
+      const row = (await (await getCoreClient()).getThread(invite.threadId)).find((m) => m.id === invite.messageId)
+      if (!row) throw new Error("That email isn't on this device anymore.")
+      useUi.getState().jumpTo({ kind: "thread", id: row.threadId, row })
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e))
+    }
+  }
+  return (
+    <section className="flex flex-col items-start gap-2" aria-label="Going?">
+      <SectionHeader title="Going?" level={3} />
+      <div className="grid w-full grid-cols-3 gap-1.5" role="group" aria-label="Your answer">
+        {GOING.map((g) => {
+          const on = invite.myStatus === g.value
+          return (
+            <Button key={g.value} variant={on ? "quiet" : "secondary"} aria-pressed={on} disabled={respond.isPending} onClick={() => !on && answer(g.value)}>
+              {g.label}
+            </Button>
+          )
+        })}
+      </div>
+      <Button variant="link" size="inline" onClick={() => void openMail()}>
+        <Icon name="email" size="sm" /> Open the invitation email
+      </Button>
+    </section>
+  )
+}
+
+/** "Sightglass Coffee, 270 7th St, San Francisco": the name, then the address under it. */
+function splitPlace(place: string) {
+  const comma = place.indexOf(",")
+  return comma > 0 ? [place.slice(0, comma), place.slice(comma + 1).trim()] : [place, undefined]
+}
+
+function PanelBody({ e, facts }: { e: Detail; facts: NonNullable<ReturnType<typeof useEventFacts>> }) {
+  const start = fromSecs(e.start)
+  const oneDay = sameDay(start, e.allDay ? addDays(fromSecs(e.end), -1) : fromSecs(e.end)) || e.end === e.start
+  const near = oneDay ? { Today: "today", Tomorrow: "tomorrow", Yesterday: "yesterday" }[dayLabel(start)] : undefined
+  const zone = e.timeZone && !e.allDay && e.timeZone !== deviceZone() ? e.timeZone : null
+  const place = placeLabel(e)
+  const [where, address] = place ? splitPlace(place) : []
+  const map = mappable(e)
+  const link = safeUrl(e.url)
+  const repeat = REPEAT_TEXT[e.repeat]
   return (
     <>
-      <Dialog open onOpenChange={(o) => !o && onClose()}>
-        <DialogContent size="review">
-          <DialogHeader>
-            <DialogOverline>{e ? `Event · ${folio(fromSecs(e.start))}` : "Event"}</DialogOverline>
-            <DialogTitle>{e ? e.title || "(no title)" : isPending ? "Event" : "That event is gone."}</DialogTitle>
-          </DialogHeader>
-          <DialogBody>
-            <div className="flex flex-col gap-8 pb-4" data-slot="event-detail">
-              {isPending ? <DetailSkeleton /> : error || !e || !facts ? <p className="type-body text-text-secondary">{error instanceof Error ? error.message : "It was deleted or moved."}</p> : <EventBody e={e} facts={facts} join={false} />}
-              {e && facts && !e.writable && <ReadOnly cal={facts.cal} />}
-            </div>
-          </DialogBody>
-          {e && (e.writable || call) && (
-            <DialogFooter sticky>
-              {e.writable && (
-                <div className="mr-auto flex flex-wrap gap-2">
-                  <EditDelete
-                    e={e}
-                    onEdit={(s) => {
-                      onClose()
-                      void actions.edit(s)
-                    }}
-                    onDelete={() => void actions.askDelete()}
-                  />
-                </div>
-              )}
-              {call && <DialogJoin url={call.url} appUrl={call.appUrl} />}
-            </DialogFooter>
-          )}
-        </DialogContent>
-      </Dialog>
-      {/* Beside the dialog, not in it: a layer of its own, so its scrim dims the dialog (ADR-0087). */}
-      {actions.question}
+      {e.meeting || e.manage?.length ? <MeetingPanel meeting={e.meeting} manage={e.manage} join narrow /> : e.meetingUrl ? <BareJoin url={e.meetingUrl} appUrl={e.meetingAppUrl} /> : null}
+      <ul className="flex flex-col rule-t rule-b py-1" aria-label="Details">
+        <Fact icon="time" name="When" sub={[oneDay ? whenText(e) : null, near].filter(Boolean).join(" · ") || undefined}>
+          {oneDay ? fmt.dayLong(start) : whenText(e)}
+        </Fact>
+        {zone && (
+          <Fact icon="earth" name="Time zone" sub={`${zoneCity(zone)} time`}>
+            {`${timeRange(fromSecs(e.start), fromSecs(e.end), zone)} ${zoneAbbr(zone, fromSecs(e.start))}`}
+          </Fact>
+        )}
+        {repeat && (
+          <Fact icon="renew" name="Repeats">
+            {repeat}
+          </Fact>
+        )}
+        {where && (
+          <Fact
+            icon="location"
+            name="Where"
+            sub={[address, e.travel && !e.allDay ? `${travelLabel(e.travel)} away · leave by ${clock(e.start - e.travel * 60)}` : null].filter(Boolean).join(" · ") || undefined}
+            action={
+              map ? (
+                <FieldRowAction href={mapSearch(map)} target="_blank" rel="noreferrer noopener" aria-label={`Map of ${map}`}>
+                  Map
+                </FieldRowAction>
+              ) : undefined
+            }
+          >
+            {where}
+          </Fact>
+        )}
+        {!where && e.travel && !e.allDay ? (
+          <Fact icon="location" name="Travel" sub={`Leave by ${clock(e.start - e.travel * 60)}`}>
+            {`${travelLabel(e.travel)} away`}
+          </Fact>
+        ) : null}
+        {e.reminders.length > 0 && (
+          <Fact icon="notification" name="Alert">
+            {e.reminders.map((m) => reminderLabel(m, e.allDay)).join(", ")}
+          </Fact>
+        )}
+        {link && (
+          <Fact
+            icon="link"
+            name="Link"
+            action={
+              <FieldRowAction href={link} target="_blank" rel="noreferrer noopener">
+                Open
+              </FieldRowAction>
+            }
+          >
+            <FieldRowValue truncate="middle">{link}</FieldRowValue>
+          </Fact>
+        )}
+      </ul>
+      <Guests e={e} narrow />
+      {e.invite && <YourAnswer invite={e.invite} />}
+      <EventNotes e={e} />
+      {!e.writable && <ReadOnly cal={facts.cal} />}
     </>
   )
 }
 
-/** The review dialog's one primary: JOIN, a link to the call. */
-function DialogJoin({ url, appUrl }: { url: string; appUrl: string | null }) {
-  const join = useJoin(url, appUrl)
+/**
+ * The open event beside the calendar (ADR-0125, the canvas): a 320 px column with its calendar, Edit,
+ * Delete and Close in its own header, and a sheet where the calendar has no room beside it. It replaces
+ * the review dialog and the detail column: every range opens an event the same way.
+ *
+ * It stays mounted with nothing open: the frame's panel opens as a sheet only when it was closed there first.
+ */
+export function EventPanel({ selected, calendars, open, onOpenChange, onDeleted }: { selected: { eventId: string; start: number } | null; calendars: Map<string, Collection>; open: boolean; onOpenChange: (open: boolean) => void; onDeleted: () => void }) {
+  const [title, setTitle] = useState("Event")
   return (
-    <Button
-      nativeButton={false}
-      render={<a href={join.href} target={join.inApp ? undefined : "_blank"} rel="noreferrer" onClick={(ev) => join.native && (ev.preventDefault(), join.open())} />}
-    >
-      <Icon name="video" /> {`Join ${join.service}`}
-    </Button>
+    <AppFrameSidePanel open={open && !!selected} onOpenChange={onOpenChange} minContent="detail" title={title}>
+      {selected && <OpenEvent key={`${selected.eventId}:${selected.start}`} eventId={selected.eventId} start={selected.start} calendars={calendars} onTitle={setTitle} onClose={() => onOpenChange(false)} onDeleted={onDeleted} />}
+    </AppFrameSidePanel>
+  )
+}
+
+function OpenEvent({ eventId, start, calendars, onTitle, onClose, onDeleted }: { eventId: string; start: number; calendars: Map<string, Collection>; onTitle: (title: string) => void; onClose: () => void; onDeleted: () => void }) {
+  const { data: e, error, isPending } = useEvent(eventId, start)
+  useQuickContext(e && !eventId.startsWith("special:") ? { kind: "event", id: eventId, label: e.title } : null)
+  const facts = useEventFacts(e, calendars)
+  const actions = useEventActions(e, facts?.organizerIsMe ?? true, eventId, onDeleted)
+  const square = swatchSquare(facts?.swatch ?? null)
+  const title = e ? e.title || "(no title)" : isPending ? "Event" : "That event is gone."
+  // The panel's name, and a sheet's title.
+  useLayoutEffect(() => onTitle(title), [onTitle, title])
+  return (
+    <>
+      <ColumnHead
+        at="side"
+        lead={square && <span className={square} aria-hidden data-slot="swatch" />}
+        sub={facts?.cal?.name}
+        actions={
+          <>
+            {e?.writable && (
+              <>
+                <EditControl recurring={e.recurring} onEdit={(s) => void actions.edit(s)} trigger={<IconButton label="Edit" icon="edit" size="icon-sm" />} />
+                <IconButton label="Delete" icon="trash-can" size="icon-sm" onClick={() => void actions.askDelete()} />
+              </>
+            )}
+            <IconButton label="Close panel" icon="close" shortcut="⌘." size="icon-sm" onClick={onClose} />
+          </>
+        }
+      />
+      <article data-slot="event-panel-body" className="flex flex-col gap-4" aria-label={title}>
+        {isPending ? (
+          <DetailSkeleton />
+        ) : error || !e || !facts ? (
+          <EmptyState size="sm" title="That event is gone." body={error instanceof Error ? error.message : undefined} />
+        ) : (
+          <>
+            {/* A sheet has the title, and its close, in a header of its own. */}
+            <h2 className="type-title break-words text-foreground in-[[role=dialog]]:hidden">{title}</h2>
+            <PanelBody e={e} facts={facts} />
+            {e.writable && (
+              <div className="hidden flex-wrap gap-2 in-[[role=dialog]]:flex" role="group" aria-label="Event actions">
+                <EditDelete e={e} onEdit={(s) => void actions.edit(s)} onDelete={() => void actions.askDelete()} />
+              </div>
+            )}
+          </>
+        )}
+      </article>
+      {actions.question}
+    </>
   )
 }

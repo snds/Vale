@@ -1,5 +1,5 @@
 import { create } from "zustand"
-import { clockTime, dateRange, dayDate, fullTime, shortDate, timeRange } from "@/lib/when"
+import { clockTime, dateRange, longRange, dayDate, fullTime, shortDate, timeRange } from "@/lib/when"
 
 // Calendar date math on the device clock. The core speaks seconds since the
 // epoch; views think in local days.
@@ -149,6 +149,9 @@ export const monthDay = (d: Date) => shortDate(d)
 
 /** A range of days: `Nov 9 – 15`, `Nov 30 – Dec 6`. */
 export const rangeFact = (from: Date, last: Date) => (sameDay(from, last) ? shortDate(from) : dateRange(from, last))
+
+/** A range of days as a title: `November 9 – 15`, `November 30 – December 6`; the years when they differ or it is another year. */
+export const rangeTitle = (from: Date, last: Date) => longRange(from, last)
 
 /** The ISO week of the week that holds `d`, counted by its Thursday, whichever day the locale starts on: "Week 46". */
 export function weekNumber(weekStart: Date) {

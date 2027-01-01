@@ -37,14 +37,15 @@ function CopyRow({ label, value, copy, size }: { label: string; value: string; c
  * reschedule and cancel pages.
  *
  * `join={false}` leaves JOIN out where the screen has it elsewhere (a phone's
- * float button). `compact` is the invitation card's (mail).
+ * float button). `compact` is the invitation card's (mail). `narrow` sets each
+ * label over its value, for the 320 px event panel.
  */
-export function MeetingPanel({ meeting, manage, compact = false, join = true }: { meeting: MeetingInfo | null | undefined; manage?: ManageLink[]; compact?: boolean; join?: boolean }) {
+export function MeetingPanel({ meeting, manage, compact = false, join = true, narrow = false }: { meeting: MeetingInfo | null | undefined; manage?: ManageLink[]; compact?: boolean; join?: boolean; narrow?: boolean }) {
   const frame = useAppFrame()
   const { data: core } = useCore()
   const native = core?.kind === "native" && !core.remote
   if (!meeting && !manage?.length) return null
-  const size = frame.phone ? "stacked" : "default"
+  const size = frame.phone || narrow ? "stacked" : "default"
   // Booking tools' pages open in the browser (desktop: through the system).
   const open = (url: string) => (e: React.MouseEvent) => {
     if (native && core) {

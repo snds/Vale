@@ -12,27 +12,28 @@ import { travelLabel } from "./reminders"
 import { deviceZone, useSecondZone, zoneAbbr, zoneCity } from "./zones"
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h)
-/** An hour in a zone, by the clock as the frames write one: `09:00`, `14:30` for a half-hour zone. */
+/** The working day: the hours outside it stand on the sunken ground, with a stronger line at each end. */
+const WORK = [9, 18] as const
+/** An event under 50 minutes has room for one line. */
+const ONE_LINE = 50
 /** A length in hours of the grid, as CSS: the hour's height is a knob in `styles/calendar.css`. */
 const hours = (h: number) => `calc(var(--c-calendar-hour-height) * ${h})`
 
 /**
- * The time grid (ADR-0098; brief C1, Hours on): app-level, drawn from tokens
- * in `styles/calendar.css`, with Vale's compact CalendarEvent for each event.
+ * The time grid (ADR-0125): app-level, drawn from tokens in `styles/calendar.css`, with Vale's
+ * CalendarEvent for each event.
  *
- * - A day header row as the card week draws it, today on the primary block,
- *   and an ALL DAY row of compact events. `header={false}` leaves the day
- *   header out (a phone's Day, under its week strip).
- * - An hour gutter in the meta role, one hairline an hour, 48 px an hour. A
- *   second time zone (Settings › Calendar) adds its own gutter in label ink,
- *   and the header names both zones.
- * - Events stretched to their length (24 px at least), title first; ones that
- *   overlap stand side by side (layout.ts). Travel before an event is a dashed
- *   box above it. Now is a 2 px primary rule across today, with a square at the gutter.
- * - It opens scrolled to the working day, inside its own scroller: the
- *   column's height with `fill`, else a box of `--c-calendar-grid-height`.
- * - With `onCreateAt`, pressing an empty
- *   hour starts a new event at that hour. The arrow keys move between events.
+ * - A day header row of 44 px, today's date on the accent, and an all-day row of one-line events.
+ *   `header={false}` leaves the day header out (a phone's Day, under its week strip).
+ * - An hour gutter, one hairline an hour, 48 px an hour; outside the working day the ground is darker.
+ *   A second time zone (Settings › Calendar) adds its own gutter, and the header names both zones.
+ * - Events as long as they last (24 px at least), title first; ones that overlap stand side by side
+ *   (layout.ts). Travel before an event is a dashed box above it. Now is a 2 px accent line across
+ *   today, with a dot at its start.
+ * - It opens scrolled to the working day, inside its own scroller: the column's height with `fill`,
+ *   else a box of `--c-calendar-grid-height`.
+ * - With `onCreateAt`, pressing an empty hour starts a new event at that hour. The arrow keys move
+ *   between events.
  */
 export function TimeGrid({
   days,
@@ -102,7 +103,7 @@ export function TimeGrid({
           {days.map((d) => (
             <div key={d.toDateString()} className="time-grid-all-day-day" data-col="">
               {allDay(d).map((o) => (
-                <EventCard key={occurrenceKey(o)} o={o} ctx={ctx} compact />
+                <EventCard key={occurrenceKey(o)} o={o} ctx={ctx} form="line" />
               ))}
             </div>
           ))}
@@ -145,8 +146,10 @@ export function TimeGrid({
                   onCreateAt(at)
                 }}
               >
+                <div className="time-grid-off" style={{ top: 0, height: hours(WORK[0]) }} aria-hidden />
+                <div className="time-grid-off" style={{ top: hours(WORK[1]), bottom: 0 }} aria-hidden />
                 {HOURS.slice(1).map((h) => (
-                  <div key={h} className="time-grid-line" style={{ top: hours(h) }} aria-hidden />
+                  <div key={h} className="time-grid-line" data-strong={h === WORK[0] || h === WORK[1] ? "" : undefined} style={{ top: hours(h) }} aria-hidden />
                 ))}
                 {/* Travel time (ADR-0029): a dashed box above the event, the same width. */}
                 {placed
@@ -159,7 +162,7 @@ export function TimeGrid({
                         aria-hidden
                         data-slot="travel-band"
                         className="time-grid-travel"
-                        style={{ top: hours((p.top - lead) / 60), height: hours(lead / 60), left: `${(p.col / p.cols) * 100}%`, width: `${100 / p.cols}%` }}
+                        style={{ top: hours((p.top - lead) / 60), height: hours(lead / 60), left: `${(p.col / p.cols) * 100}%`, width: `calc(${100 / p.cols}% - var(--spacing) * 1.5)` }}
                       >
                         {/* Words where a line of meta fits: 20 px, 25 minutes. */}
                         {lead >= 25 && <span className="type-meta">{travelLabel(p.o.travel!)} travel</span>}
@@ -174,7 +177,7 @@ export function TimeGrid({
                     style={{ top: hours(p.top / 60), height: hours(p.height / 60), left: `${(p.col / p.cols) * 100}%`, width: `${100 / p.cols}%` }}
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <EventCard o={p.o} ctx={ctx} compact />
+                    <EventCard o={p.o} ctx={ctx} form="block" tight={p.height < ONE_LINE} />
                   </div>
                 ))}
                 {today && (

@@ -2,6 +2,7 @@
 
 - **Status:** Accepted for the build. **Two choices are proposals for Sean,** cited from the undrawn-areas design: Q1 (cards by default, with an Hours switch) and Q6 (a calendar's color as an edge and a square).
 - **Date:** 2026-11-14
+- **Changed by:** [ADR-0125](0125-calendar.md): cards by default, the paging row, Go to date, where an event opens, and the next event's look.
 - **Builds on:** [ADR-0083](0083-shell.md) (the frame's columns, `useScreenFact`), [ADR-0084](0084-places.md) (the calendars list, `view-prefs.ts`), [ADR-0085](0085-search-place.md) (`OccurrenceCard` on unicron's `CalendarEvent`), [ADR-0086](0086-status.md) (the section banner), [ADR-0088](0088-date-parts.md) (the month grid, the swatches).
 - **Design:** brief C1 of the undrawn-areas design, as Mobile / 08 (Calendar — Day) and Desktop / 06 (Calendar — Week) draw it, with the list of Desktop / 07 (Upcoming; its detail column is the event's ADR).
 

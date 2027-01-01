@@ -3,29 +3,28 @@ import { area, button, closeForm, ensure, formLayer, formPrimary, goBack, groups
 import { compose, sendLater, toolRow } from "./mail.mjs"
 import { settings } from "./settings.mjs"
 
-/** The range chips (ADR-0098; brief C1): a radio group named "View". A phone has Day, Week and Month; wider, Upcoming first. */
-const ranges = (page) => page.getByRole("radiogroup", { name: "View" })
+/** The ranges (ADR-0125): a radio group named "View" in the header from medium width up, and the first section of the title's sheet on a phone. */
+const ranges = (within) => within.getByRole("radiogroup", { name: "View" })
 /** Opens Calendar in one range: "Upcoming", "Day", "Week" or "Month". */
 export const calendarView = async (app, name) => {
   await area(app, "Calendar")
+  if (app.phone) {
+    const list = await groups(app)
+    const row = list.getByRole("radio", { name, exact: true })
+    if ((await row.getAttribute("aria-checked")) === "true") return leaveLayer(app)
+    return press(app, row)
+  }
   const chip = ranges(app.page).getByRole("radio", { name, exact: true })
   if ((await chip.getAttribute("aria-checked")) !== "true") await press(app, chip)
 }
-/**
- * Hours on or off (brief C1): the paging row's toggle from medium width up; on a phone, the Hours
- * switch in the Calendars sheet's MORE group, which then closes.
- */
+/** Hours on or off (ADR-0125): in the header's View options from medium width up. A phone's Day always has them. */
 export const calendarHours = async (app, on = true) => {
   const { page } = app
-  if (app.phone) {
-    const list = await groups(app)
-    const row = list.getByRole("switch", { name: "Hours" })
-    if ((await row.isChecked()) !== on) await press(app, row)
-    await leaveLayer(app)
-    return
-  }
-  const toggle = page.getByRole("group", { name: "Paging" }).getByRole("button", { name: "Hours", exact: true })
-  if ((await toggle.getAttribute("aria-pressed")) !== String(on)) await press(app, toggle)
+  if (app.phone) return
+  await press(app, page.getByRole("button", { name: "View options", exact: true }))
+  const row = page.getByRole("menuitemcheckbox", { name: "Show hours" })
+  if ((await row.getAttribute("aria-checked")) !== String(on)) await press(app, row)
+  if (await row.count()) await leaveLayer(app)
   await page.mouse.move(0, 0)
 }
 /** The calendars list: in the sidebar on a desktop, the page head's sheet on a phone (its popover at medium width). Returns it. */
@@ -115,16 +114,17 @@ const miniParts = async (page) => {
   ensure(await mini.getByRole("textbox", { name: "Quick add event" }).isVisible(), "the window has no quick add")
 }
 
-/** The open event: the detail column or a pushed screen, or the review dialog. */
-const eventPane = (page) => page.locator('[data-slot="event-detail"]:visible').first()
-/** One of the event's Field Rows, by its label. */
+/** The open event: the panel beside the calendar (a sheet where there is no room), or a phone's pushed screen. */
+const eventPane = (page) => page.locator('[data-slot="event-panel-body"]:visible, [data-slot="event-detail"]:visible').first()
+/** One of a phone's Field Rows, by its label. */
 const rowOf = (within, label) => within.locator('[data-slot="field-row"]').filter({ has: within.page().getByText(label, { exact: true }) })
-/**
- * Opens an event by its title: from Upcoming on a desktop and at medium width (the detail column, or a
- * pushed screen), from the Day's cards on a phone (pushed).
- */
+/** One of the panel's facts, by its name ("When", "Where"). */
+const factOf = (within, name) => within.getByRole("listitem", { name, exact: true })
+/** The panel's toggle in the header. */
+const panelToggle = (page) => page.getByRole("button", { name: "Event panel" })
+/** Opens an event by its title from Upcoming: in the panel, or pushed on a phone. */
 export const openEvent = async (app, title) => {
-  await calendarView(app, app.phone ? "Day" : "Upcoming")
+  await calendarView(app, "Upcoming")
   const card = app.page.getByRole("button", { name: new RegExp(`^${title}, `) }).first()
   await card.scrollIntoViewIfNeeded()
   await press(app, card)
@@ -134,38 +134,31 @@ export const openEvent = async (app, title) => {
 const editButton = (app) => app.page.getByRole("button", { name: "Edit", exact: true }).first()
 const deleteButton = (app) => app.page.getByRole("button", { name: "Delete", exact: true }).first()
 
-/** The events on screen, as their look says: the primary tone, and which is selected (`aria-current`). */
+/** The events on screen: which is selected (`aria-current`), and whether any takes the primary look. */
 const looks = (page) =>
   page.locator('[data-slot="calendar-event"]:visible').evaluateAll((els) => els.map((e) => ({ name: e.getAttribute("aria-label"), primary: e.getAttribute("data-tone") === "primary", selected: e.getAttribute("aria-current") === "true" })))
-/**
- * The selected event and the next event never look alike in one view (brief C1, Emphasis): one
- * primary-look event at most, and where one is selected it is that one.
- */
-const oneEmphasis = async (page, where) => {
+/** Every event is the same neutral chip with its calendar's bar (ADR-0125), and one at most is selected. */
+const oneLook = async (page, where) => {
   const all = await looks(page)
-  const primary = all.filter((e) => e.primary)
   const selected = all.filter((e) => e.selected)
-  ensure(primary.length <= 1, `${where}: ${primary.length} events take the primary look: ${primary.map((e) => e.name).join(" | ")}`)
+  ensure(!all.some((e) => e.primary), `${where}: an event takes the primary look`)
   ensure(selected.length <= 1, `${where}: ${selected.length} events say they are selected`)
-  if (selected.length) ensure(primary.length === 1 && primary[0].name === selected[0].name, `${where}: the next event looks like the selected one`)
-  return { primary, selected, all }
+  return { selected, all }
 }
-/** The paging row's TODAY, where it shows. */
+/** TODAY: always in the header from medium width up; on a phone only while today is out of view. */
 const todayButton = (page) => page.getByRole("button", { name: "Today", exact: true })
-/**
- * TODAY hides while today is in view; previous and next step by the range (brief C1). Ends where it
- * started, on today. `title` reads the head's title after a step.
- */
+/** Previous, next and TODAY step by the range. Ends where it started, on today. */
 const steps = async (app, range, expect) => {
-  const { page } = app
-  ensure(!(await todayButton(page).count()), `${range}: TODAY shows while today is in view`)
-  await press(app, page.getByRole("button", { name: `Next ${range}`, exact: true }))
+  const { page, phone } = app
+  // The header's own steps: the sidebar's month pages by month too.
+  const paging = phone && range === "week" ? page : page.getByRole("group", { name: "Paging" })
+  if (phone) ensure(!(await todayButton(page).count()), `${range}: TODAY shows while today is in view`)
+  await press(app, paging.getByRole("button", { name: `Next ${range}`, exact: true }))
   ensure((await headTitle(page)) === expect.next, `${range}: Next went to "${await headTitle(page)}", not "${expect.next}"`)
   ensure(await todayButton(page).first().isVisible(), `${range}: TODAY does not show once today is out of view`)
   await press(app, todayButton(page).first())
   ensure((await headTitle(page)) === expect.today, `${range}: TODAY went to "${await headTitle(page)}"`)
-  ensure(!(await todayButton(page).count()), `${range}: TODAY still shows on today`)
-  await press(app, page.getByRole("button", { name: `Previous ${range}`, exact: true }))
+  await press(app, paging.getByRole("button", { name: `Previous ${range}`, exact: true }))
   ensure((await headTitle(page)) === expect.previous, `${range}: Previous went to "${await headTitle(page)}", not "${expect.previous}"`)
   await press(app, todayButton(page).first())
   await page.mouse.move(0, 0)
@@ -174,62 +167,62 @@ const steps = async (app, range, expect) => {
 
 export const scenes = [
   {
-    // Opens on the week from medium up and the day on a phone (Desktop / 06, Mobile / 08), as cards.
+    // Opens on the week's hours from medium width up, and on a phone on the strip over Upcoming (ADR-0125).
     name: "calendar",
     run: (app) => area(app, "Calendar"),
     assert: async ({ page, phone }) => {
-      if (phone) ensure(await page.locator('[data-slot="week-strip"]').isVisible(), "a phone does not open on the Day's week strip")
-      else ensure(await page.locator('[data-slot="week-cards"]').isVisible(), "the desktop does not open on the card week")
-      ensure(!(await page.locator('[data-slot="time-grid"]').count()), "the calendar opens on hours, not cards")
+      if (phone) {
+        ensure(await page.locator('[data-slot="week-strip"]').isVisible(), "a phone does not open on its week strip")
+        ensure(await page.locator('[data-slot="upcoming"]').isVisible(), "a phone does not open on Upcoming")
+        ensure(!(await page.locator('[data-slot="time-grid"]').count()), "a phone opens on hours")
+      } else ensure((await page.locator('[data-slot="time-grid"] .time-grid-day').count()) === 7, "the calendar does not open on the week's hours")
     },
   },
   {
-    // Upcoming (Desktop / 07's list): 30 days from today, one list with no day headers (Vale 45), the date
-    // in each card's line, and no paging.
+    // Upcoming: a section for each day that has something, its events as rows. The steps move it a week.
     name: "calendar-agenda",
     sizes: ["desktop", "medium"],
-    sean: { kind: "undrawn", area: "calendar", screen: "upcoming" },
+    sean: { kind: "drawn", area: "calendar", screen: "upcoming" },
     run: (app) => calendarView(app, "Upcoming"),
     assert: async ({ page }) => {
-      ensure((await headTitle(page)) === "Coming up", `Upcoming's title is "${await headTitle(page)}"`)
-      ensure(!(await page.getByRole("button", { name: /^(Next|Previous) / }).count()), "Upcoming pages")
+      ensure((await headTitle(page)) === "Upcoming", `Upcoming's title is "${await headTitle(page)}"`)
+      ensure(await page.getByRole("button", { name: "Next week", exact: true }).isVisible(), "Upcoming has no steps")
       ensure(await page.getByRole("button", { name: "More", exact: true }).isVisible(), "Upcoming has no MORE")
       const list = page.locator('[data-slot="upcoming"]:visible')
-      ensure(!(await list.locator('[data-slot="section-header"]').count()), "Upcoming groups its cards under day headers")
-      const lines = await list.locator('[data-slot="calendar-event-time"]').allInnerTexts()
-      ensure(lines.length > 0 && lines.every((t) => /^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2} · /.test(t.trim())), `a card's line does not start with its day: ${JSON.stringify(lines.slice(0, 3))}`)
-      await oneEmphasis(page, "Upcoming")
+      const days = await list.getByRole("heading").allInnerTexts()
+      ensure(days[0] === "Today · Thursday" && days[1] === "Tomorrow", `Upcoming's days start ${days.slice(0, 3).join(", ")}`)
+      ensure(await page.getByText("Next · in", { exact: false }).count(), "the next event does not say so")
+      await oneLook(page, "Upcoming")
     },
   },
   {
-    // The Day (Mobile / 08): the week strip, the day's cards, then COMING UP. The next event takes the primary look.
+    // The Day: its hours, with the week strip over them on a phone.
     name: "calendar-day",
     sean: { kind: "drawn", area: "calendar", screen: "day" },
     run: async (app) => {
       await calendarView(app, "Day")
-      await steps(app, "day", { today: "Thursday", next: "Friday", previous: "Wednesday" })
+      await steps(app, "day", app.phone ? { today: "Thursday", next: "Friday", previous: "Wednesday" } : { today: "Thursday, November 12", next: "Friday, November 13", previous: "Wednesday, November 11" })
     },
     assert: async ({ page, phone }) => {
-      const strip = page.getByRole("radiogroup", { name: /^Week of / })
-      ensure((await strip.getByRole("radio").count()) === 7, "the week strip is not seven days")
-      ensure(/^Thursday, November 12, today/.test(await strip.locator('[aria-checked="true"]').getAttribute("aria-label")), "today is not the picked day")
-      ensure(await page.getByRole("heading", { name: /^Today · Thursday/ }).isVisible(), "the day's section is not TODAY · THURSDAY")
-      ensure(await page.getByRole("heading", { name: /^Coming up/ }).isVisible(), "the Day has no COMING UP")
-      const { primary } = await oneEmphasis(page, "the Day")
-      // A phone's Day selects nothing: the next event is the primary card. Beside a detail column it is neutral.
-      if (phone) ensure(primary.length === 1, "the phone's Day does not mark the next event")
+      ensure((await page.locator('[data-slot="time-grid"] .time-grid-day').count()) === 1, "the Day is not one column of hours")
+      if (phone) {
+        const strip = page.getByRole("radiogroup", { name: /^Week of / })
+        ensure((await strip.getByRole("radio").count()) === 7, "the week strip is not seven days")
+        ensure(/^Thursday, November 12, today/.test(await strip.locator('[aria-checked="true"]').getAttribute("aria-label")), "today is not the picked day")
+      }
+      await oneLook(page, "the Day")
     },
   },
   {
-    // The card week (Desktop / 06): seven day columns, today's head on the primary block. A phone: seven sections.
+    // The Week (the canvas): seven columns of hours, today's date on the accent. A phone: seven sections.
     name: "calendar-week",
     sizes: ["desktop", "phone", "medium"],
     sean: { kind: "drawn", area: "calendar", screen: "week" },
     run: async (app) => {
       const { page } = app
       await calendarView(app, "Week")
-      await steps(app, "week", { today: "Week 46", next: "Week 47", previous: "Week 45" })
-      if (app.phone || (await page.locator('[data-slot="week-cards"][data-stacked]').count())) return
+      await steps(app, "week", app.phone || app.size === "medium" ? { today: "Nov 8 – 14", next: "Nov 15 – 21", previous: "Nov 1 – 7" } : { today: "November 8 – 14", next: "November 15 – 21", previous: "November 1 – 7" })
+      if (app.phone) return
       // The arrow keys between events (brief C1): right goes to the next day that has one, at the nearest time; down within a day.
       const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? "")
       await page.getByRole("button", { name: /^Quarterly planning, / }).focus()
@@ -240,14 +233,30 @@ export const scenes = [
       await page.evaluate(() => document.activeElement?.blur())
     },
     assert: async ({ page, phone }) => {
-      // Under 720 px of content (a phone, a narrow medium width) the days stand as sections.
-      if (phone || (await page.locator('[data-slot="week-cards"][data-stacked]').count())) ensure((await page.locator('[data-slot="week-sections"] > section').count()) === 7, "the stacked week is not seven sections")
-      else {
-        ensure((await page.locator(".week-cards-day").count()) === 7, "the card week is not seven columns")
-        ensure((await page.locator('.week-day-head[data-today]').count()) === 1, "today's head is not the block")
+      if (phone) {
+        ensure((await page.locator('[data-slot="week-sections"] > section').count()) === 7, "the phone's week is not seven sections")
+        ensure(await page.getByText("Nothing planned").first().isVisible(), "a free day does not say Nothing planned")
+      } else {
+        ensure((await page.locator('[data-slot="time-grid"] .time-grid-day').count()) === 7, "the week is not seven columns")
+        ensure((await page.locator(".week-day-head[data-today]").count()) === 1, "today's head is not marked")
+        ensure((await page.locator(".time-grid-now").count()) === 1, "the week has no now line, or more than one")
       }
+      await oneLook(page, "the Week")
+    },
+  },
+  {
+    // The Week with its hours off: seven columns of events, or sections where seven do not fit.
+    name: "calendar-week-cards",
+    sizes: ["desktop", "medium"],
+    run: async (app) => {
+      await calendarView(app, "Week")
+      await calendarHours(app, false)
+    },
+    assert: async ({ page }) => {
+      ensure(!(await page.locator('[data-slot="time-grid"]').count()), "the hours did not go")
+      const stacked = await page.locator('[data-slot="week-cards"][data-stacked]').count()
+      ensure((await page.locator(stacked ? '[data-slot="week-sections"] > section' : ".week-cards-day").count()) === 7, "the week is not seven days")
       ensure(await page.getByText("Nothing planned").first().isVisible(), "a free day does not say Nothing planned")
-      await oneEmphasis(page, "the Week")
     },
   },
   {
@@ -256,14 +265,14 @@ export const scenes = [
     sizes: ["phone"],
     run: async (app) => {
       await calendarView(app, "Week")
-      await app.page.getByRole("heading", { name: /^Sat 14/ }).scrollIntoViewIfNeeded()
+      await app.page.getByRole("heading", { name: "Saturday", exact: true }).scrollIntoViewIfNeeded()
       await app.settle()
     },
     assert: async ({ page }) => {
-      const sat = page.getByRole("region", { name: /^Sat 14/ })
+      const sat = page.getByRole("region", { name: "Saturday", exact: true })
       const cards = await sat.locator('[data-slot="calendar-event"]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))
       ensure(/^Cabin weekend, all day/.test(cards[0] ?? ""), `Saturday does not start with its all-day event: ${cards.join(" | ")}`)
-      ensure(await page.getByRole("heading", { name: /^Thu 12 · Today/ }).count(), "today's section is not marked")
+      ensure(await page.getByRole("heading", { name: "Today · Thursday" }).count(), "today's section is not marked")
     },
   },
   {
@@ -278,8 +287,8 @@ export const scenes = [
       await app.settle()
       await calendarView(app, "Month")
     },
-    assert: async ({ page }) => {
-      const grid = page.getByRole("grid", { name: "November 2026" })
+    assert: async ({ page, phone }) => {
+      const grid = phone ? page.getByRole("grid", { name: "November 2026" }) : page.locator('[data-slot="month-cells"]')
       const first = await grid.getByRole("gridcell").first().getAttribute("aria-label")
       ensure(/^Monday, October 26/.test(first ?? ""), `the month starts on ${first}, not Monday, October 26`)
     },
@@ -290,20 +299,20 @@ export const scenes = [
     sean: { kind: "undrawn", area: "calendar", screen: "month" },
     run: async (app) => {
       await calendarView(app, "Month")
-      await steps(app, "month", { today: "November", next: "December", previous: "October" })
+      await steps(app, "month", app.phone ? { today: "November", next: "December", previous: "October" } : { today: "November 2026", next: "December 2026", previous: "October 2026" })
     },
     assert: async ({ page, phone }) => {
-      const grid = page.getByRole("grid", { name: "November 2026" })
+      const grid = phone ? page.getByRole("grid", { name: "November 2026" }) : page.locator('[data-slot="month-cells"]')
       ensure((await grid.getByRole("gridcell").count()) === 42, "the month is not six weeks")
       ensure(/^Thursday, November 12, today, \d+ events?$/.test(await grid.locator('[aria-current="date"]').getAttribute("aria-label")), "today's cell is not named with its events")
-      await oneEmphasis(page, "the Month")
+      await oneLook(page, "the Month")
     },
   },
   {
     // Hours on (brief C1): the Week as seven columns of hours from medium up. A phone keeps its day sections.
     name: "calendar-week-hours",
     sizes: ["desktop", "phone"],
-    sean: { kind: "undrawn", area: "calendar", screen: "week-hours", sizes: ["desktop"] },
+    sean: { kind: "drawn", area: "calendar", screen: "week-hours", sizes: ["desktop"] },
     run: async (app) => {
       const { page } = app
       await calendarView(app, "Week")
@@ -333,49 +342,25 @@ export const scenes = [
       ensure(await grid.locator(".time-grid-now").count() === 1, "the week has no now rule, or more than one")
       ensure(await grid.locator('[data-slot="travel-band"]').count(), "the ferry's travel time is not drawn")
       ensure(await grid.getByRole("button", { name: "Ferry to the cabin, 8:15 AM to 9:00 AM, 30 min travel before" }).count(), "an event is not named with its travel")
-      await oneEmphasis(page, "the Week's hours")
+      await oneLook(page, "the Week's hours")
     },
   },
   {
-    // Hours on the Day: one column across the full width on a desktop; under the week strip on a phone. The choice survives a reload.
-    name: "calendar-day-hours",
-    sean: { kind: "undrawn", area: "calendar", screen: "day-hours" },
-    run: async (app) => {
-      const { page } = app
-      await calendarView(app, "Day")
-      await calendarHours(app, true)
-      await page.reload()
-      await app.settle()
-      await area(app, "Calendar")
-    },
-    assert: async ({ page, phone }) => {
-      const grid = page.locator('[data-slot="time-grid"]')
-      ensure(await grid.isVisible(), "Hours did not survive a reload")
-      ensure((await grid.locator(".time-grid-day").count()) === 1, "the Day's hours are not one column")
-      if (phone) ensure(await page.locator('[data-slot="week-strip"]').isVisible(), "the phone's Day lost its week strip")
-      await oneEmphasis(page, "the Day's hours")
-    },
-  },
-  {
-    // Go to date (brief C1): the month grid in a popover, a square on days with events.
+    // Going to a date: the sidebar's month, or the title's popover where the sidebar is a rail. The week in view is a band.
     name: "calendar-go-to-date",
     sizes: ["desktop", "medium"],
-    sean: { kind: "undrawn", area: "calendar", screen: "go-to-date", sizes: ["desktop"] },
+    sean: { kind: "drawn", area: "calendar", screen: "go-to-date" },
     run: async (app) => {
       const { page } = app
-      await calendarView(app, "Day")
-      const open = async () => {
-        await press(app, page.getByRole("button", { name: "Go to date", exact: true }))
-        return page.getByRole("dialog", { name: "Go to date" })
-      }
-      let layer = await open()
-      ensure(/, today, \d+ events?$/.test(await layer.getByRole("gridcell", { name: /^Thursday, November 12/ }).getAttribute("aria-label")), "the popover does not name today with its events")
-      await press(app, layer.getByRole("gridcell", { name: /^Friday, November 20/ }))
-      ensure(!(await layer.count()), "picking a day did not close Go to date")
-      ensure((await headTitle(page)) === "Friday", `Go to date went to "${await headTitle(page)}"`)
-      layer = await open()
-      ensure((await layer.getByRole("gridcell", { name: /^Friday, November 20/ }).getAttribute("aria-selected")) === "true", "the day in view is not the picked day")
+      await calendarView(app, "Week")
+      const month = (await groups(app)).getByRole("region", { name: "Month", exact: true })
+      ensure((await month.locator("[data-band]").count()) === 7, "the week in view is not a band of seven days")
+      await press(app, month.getByRole("gridcell", { name: /^Friday, November 20/ }))
+      ensure((await headTitle(page)) === (app.size === "medium" ? "Nov 15 – 21" : "November 15 – 21"), `picking November 20 went to "${await headTitle(page)}"`)
+      await press(app, todayButton(page).first())
+      await page.mouse.move(0, 0)
     },
+    assert: async ({ page, size }) => ensure((await headTitle(page)) === (size === "medium" ? "Nov 8 – 14" : "November 8 – 14"), "TODAY did not come back to this week"),
   },
   {
     // Every calendar hidden (brief C1, States): the calendar says so, and SHOW CALENDARS opens the list.
@@ -439,65 +424,50 @@ export const scenes = [
     },
   },
   {
-    // Loading (brief C1, States): three skeleton cards for the day; the strip and the head stand.
+    // Loading (brief C1, States): three skeleton rows in Upcoming; the strip and the head stand.
     name: "calendar-loading",
     scenario: "calendar-loading",
     loading: true,
-    run: (app) => calendarView(app, "Day"),
+    run: (app) => calendarView(app, "Upcoming"),
     assert: async ({ page }) => {
-      ensure(await page.locator('[aria-busy="true"] [data-slot="skeleton"]').first().isVisible(), "the Day shows no skeleton cards while it reads")
+      ensure(await page.locator('[aria-busy="true"] [data-slot="skeleton"]').first().isVisible(), "Upcoming shows no skeleton cards while it reads")
     },
   },
   {
-    // An event open (Desktop / 07, Mobile / 09; brief C2): from Upcoming, in the detail column beside the
-    // list, where it is the selected card (the selected row's edge, Unicron 89) and the next event is neutral
-    // with its NEXT line. A phone's Day
-    // pushes it: Edit and Delete in the top bar, the place button in the bottom row.
+    // An event open (the canvas): in a panel beside the calendar, a sheet at medium width, and pushed on a
+    // phone with Edit and Delete in the top bar and the place button in the bottom row.
     name: "calendar-event",
+    sizes: ["desktop", "phone", "medium"],
     sean: { kind: "drawn", area: "calendar", screen: "event" },
     run: (app) => openEvent(app, "Lunch with Ana"),
     assert: async (app) => {
       const { page, phone } = app
       const pane = eventPane(page)
-      ensure((await page.locator('[data-slot="page-head-title"]:visible', { hasText: "Lunch with Ana" }).count()) > 0, "the event's head does not name it")
-      ensure(/^Event · Thu, Nov 12$/i.test((await page.locator('[data-slot="page-head-overline"]:visible').last().innerText()).trim()), "the head's overline is not Event · Thu, Nov 12")
-      for (const row of ["When", "Where", "Calendar"]) ensure(await rowOf(pane, row).count(), `the event has no ${row} row`)
-      ensure((await rowOf(pane, "When").evaluate((el) => el.textContent)).includes("12:30 – 1:30 PM"), "WHEN is not 12:30 – 1:30 PM")
-      ensure(await rowOf(pane, "Where").getByRole("link", { name: /^Map of Café Lisboa/ }).count(), "WHERE has no MAP")
       // MAP (Vale 48): the system's maps app on Apple devices; on this Linux browser, OpenStreetMap.
-      const map = await rowOf(pane, "Where").getByRole("link", { name: /^Map of Café Lisboa/ }).first().getAttribute("href")
+      const map = await pane.getByRole("link", { name: /^Map of Café Lisboa/ }).first().getAttribute("href")
       const apple = await page.evaluate(() => /mac|iphone|ipad/i.test(navigator.platform))
       ensure(apple ? map.startsWith("maps://?q=") : map.startsWith("https://www.openstreetmap.org/search?query="), `MAP goes to ${map}`)
-      for (const row of ["Repeats", "Travel", "Time zone", "Alert", "Link"]) ensure(!(await rowOf(pane, row).count()), `the event shows an empty ${row} row`)
       if (phone) {
+        ensure((await page.locator('[data-slot="page-head-title"]:visible', { hasText: "Lunch with Ana" }).count()) > 0, "the event's head does not name it")
+        for (const row of ["When", "Where", "Calendar"]) ensure(await rowOf(pane, row).count(), `the event has no ${row} row`)
+        ensure((await rowOf(pane, "When").evaluate((el) => el.textContent)).includes("12:30 – 1:30 PM"), "WHEN is not 12:30 – 1:30 PM")
+        for (const row of ["Repeats", "Travel", "Time zone", "Alert", "Link"]) ensure(!(await rowOf(pane, row).count()), `the event shows an empty ${row} row`)
         const bar = page.locator('[data-slot="top-bar"]:visible').first()
         for (const name of ["Edit", "Delete"]) ensure(await bar.getByRole("button", { name, exact: true }).count(), `the top bar has no ${name}`)
         ensure(await page.getByRole("button", { name: "Map of Café Lisboa" }).count(), "the bottom row has no place button")
         ensure(!(await page.getByRole("button", { name: "Join call" }).count()), "an event with no call shows Join call")
         return
       }
-      for (const name of ["Edit", "Delete"]) ensure(await pane.getByRole("button", { name, exact: true }).count(), `the event has no ${name.toUpperCase()}`)
+      ensure(await page.getByRole("heading", { name: "Lunch with Ana" }).first().isVisible(), "the panel does not name the event")
+      const when = await factOf(pane, "When").innerText()
+      ensure(/Thursday, November 12/.test(when) && /12:30 – 1:30 PM · today/.test(when), `When reads "${when}"`)
+      for (const name of ["Repeats", "Travel", "Time zone", "Alert", "Link"]) ensure(!(await factOf(pane, name).count()), `the event shows an empty ${name}`)
+      for (const name of ["Edit", "Delete"]) ensure(await page.getByRole("button", { name, exact: true }).first().isVisible(), `the event has no ${name}`)
       if (app.size === "medium") return
-      const { selected, all } = await oneEmphasis(page, "Upcoming with an event open")
-      ensure(selected.length === 1 && /^Lunch with Ana/.test(selected[0].name), "the open event is not the selected card")
-      const next = all.find((e) => /^Standup/.test(e.name))
-      ensure(next && !next.primary, "the next event takes the selected look")
-      ensure(await page.locator('[data-slot="calendar-event"]', { hasText: "Next · in" }).count(), "the next event does not say so")
-      // Vale's own calendar event (ADR-0117; Unicron 2, 89): the selected one is drawn as a selected row is, the
-      // 2px edge in --primary-mark the full height in place of the bar, so it never looks like the next event.
+      const { selected } = await oneLook(page, "Upcoming with an event open")
+      ensure(selected.length === 1 && /^Lunch with Ana/.test(selected[0].name), "the open event is not the selected one")
       const open = page.locator('[data-slot="calendar-event"][aria-current="true"]:visible').first()
-      const edge = await open.evaluate((el) => {
-        const probe = document.createElement("span")
-        probe.style.color = "var(--primary-mark)"
-        el.append(probe)
-        const mark = getComputedStyle(probe).color
-        probe.remove()
-        return { shadow: getComputedStyle(el).boxShadow, mark, bar: getComputedStyle(el.querySelector('[data-slot="calendar-event-bar"]')).visibility }
-      })
-      ensure(/inset/.test(edge.shadow) && edge.shadow.includes(edge.mark), `the selected event has no edge in --primary-mark: ${edge.shadow}`)
-      ensure(edge.bar === "hidden", "the selected event still draws its bar beside the edge")
-      const others = page.locator('[data-slot="calendar-event"]:not([aria-current]):visible')
-      ensure(!(await others.evaluateAll((els) => els.some((el) => /inset/.test(getComputedStyle(el).boxShadow)))), "an event that is not open draws the selected edge")
+      ensure(await open.locator('[data-slot="calendar-event-bar"]').isVisible(), "the selected event lost its calendar's bar")
     },
   },
   {
@@ -511,7 +481,11 @@ export const scenes = [
       const { page, phone } = app
       const pane = eventPane(page)
       const rows = { "Video call": "Zoom", "Meeting ID": "812 3456 7890", Passcode: "271828", "Call in": "+1 669 900 6833", When: "12:00 – 1:00 PM", Where: "Studio, room 4", Travel: "20 min · leave by 11:40 AM", "Time zone": "New York time: 3:00 – 4:00 PM EST", Alert: "10 minutes before", Calendar: "Work" }
+      // The panel says the time, the place and the rest as facts, and the calendar in its header.
+      const facts = { When: "12:00 – 1:00 PM · today", Where: "20 min away · leave by 11:40 AM", "Time zone": "3:00 – 4:00 PM EST", Alert: "10 minutes before" }
+      if (!phone) for (const [name, value] of Object.entries(facts)) ensure((await factOf(pane, name).evaluate((el) => el.textContent)).includes(value), `${name} reads "${await factOf(pane, name).innerText()}", not "${value}"`)
       for (const [label, value] of Object.entries(rows)) {
+        if (!phone && !["Video call", "Meeting ID", "Passcode", "Call in"].includes(label)) continue
         ensure(await rowOf(pane, label).count(), `the event has no ${label} row`)
         const text = await rowOf(pane, label).first().evaluate((el) => el.textContent)
         ensure(text.includes(value), `${label} reads "${text}", not "${value}"`)
@@ -541,22 +515,36 @@ export const scenes = [
     },
   },
   {
-    // From the Week on a desktop (brief C2, Q2): a review dialog of 560. Its footer: EDIT and DELETE, then JOIN.
-    name: "calendar-event-dialog",
+    // From the Week: the event opens in the same panel. ⌘. hides it and brings it back, and Escape closes it.
+    name: "calendar-event-panel",
     sizes: ["desktop"],
-    sean: { kind: "undrawn", area: "calendar", screen: "event-dialog" },
+    sean: { kind: "drawn", area: "calendar", screen: "event-panel" },
     run: async (app) => {
+      const { page } = app
       await calendarView(app, "Week")
-      await press(app, app.page.getByRole("button", { name: /^Design review, / }).first())
+      await press(app, page.getByRole("button", { name: /^Design review, / }).first())
+      ensure(await eventPane(page).isVisible(), "the event did not open in the panel")
+      await page.keyboard.press("Control+.")
+      await app.settle()
+      ensure(!(await eventPane(page).count()), "⌘. did not hide the panel")
+      await press(app, panelToggle(page))
+      ensure(await eventPane(page).getByRole("heading", { name: "Design review" }).isVisible(), "the toggle did not bring the event back")
+      // The toggle's own tooltip takes the first Escape while the pointer rests on it.
+      await page.mouse.move(0, 0)
+      await app.settle()
+      await page.keyboard.press("Escape")
+      await app.settle()
+      ensure(!(await eventPane(page).count()), "Escape did not close the panel")
+      await press(app, panelToggle(page))
+      await page.mouse.move(0, 0)
+      await page.evaluate(() => document.activeElement?.blur())
     },
     assert: async ({ page }) => {
-      const dialog = page.getByRole("dialog", { name: /Design review/ })
-      ensure(await dialog.isVisible(), "the event did not open in a dialog")
-      ensure(Math.round((await dialog.boundingBox()).width) === 560, `the dialog is ${Math.round((await dialog.boundingBox()).width)} wide, not 560`)
-      const footer = dialog.locator('[data-slot="dialog-footer"]')
-      const words = (await footer.locator("a, button").allInnerTexts()).map((w) => w.trim().toLowerCase())
-      ensure(words.join(",") === "edit,delete,join google meet", `the footer reads ${words.join(", ")}`)
-      ensure(!(await dialog.locator('[data-slot="event-detail"]').getByRole("button", { name: "Edit", exact: true }).count()), "EDIT shows in the body as well as the footer")
+      ensure((await panelToggle(page).getAttribute("aria-pressed")) === "true", "the toggle does not say the panel is open")
+      const { selected } = await oneLook(page, "the Week with an event open")
+      ensure(selected.length === 1 && /^Design review/.test(selected[0].name), "the open event is not selected in the week")
+      const panel = await eventPane(page).boundingBox()
+      ensure(Math.round(panel.width) <= 320, `the panel is ${Math.round(panel.width)} wide, not 320`)
     },
   },
   {
@@ -626,7 +614,7 @@ export const scenes = [
     },
     assert: async ({ page }) => {
       ensure(await page.locator("[data-sonner-toast]", { hasText: "Deleted Lunch with Ana" }).count(), "no toast Deleted Lunch with Ana")
-      ensure(await page.getByText("Nothing open.").isVisible(), "the pane did not close")
+      ensure(!(await eventPane(page).count()), "the panel did not close")
       ensure(!(await page.getByRole("button", { name: /^Lunch with Ana, / }).count()), "the event is still listed")
     },
   },
@@ -761,11 +749,10 @@ export const scenes = [
       ensure(!(await holidays.locator('[data-slot="nav-item-description"]').count()), "the read-only calendar still has a second line")
       // One current place: the calendar itself, which the sidebar names under Apps and the layer in its own list.
       ensure((await oneCurrent((await switcherLayer(page).count()) ? list : sidebar(page), "the calendars list")) === "Calendar", "Calendar is not the current place")
-      // Quick add left the list for the event form's title (ADR-0099; brief C4, Q5); the month f3 left in the
-      // list column is "Go to date" now (ADR-0098).
+      // Quick add left the list for the event form's title (ADR-0099; brief C4, Q5).
       ensure(!(await list.getByRole("textbox", { name: "Quick add event" }).count()), "Quick add is still in the calendars list")
-      if (app.phone) ensure(await list.getByRole("switch", { name: "Hours" }).count(), "the phone's calendars have no Hours switch")
-      else ensure(await page.getByRole("button", { name: "Go to date", exact: true }).count(), "Go to date is gone")
+      if (app.phone) ensure((await list.getByRole("radio", { name: /^(Upcoming|Day|Week|Month)$/ }).count()) === 4, "the phone's sheet does not hold the four ranges")
+      else ensure(await list.getByRole("region", { name: "Month", exact: true }).count(), "the month is not over the calendars")
     },
   },
   {

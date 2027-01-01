@@ -1,14 +1,20 @@
+import { useState } from "react"
+
 import { useNavPicked } from "@/app/places"
 import { useUi } from "@/app/ui-store"
-import { IconButton, NavItem, NavSection, SectionHeader, Skeleton, ToggleRow, useAppFrame } from "@unicron/ui"
+import { IconButton, NavItem, NavSection, Skeleton, useAppFrame } from "@unicron/ui"
 import { useAccounts, useCollections, usePimAction } from "@/core/queries"
 import type { Collection } from "@/core/types"
 
+import { MonthGrid } from "@/components/month-grid"
+import { useNowSecs } from "@/hooks/use-now"
 import { calendarSwatches } from "@/lib/swatches"
+import { setCalendarDay, useCalendarDay } from "./calendar-day"
+import { addDays, fromSecs, startOfDay, startOfWeek, useWeekStarts } from "./dates"
 import { openAddCalendars } from "./open-add-calendars"
 import { useCalendars } from "./use-calendars"
 import { openSaveSet, useSets } from "./use-sets"
-import { setCalendarHours, useCalendarViewPrefs } from "./view-prefs"
+import { rangeOn, showPhoneRange, useCalendarViewPrefs, type CalendarRange } from "./view-prefs"
 
 /**
  * Calendar's second level (ADR-0084; brief X1): the calendars to show, one
@@ -16,7 +22,9 @@ import { setCalendarHours, useCalendarViewPrefs } from "./view-prefs"
  * and the two tools, Tasks and Booking links, which are places. `standalone`
  * (the page head's sheet and popover, where APPS is not beside it) adds the
  * calendar itself as the first place, so there is a row to return by.
- * On a phone's sheet a last group, MORE, holds the Hours switch (brief C1).
+ * Above them, the month (ADR-0125): the days in view as a band, and a press on a day goes to it. A
+ * phone has its strip and its Month instead, and its sheet starts with the ranges, as it has no room
+ * for them in its head.
  * Quick add left the list for the event form's title (ADR-0099; brief C4, Q5).
  */
 export function CalendarNav({ standalone = false }: { standalone?: boolean }) {
@@ -36,7 +44,7 @@ export function CalendarNav({ standalone = false }: { standalone?: boolean }) {
   const groups = [...new Set(all.map(groupOf))].sort((a, b) => Number(a === "interesting") - Number(b === "interesting"))
   // An account whose calendars did not sync: its rows say so (brief C5). NavSection has no critical tone of its own.
   const failing = new Set(accounts.filter((a) => a.davError).map((a) => a.id))
-  const hours = useCalendarViewPrefs().hours
+  const range = rangeOn(true, useCalendarViewPrefs())
   const phoneSheet = useAppFrame().phone && standalone
   const name = (id: string | null) => (id === "interesting" ? "Holidays and more" : id ? (accounts.find((a) => a.id === id)?.displayName ?? "Account") : "On this device")
   const add = (
@@ -56,6 +64,23 @@ export function CalendarNav({ standalone = false }: { standalone?: boolean }) {
   }
   return (
     <>
+      {phoneSheet ? (
+        <NavSection title="View" checkable="single">
+          {PHONE_RANGES.map((r) => (
+            <NavItem
+              key={r.id}
+              label={r.label}
+              checked={place === "calendar" && range === r.id}
+              onCheckedChange={() => {
+                showPhoneRange(r.id)
+                go("calendar")
+              }}
+            />
+          ))}
+        </NavSection>
+      ) : (
+        <SidebarMonth onPicked={() => go("calendar")} />
+      )}
       {groups.length === 0 && (
         <NavSection title="Calendars" action={add} aria-busy={isPending || undefined}>
           {/* Sized by a plain box: the library owns the bar's look (brief X1: three skeleton rows). */}
@@ -111,14 +136,40 @@ export function CalendarNav({ standalone = false }: { standalone?: boolean }) {
         <NavItem label="Tasks" icon="task" current={!settings && place === "tasks"} onClick={() => go("tasks")} />
         <NavItem label="Booking links" icon="link" current={!settings && place === "booking"} onClick={() => go("booking")} />
       </NavSection>
-      {phoneSheet ? (
-        <section className="flex flex-col gap-4" aria-label="More">
-          <SectionHeader title="More" />
-          {/* Hours on a phone turns the Day into the time grid; the Week keeps its day sections (brief C1). */}
-          <ToggleRow label="Hours" description="The Day as a grid of hours." checked={hours} onCheckedChange={setCalendarHours} />
-        </section>
-      ) : null}
     </>
+  )
+}
+
+const PHONE_RANGES: { id: CalendarRange; label: string }[] = [
+  { id: "agenda", label: "Upcoming" },
+  { id: "day", label: "Day" },
+  { id: "week", label: "Week" },
+  { id: "month", label: "Month" },
+]
+
+/** The month over the calendars (the canvas): the days in view as a band, today on the accent. It pages on its own until the day in view moves. */
+function SidebarMonth({ onPicked }: { onPicked: () => void }) {
+  useWeekStarts((s) => s.day)
+  const today = startOfDay(fromSecs(useNowSecs()))
+  const focus = useCalendarDay((s) => s.day) ?? today
+  const { range } = useCalendarViewPrefs()
+  const place = useUi((s) => s.calendarPlace)
+  const [paged, setPaged] = useState<{ month: Date; from: number } | null>(null)
+  const week = startOfWeek(focus)
+  const band = place !== "calendar" || range === "agenda" || range === "month" ? null : range === "week" ? { from: week, last: addDays(week, 6) } : { from: focus, last: focus }
+  return (
+    <section aria-label="Month">
+      <MonthGrid
+        variant="sidebar"
+        month={paged?.from === focus.getTime() ? paged.month : focus}
+        onMonthChange={(month) => setPaged({ month, from: focus.getTime() })}
+        band={band}
+        onPick={(d) => {
+          setCalendarDay(startOfDay(d))
+          onPicked()
+        }}
+      />
+    </section>
   )
 }
 

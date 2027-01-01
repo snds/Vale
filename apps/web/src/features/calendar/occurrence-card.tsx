@@ -1,17 +1,21 @@
 import type { ReactNode } from "react"
 
 import { Highlight } from "@unicron/ui"
-import { CalendarEvent, type CalendarEventProps } from "@/components/calendar-event"
+import { CalendarEvent, type CalendarEventForm, type CalendarEventProps } from "@/components/calendar-event"
 import type { Occurrence } from "@/core/types"
 
-import { folio, fromSecs, hoursOf, shortClock } from "./dates"
+import { clock, folio, fromSecs, hoursOf, shortClock } from "./dates"
+import { placeLabel } from "./meeting"
 
 /**
- * When an occurrence is, as the frames write it: `4:30 – 5:15 PM`, or "All day"; with `date`, the day
- * first. Compact, the start alone after the title, and nothing for an all-day event, so the title keeps the room.
+ * When an occurrence is: `4:30 – 5:15 PM`, or "All day"; with `date`, the day first. On one line, the
+ * start alone, and nothing for an all-day event, so the title keeps the room; in a row's own column, the
+ * start with its AM or PM.
  */
-function occurrenceTime(o: Pick<Occurrence, "start" | "end" | "allDay">, date = false, compact = false) {
-  if (compact) return o.allDay ? "" : shortClock(o.start)
+function occurrenceTime(o: Pick<Occurrence, "start" | "end" | "allDay">, date: boolean, form: CalendarEventForm) {
+  if (form === "line") return o.allDay ? "" : shortClock(o.start)
+  if (o.allDay && !date) return "All day"
+  if (form === "row") return clock(o.start)
   const hours = o.allDay ? "All day" : hoursOf(o.start, o.end)
   return date ? `${folio(fromSecs(o.start))} · ${hours}` : hours
 }
@@ -25,35 +29,39 @@ export interface OccurrenceCardProps {
   date?: boolean
   /** The calendar's swatch (`calendarSwatches`), for the bar. */
   swatch?: CalendarEventProps["swatch"]
-  /** The next event: the primary tone. */
+  /** The menu-bar window's next event: the primary tone. */
   next?: boolean
-  /** One line, title first, then the start: for the time grid or a month cell. */
-  compact?: boolean
+  /** How it is drawn (`CalendarEvent`). Default `card`. */
+  form?: CalendarEventForm
+  /** In the time grid, a slot with room for one line. */
+  tight?: boolean
   /** The words a search matched: marked in the title and the place. */
   query?: string
-  /** A line in the place's slot instead of the place: "Next · in 1 h 18 min" (brief C1). */
+  /** What the event is now: "Next · in 1 h 18 min". */
   note?: ReactNode
-  /** The name it is read by, where its text alone says less than the views need ("Dentist, 16:30 to 17:15, 20 min travel before"). */
+  /** The name it is read by, where its text alone says less than the views need ("Dentist, 4:30 PM to 5:15 PM, 20 min travel before"). */
   label?: string
 }
 
 /**
- * An occurrence as a card (ADR-0085): the core's `Occurrence` on Vale's
- * calendar event. Search lists with it; the calendar's views use it with the
- * optional props they need (ADR-0098).
+ * An occurrence as Vale's calendar event (ADR-0085): search, mail and contacts list with it, and the
+ * calendar's views use it with the optional props they need (ADR-0125).
  */
-export function OccurrenceCard({ occurrence: o, onOpen, selected, date, swatch, next, compact, query, note, label }: OccurrenceCardProps) {
+export function OccurrenceCard({ occurrence: o, onOpen, selected, date = false, swatch, next, form = "card", tight, query, note, label }: OccurrenceCardProps) {
   const title = o.title || "(no title)"
-  const place = o.location ? (query ? <Highlight text={o.location} query={query} /> : o.location) : undefined
+  // A bare meeting link reads as its service ("Google Meet"), not a long address.
+  const where = placeLabel(o)
   return (
     <CalendarEvent
       tone={next ? "primary" : "neutral"}
       selected={selected}
       swatch={swatch}
-      compact={compact}
-      time={occurrenceTime(o, date, compact)}
+      form={form}
+      tight={tight}
+      time={occurrenceTime(o, date, form)}
       title={query ? <Highlight text={title} query={query} /> : title}
-      place={note ?? place}
+      note={note}
+      place={where ? query ? <Highlight text={where} query={query} /> : where : undefined}
       aria-label={label}
       onClick={onOpen}
     />

@@ -12,7 +12,7 @@
 use rusqlite::{OptionalExtension, params};
 
 use crate::store::Store;
-use crate::{Address, Attendee, CalendarPart, Collection, Draft, Error, Invite, InviteResponse, Result, ical, itip, mime};
+use crate::{Address, Attendee, CalendarPart, Collection, Draft, Error, EventInvite, Invite, InviteResponse, Result, ical, itip, mime};
 
 /// Settings key prefix: how you answered a counter-proposal, by message.
 pub(crate) const COUNTER_ANSWER: &str = "counter_answer:";
@@ -130,6 +130,28 @@ impl Store {
             }),
             manage: ev.as_ref().map(|e| crate::meeting::manage_links([e.notes.as_deref(), e.url.as_deref()].into_iter().flatten())).unwrap_or_default(),
         }))
+    }
+
+    /// The invitation an event came from (ADR-0125): the newest mail from its organizer that carries a
+    /// request with the event's UID. None when you organized it, or that mail is not on this device.
+    pub(crate) fn invite_of(&self, ics: &str) -> Result<Option<EventInvite>> {
+        let Ok(ours) = itip::read_invite(ics) else { return Ok(None) };
+        let Some(org) = ours.organizer.as_ref() else { return Ok(None) };
+        // Bounded: opening an event must stay quick, and an invitation is among its organizer's newest mail.
+        let ids: Vec<(String, String)> = self
+            .db
+            .prepare("SELECT id, thread_id FROM messages WHERE from_email = ?1 COLLATE NOCASE AND raw IS NOT NULL ORDER BY sort_at DESC LIMIT 40")?
+            .query_map([org.email.trim()], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<std::result::Result<_, _>>()?;
+        for (id, thread_id) in ids {
+            let Some(rx) = self.received(&id)? else { continue };
+            if rx.meta.method != "REQUEST" || rx.meta.uid != ours.uid || same(&org.email, &rx.me.email) {
+                continue;
+            }
+            let my_status = ours.attendees.iter().find(|a| same(&a.email, &rx.me.email)).and_then(|a| a.status.clone());
+            return Ok(Some(EventInvite { message_id: id, thread_id, my_status }));
+        }
+        Ok(None)
     }
 
     /// The calendar an answered invitation lands in: the one asked for, a
@@ -363,12 +385,15 @@ mod tests {
         let e = s.event(&id, None).unwrap();
         assert_eq!(e.occurrence.calendar_id, cal, "lands in the account's calendar");
         assert!(e.attendees.iter().any(|a| a.email == "me@studio.example" && a.status.as_deref() == Some("accepted")));
+        let from = e.invite.as_ref().map(|i| (i.message_id.as_str(), i.my_status.as_deref()));
+        assert_eq!(from, Some((msg.as_str(), Some("accepted"))), "the event knows the mail that invited you");
         let stored: String = s.db.query_row("SELECT ics FROM events WHERE id = ?1", [&id], |r| r.get(0)).unwrap();
         assert!(!stored.contains("METHOD:"), "stored without METHOD");
         assert_eq!(outbox_methods(&s), [("REPLY".to_string(), vec!["priya@studio.example".to_string()])]);
 
         // Changing your mind updates the same event.
         s.respond_to_invite(&msg, InviteResponse::Tentative, None).unwrap();
+        assert_eq!(s.event(&id, None).unwrap().invite.and_then(|i| i.my_status).as_deref(), Some("tentative"));
         assert_eq!(s.message_invite(&msg).unwrap().unwrap().my_status.as_deref(), Some("tentative"));
         assert_eq!(s.occurrences(0, i64::MAX / 2).unwrap().len(), 1);
     }

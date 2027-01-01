@@ -113,7 +113,7 @@ export function MiniCalendar() {
             {dayOcc.map((o) => (
               <li key={occurrenceKey(o)} className="flex items-center gap-2">
                 <div className="min-w-0 flex-1">
-                  <OccurrenceCard occurrence={o} compact swatch={eventSwatch(swatches.get(o.calendarId))} label={spokenEvent(o)} onOpen={() => openEvent(o)} />
+                  <OccurrenceCard occurrence={o} form="line" swatch={eventSwatch(swatches.get(o.calendarId))} label={spokenEvent(o)} onOpen={() => openEvent(o)} />
                 </div>
                 {o.meetingUrl && o.end > now && <JoinButton url={o.meetingUrl} appUrl={o.meetingAppUrl} variant="outline" />}
               </li>
