@@ -1,6 +1,6 @@
 # ADR-0132 · Unicron 3: purple for needs you, soft messages, pinned dialogs
 
-- **Status:** Proposed. Sean chose "Move now" on 2027-01-02. It is accepted when Sean approves the screens.
+- **Status:** Accepted. Sean chose "Move now" and approved the screens on 2027-01-02.
 - **Date:** 2027-01-02
 - **Ticket:** SEA-245
 - **Builds on:** [ADR-0120](0120-unicron-2.md) (Unicron 2), [ADR-0117](0117-theme-and-calendar-event.md) (Vale's own theme), [ADR-0127](0127-search-dialog-and-new-message.md) (New message).
