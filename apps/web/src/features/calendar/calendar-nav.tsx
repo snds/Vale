@@ -2,7 +2,7 @@ import { useState } from "react"
 
 import { useNavPicked } from "@/app/places"
 import { useUi } from "@/app/ui-store"
-import { IconButton, NavItem, NavSection, Skeleton, useAppFrame } from "@unicron/ui"
+import { IconButton, NavItem, NavSection, SegmentedToggle, SegmentedToggleItem, Skeleton, useAppFrame } from "@unicron/ui"
 import { useAccounts, useBookingLinks, useCollections, usePimAction } from "@/core/queries"
 import type { Collection } from "@/core/types"
 
@@ -69,24 +69,28 @@ export function CalendarNav({ standalone = false }: { standalone?: boolean }) {
   return (
     <>
       {phoneSheet ? (
-        <NavSection title="View" checkable="single">
-          {PHONE_RANGES.map((r) => (
-            <NavItem
-              key={r.id}
-              label={r.label}
-              checked={place === "calendar" && range === r.id}
-              onCheckedChange={() => {
-                showPhoneRange(r.id)
-                go("calendar")
-              }}
-            />
-          ))}
-        </NavSection>
+        <div className="calendar-sheet-views px-2">
+          {/* In Tasks or a booking link none is chosen, and picking any goes back to the calendar. */}
+          <SegmentedToggle
+            aria-label="View"
+            value={place === "calendar" ? range : ""}
+            onValueChange={(r) => {
+              showPhoneRange(r as CalendarRange)
+              go("calendar")
+            }}
+          >
+            {PHONE_RANGES.map((r) => (
+              <SegmentedToggleItem key={r.id} value={r.id}>
+                {r.label}
+              </SegmentedToggleItem>
+            ))}
+          </SegmentedToggle>
+        </div>
       ) : (
         <SidebarMonth onPicked={() => go("calendar")} />
       )}
       <div className="flex flex-col gap-1">
-        {standalone && <NavItem label="Calendar" icon="calendar" current={!settings && place === "calendar"} onClick={() => go("calendar")} />}
+        {standalone && !phoneSheet && <NavItem label="Calendar" icon="calendar" current={!settings && place === "calendar"} onClick={() => go("calendar")} />}
         <NavItem label="Tasks" icon="task" count={openTasks.length || undefined} current={!settings && place === "tasks"} onClick={() => go("tasks")} />
       </div>
       {groups.length === 0 && (
@@ -139,23 +143,19 @@ export function CalendarNav({ standalone = false }: { standalone?: boolean }) {
         </NavSection>
         {sets.length > 0 && <SaveAsSet onPick={picked} />}
       </div>
-      <BookingNav standalone={standalone} current={!settings && place === "booking"} onGo={() => go("booking")} />
+      <BookingNav current={!settings && place === "booking"} onGo={() => go("booking")} />
     </>
   )
 }
 
 /**
  * Booking links (ADR-0134): each link is a row here, so Calendar needs no list
- * column for them. A phone has a screen of its own for the list, and one row to it.
+ * column for them. A phone's sheet says how long each one is.
  */
-function BookingNav({ standalone, current, onGo }: { standalone: boolean; current: boolean; onGo: () => void }) {
+function BookingNav({ current, onGo }: { current: boolean; onGo: () => void }) {
   const { data: links = [] } = useBookingLinks()
   const open = useOpenLink()
   const phone = useAppFrame().phone
-  if (phone && standalone)
-    return (
-      <NavItem label="Booking links" icon="link" count={links.length || undefined} current={current} onClick={onGo} />
-    )
   const create = () => {
     onGo()
     newBookingLink()
@@ -167,6 +167,8 @@ function BookingNav({ standalone, current, onGo }: { standalone: boolean; curren
           key={l.id}
           label={l.title}
           icon="link"
+          // A row's end mark only takes a number (a Unicron gap), so the length stands where its control would.
+          action={phone ? <span className="px-2 type-caption text-text-secondary">{`${l.minutes} min`}</span> : undefined}
           current={current && open?.id === l.id}
           onClick={() => {
             openBookingLink(l.id)

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 
 import { Button, Icon } from "@unicron/ui"
-import { addDays, addMonths, fmt, sameDay, startOfDay, startOfWeek } from "@/features/calendar/dates"
+import { addDays, addMonths, fmt, sameDay, startOfDay, startOfWeek, weeksOf } from "@/features/calendar/dates"
 import { swatchSquare, type SwatchNumber } from "@/lib/swatches"
 import { cn } from "@/lib/utils"
 
@@ -22,11 +22,10 @@ export interface MonthGridProps {
   onPick?: (day: Date) => void
   /**
    * `picker` (the default): the date pickers, Go to date, the calendar's list column.
-   * `month`: the phone's Month, with taller cells and up to three swatch squares a day.
-   * `compact`: the 320 px menu-bar window.
-   * `sidebar`: the calendar's month in the sidebar, 26 px cells, today on the accent and `band` marked.
+   * `month`: the phone's Month, with taller cells, today and the picked day as circles, and up to three dots a day.
+   * `sidebar`: the month in the sidebar and in the menu-bar window, 26 px cells, today on the accent and `band` marked.
    */
-  variant?: "picker" | "month" | "compact" | "sidebar"
+  variant?: "picker" | "month" | "sidebar"
   /** The days the view beside it shows, as one band (`sidebar`). */
   band?: { from: Date; last: Date } | null
   /** The month's name over the grid, with the two paging buttons. Off where the page head already has both. */
@@ -41,8 +40,8 @@ const eventsLabel = (n: number) => (n === 1 ? "1 event" : `${n} events`)
 const key = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
 
 /**
- * The month grid (ADR-0088; briefs 1.3, 1.4, C1, C8): weekday initials and six
- * weeks. One part for the date pickers, Go to date, the phone's Month and the
+ * The month grid (ADR-0088, ADR-0137): weekday initials and the month's weeks.
+ * A picker always has six, so its days do not move as it pages. One part for the date pickers, Go to date, the phone's Month and the
  * menu-bar month.
  *
  * - The picked day is the primary block. Today, when another day is picked,
@@ -58,7 +57,7 @@ const key = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
 export function MonthGrid({ month, onMonthChange, selected = null, onPick, variant = "picker", band = null, paging = true, marks, min }: MonthGridProps) {
   const first = new Date(month.getFullYear(), month.getMonth(), 1)
   const start = startOfWeek(first)
-  const weeks = Array.from({ length: 6 }, (_, w) => Array.from({ length: 7 }, (_, d) => addDays(start, w * 7 + d)))
+  const weeks = Array.from({ length: variant === "picker" ? 6 : weeksOf(first) }, (_, w) => Array.from({ length: 7 }, (_, d) => addDays(start, w * 7 + d)))
   // Read once per mount; the views remount when you navigate.
   const [today] = useState(() => startOfDay(new Date()))
   const inMonth = (d: Date | null): d is Date => !!d && d.getMonth() === first.getMonth() && d.getFullYear() === first.getFullYear()
@@ -129,7 +128,7 @@ export function MonthGrid({ month, onMonthChange, selected = null, onPick, varia
               const picked = !!selected && sameDay(d, selected)
               const off = tooEarly(d)
               const inBand = !!band && d >= band.from && d <= band.last
-              const squares = variant === "month" ? (mark?.swatches ?? []).slice(0, 3) : []
+              const dots = variant === "month" ? (mark?.swatches ?? []).slice(0, 3) : []
               return (
                 <div
                   key={key(d)}
@@ -153,14 +152,14 @@ export function MonthGrid({ month, onMonthChange, selected = null, onPick, varia
                   className="month-grid-day"
                   onClick={() => pick(d)}
                 >
-                  <span className={variant === "sidebar" ? "month-grid-date type-caption" : variant === "compact" ? "type-label" : "type-body-strong"}>{d.getDate()}</span>
-                  {squares.length > 0 ? (
+                  <span className={variant === "sidebar" ? "month-grid-date type-caption" : variant === "month" ? "month-grid-date type-body" : "type-body-strong"}>{d.getDate()}</span>
+                  {dots.length > 0 ? (
                     <span className="month-grid-marks" aria-hidden>
-                      {squares.map((s, i) => (
-                        <span key={i} className={cn(swatchSquare(s))} />
+                      {dots.map((s, i) => (
+                        <span key={i} className={cn(swatchSquare(s), "rounded-full")} />
                       ))}
                     </span>
-                  ) : mark?.events ? (
+                  ) : mark?.events && variant !== "sidebar" ? (
                     <span className="month-grid-marks" aria-hidden>
                       <span className="month-grid-busy" />
                     </span>

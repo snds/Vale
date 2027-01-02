@@ -43,8 +43,7 @@ import { MonthGrid } from "./month-grid"
 import { BookingColumn, BookingLayers, BookingLinkPane, BookingList } from "./booking-links"
 import { openBookingLink, useBooking } from "./booking-store"
 import { AddCalendarsDialog } from "./interesting"
-import { TaskPlanPane, TasksPanel } from "./tasks"
-import { tasksOverline, useOpenTasks, usePlanning } from "./planning"
+import { TasksBesideDay, TasksPanel } from "./tasks"
 import { nextUp } from "./next-up"
 import { occurrenceKey } from "./layout"
 import { TimeGrid } from "./time-grid"
@@ -165,10 +164,7 @@ export function CalendarView() {
   const { isPending: calendarsPending } = useCollections("calendar")
   const { data: accounts = [] } = useAccounts()
   const { data: keys } = useKeyBindings()
-  const { data: openTasks = [] } = useOpenTasks()
   const bookingOpen = useBooking((s) => s.open)
-  // Planning a task takes the detail column (TasksPanel's onPlan closes an event open there).
-  const planning = usePlanning((s) => s.task)
 
   const weekStart = startOfWeek(focus)
   const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
@@ -186,7 +182,9 @@ export function CalendarView() {
 
   // Everything but a phone: one full-width column, and the event panel.
   const wide = !phone && place === "calendar"
-  const panelShows = wide && !!selected && panelOpen
+  // Tasks opens an event in the same panel; what it shows there is not one of the range's own.
+  const besideTasks = place === "tasks" && !phone
+  const panelShows = (wide || besideTasks) && !!selected && panelOpen
   const selectedKey = selected ? occurrenceKey(selected) : null
   const open = (eventId: string, start: number) => {
     setSelected({ eventId, start })
@@ -292,7 +290,7 @@ export function CalendarView() {
           : phone
             ? focus.toLocaleDateString(undefined, { month: "long" })
             : fmt.monthYear(focus)
-  const meta = view === "day" ? monthDay(focus) : view === "month" ? String(focus.getFullYear()) : undefined
+  const meta = view === "day" ? monthDay(focus) : view === "month" && focus.getFullYear() !== today.getFullYear() ? String(focus.getFullYear()) : undefined
   useScreenPlace(tool ?? title)
   useRefresh(refetch)
   const refresh = useScreen((s) => s.refresh)
@@ -319,7 +317,7 @@ export function CalendarView() {
   const switching = useSectionSwitcher("Change calendars.")
   const switcherLayer = (
     <div className="relative">
-      <SectionSwitcher state={switching} overline={`Calendar · ${tool ?? RANGE_NAME[view]}`} title="Calendars">
+      <SectionSwitcher state={switching} overline={phone ? undefined : `Calendar · ${tool ?? RANGE_NAME[view]}`} title={phone ? "Calendar" : "Calendars"}>
         <CalendarNav standalone />
       </SectionSwitcher>
     </div>
@@ -342,15 +340,13 @@ export function CalendarView() {
 
   const steps = <PagingSteps view={view} today={!phone || !todayInView} onToday={goToday} onStep={step} keys={keys} />
   const head = tool ? (
-    // Tasks counts its open items (brief C6).
     <ScreenHead
-      overline={place === "tasks" ? tasksOverline(openTasks.length) : undefined}
       title={tool}
       switcher={switching.switcher}
       below={switcherLayer}
     />
   ) : (
-    // A phone. Upcoming's steps stand beside its first day, under the strip they move.
+    // A phone. The steps of Upcoming and the Month stand beside the day they list, under what they move.
     <ScreenHead
       title={title}
       meta={meta}
@@ -358,7 +354,7 @@ export function CalendarView() {
       below={
         <>
           {switcherLayer}
-          {view !== "agenda" && (
+          {view !== "agenda" && view !== "month" && (
             <div className="flex items-center gap-1" role="group" aria-label="Paging">
               {steps}
             </div>
@@ -374,7 +370,7 @@ export function CalendarView() {
   const body: ReactNode = allHidden ? (
     <EmptyState overline="Calendar" title="Every calendar is hidden." body="Show a calendar to see its events here." actionLabel="Show calendars" onAction={showCalendars} />
   ) : view === "month" ? (
-    <MonthGrid month={focus} occurrences={occurrences} ctx={ctx} loading={loading} onPickDay={setFocus} onDay={(d) => (setFocus(d), setView("day"))} />
+    <MonthGrid month={focus} occurrences={occurrences} ctx={ctx} loading={loading} names={calendars} action={steps} onPickDay={setFocus} onDay={(d) => (setFocus(d), setView("day"))} />
   ) : phone ? (
     view === "week" ? (
       <PhoneWeek days={week} today={today} occurrences={occurrences} ctx={ctx} loading={loading} />
@@ -396,14 +392,11 @@ export function CalendarView() {
   // A list reads in a column of its own; the grids take the width.
   const list = allHidden || view === "agenda" || (view === "day" && !hours)
 
-  // A task's plan stands in the detail column on a desktop (brief C6); an event opened from Tasks, otherwise.
   const detail =
     place === "booking" ? (
       bookingOpen && <BookingLinkPane />
-    ) : place === "tasks" && planning && frame.split ? (
-      <TaskPlanPane onOpen={openEvent} />
     ) : (
-      selected && <EventDetailPane key={selectedKey} eventId={selected.eventId} start={selected.start} calendars={calendars} onDeleted={() => setSelected(null)} />
+      selected && phone && <EventDetailPane key={selectedKey} eventId={selected.eventId} start={selected.start} calendars={calendars} back={tool ?? "Calendar"} onDeleted={() => setSelected(null)} />
     )
   const forms = (
     <>
@@ -419,6 +412,18 @@ export function CalendarView() {
     return (
       <>
         <BookingColumn switcher={switching.switcher} layer={switcherLayer} />
+        {forms}
+      </>
+    )
+  }
+
+  const panel = <EventPanel selected={selected} calendars={calendars} open={panelOpen} onOpenChange={setPanelOpen} onDeleted={() => setSelected(null)} />
+  // Room for two columns: the tasks, and the day they can go in.
+  if (besideTasks && frame.split) {
+    return (
+      <>
+        <TasksBesideDay day={focus} ctx={ctx} switcher={switching.switcher} layer={switcherLayer} onOpen={openEvent} />
+        {panel}
         {forms}
       </>
     )
@@ -450,14 +455,14 @@ export function CalendarView() {
             {switcherLayer}
             <SectionNotice in="column" />
             <div
-              className={hours && !allHidden ? "flex min-h-0 flex-1 flex-col" : view === "month" && !allHidden ? undefined : list ? "mx-auto w-full max-w-180 px-5 pb-6" : "px-5 pb-6"}
+              className={hours && !allHidden ? "flex min-h-0 flex-1 flex-col" : view === "month" && !allHidden ? "flex flex-1 flex-col" : list ? "mx-auto w-full max-w-180 px-5 pb-6" : "px-5 pb-6"}
               aria-busy={loading || calendarsPending || undefined}
             >
               {body}
             </div>
           </div>
         </AppFrameColumn>
-        <EventPanel selected={selected} calendars={calendars} open={panelOpen} onOpenChange={setPanelOpen} onDeleted={() => setSelected(null)} />
+        {panel}
         {forms}
       </>
     )
@@ -467,17 +472,18 @@ export function CalendarView() {
     <>
       <MasterDetail
         section={tool ?? "Calendar"}
-        pick={place === "tasks" ? "Plan a task to block time for it here." : vertical("calendar").pick}
+        pick={vertical("calendar").pick}
         header={head}
         list={
           <AppFrameInset>
-            {tool ? place === "tasks" ? <TasksPanel onOpen={openEvent} onPlan={() => setSelected(null)} /> : <BookingList /> : body}
+            {tool ? place === "tasks" ? <TasksPanel onOpen={openEvent} onPlanned={() => undefined} /> : <BookingList /> : body}
           </AppFrameInset>
         }
         detail={detail}
         onBack={() => (place === "booking" ? openBookingLink(null) : setSelected(null))}
         onRoot={toRoot}
       />
+      {besideTasks && panel}
       {forms}
     </>
   )

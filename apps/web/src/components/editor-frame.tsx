@@ -41,6 +41,7 @@ export function FormLayer({
   onClose,
   size = "form",
   expanded = false,
+  lines = size === "compose",
   finalFocus,
   children,
 }: {
@@ -51,6 +52,8 @@ export function FormLayer({
   size?: "form" | "compose"
   /** The dialog takes the window's room, for writing at length. */
   expanded?: boolean
+  /** The fields are lines, as in a letter (`compose-line` in mail.css): the message, and an event. */
+  lines?: boolean
   finalFocus?: FinalFocus
   children: ReactNode
 }) {
@@ -113,7 +116,7 @@ export function FormLayer({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange} closeOnOutsideClick={false}>
-        <DialogContent size={size} data-expanded={expanded || undefined} data-compose={size === "compose" ? "" : undefined} initialFocus={firstField} finalFocus={finalFocus} aria-labelledby={labelledBy}>
+        <DialogContent size={size} data-expanded={expanded || undefined} data-lines={lines ? "" : undefined} initialFocus={firstField} finalFocus={finalFocus} aria-labelledby={labelledBy}>
           {inside}
         </DialogContent>
       </Dialog>

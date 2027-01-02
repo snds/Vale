@@ -48,7 +48,13 @@ const CHANGE = `${INTRO}/b/9b2e7c4a1f6d3e8b5a0c2d4f6e8a1b3c`
 const bookingLinks = async (app) => {
   await area(app, "Calendar")
   if (app.phone) {
-    await pick(app, "Booking links")
+    // The sheet has a row per link, or one row when there is none yet. Back from a link is the list.
+    const sheet = await groups(app)
+    const first = sheet.getByRole("button", { name: "Intro call", exact: true })
+    if (await first.count()) {
+      await press(app, first)
+      await press(app, app.page.getByRole("button", { name: "Back to Booking links" }))
+    } else await press(app, sheet.getByRole("button", { name: "Booking links", exact: true }).last())
     await app.page.getByRole("region", { name: "Booking links" }).first().waitFor()
   } else {
     const list = await groups(app)
@@ -62,13 +68,8 @@ const linkPane = (page) => page.locator('[data-slot="booking-link"]:visible').fi
 /** Opens a link by its title: a row of a phone's list, or of the sidebar. */
 const openLink = async (app, title) => {
   const { page } = app
-  if (app.phone) {
-    await bookingLinks(app)
-    await press(app, page.locator('[data-slot="setting-row"]').filter({ hasText: title }))
-  } else {
-    await area(app, "Calendar")
-    await pick(app, title)
-  }
+  await area(app, "Calendar")
+  await pick(app, title)
   await linkPane(page).waitFor()
   await page.mouse.move(0, 0)
 }
@@ -106,33 +107,25 @@ const tasks = async (app) => {
   await pick(app, "Tasks")
   await app.page.getByRole("region", { name: "Tasks" }).first().waitFor()
 }
-/** A task's plan: the detail column's form on a desktop, the form layer elsewhere. */
-const planForm = (app) => (app.size === "desktop" ? app.page.locator('[data-slot="task-plan"]') : app.page.getByRole("dialog").filter({ hasText: "Block time for it." }))
-/** The menu-bar window's parts (brief C8), wherever it is shown. */
+/** The menu-bar window's parts (ADR-0137), wherever it is shown. */
 const miniParts = async (page) => {
   const mini = page.locator('[data-slot="mini-calendar"]')
-  ensure(/^November 12$/.test((await mini.getByRole("heading", { level: 1 }).innerText()).trim()), "the window's top line is not today's date")
   ensure(await mini.getByRole("button", { name: "Open Vale" }).isVisible(), "the window has no Open Vale")
-  const next = mini.getByRole("region", { name: "Next up" })
-  ensure((await next.locator('[data-slot="calendar-event"]').count()) === 1 || (await next.getByText("Nothing else in the next 12 hours.").count()), "NEXT UP has neither one event nor its empty line")
-  if (await next.locator('[data-slot="calendar-event"]').count()) ensure((await next.locator('[data-slot="calendar-event"]').getAttribute("data-tone")) === "primary", "NEXT UP's event is not in the next look")
+  ensure(await mini.getByRole("button", { name: "New event" }).isVisible(), "the window has no New event")
   const grid = mini.getByRole("grid", { name: "November 2026" })
-  ensure((await grid.getByRole("gridcell", { name: /^Thursday, November 12, today, \d+ events?$/ }).getAttribute("aria-selected")) === "true", "today is not the picked day, named with its events")
-  ensure((await grid.getByRole("gridcell").count()) === 42, "the month is not six weeks")
-  ensure(await mini.getByRole("region", { name: "Today", exact: true }).isVisible(), "the picked day has no section")
-  // NEXT UP's event is not listed again under the day (Vale 52).
-  if (await next.locator('[data-slot="calendar-event"]').count()) {
-    const title = (await next.locator('[data-slot="calendar-event-title"]').innerText()).trim()
-    const listed = await mini.getByRole("region", { name: "Today", exact: true }).locator('[data-slot="calendar-event-title"]').allInnerTexts()
-    ensure(!listed.map((t) => t.trim()).includes(title), `NEXT UP's ${title} is listed again under the day`)
-  }
-  ensure(await mini.getByRole("textbox", { name: "Quick add event" }).isVisible(), "the window has no quick add")
+  ensure((await grid.getByRole("gridcell", { name: /^Thursday, November 12, today/ }).getAttribute("aria-selected")) === "true", "today is not the picked day")
+  ensure((await grid.getByRole("gridcell").count()) === 35, "November is not five weeks")
+  ensure((await grid.locator("[data-band]").count()) === 7, "this week is not a band of seven days")
+  for (const day of ["Today", "Tomorrow"]) ensure(await mini.getByRole("region", { name: day, exact: true }).isVisible(), `the window has no ${day}`)
+  ensure((await mini.locator("[data-next]").count()) <= 1, "more than one event is next")
 }
 
 /** The open event: the panel beside the calendar (a sheet where there is no room), or a phone's pushed screen. */
 const eventPane = (page) => page.locator('[data-slot="event-panel-body"]:visible, [data-slot="event-detail"]:visible').first()
 /** One of a phone's Field Rows, by its label. */
 const rowOf = (within, label) => within.locator('[data-slot="field-row"]').filter({ has: within.page().getByText(label, { exact: true }) })
+/** One of the event form's picked values, by its line's name: the button that opens its menu. */
+const pickOf = (within, name) => within.getByRole("button", { name: new RegExp(`^${name}, `) })
 /** One of the panel's facts, by its name ("When", "Where"). */
 const factOf = (within, name) => within.getByRole("listitem", { name, exact: true })
 /** The panel's toggle in the header. */
@@ -145,9 +138,13 @@ export const openEvent = async (app, title) => {
   await press(app, card)
   await app.page.mouse.move(0, 0)
 }
-/** EDIT and DELETE: in the pane from medium up, in the top bar on a phone. */
+/** Edit and Delete: in the pane from medium up. A phone has Edit in the top bar, and Delete behind More. */
 const editButton = (app) => app.page.getByRole("button", { name: "Edit", exact: true }).first()
-const deleteButton = (app) => app.page.getByRole("button", { name: "Delete", exact: true }).first()
+const askDelete = async (app) => {
+  if (!app.phone) return press(app, app.page.getByRole("button", { name: "Delete", exact: true }).first())
+  await press(app, app.page.locator('[data-slot="top-bar"]:visible').getByRole("button", { name: "More", exact: true }))
+  await press(app, app.page.getByText("Delete", { exact: true }).last())
+}
 
 /** The events on screen: which is selected (`aria-current`), and whether any takes the primary look. */
 const looks = (page) =>
@@ -309,7 +306,7 @@ export const scenes = [
     },
   },
   {
-    // The Month: six weeks of cells on a desktop; on a phone the shared grid with swatch squares and the picked day's list.
+    // The Month (ADR-0137): the weeks it touches, filling the page; on a phone circles, dots, and the picked day's list.
     name: "calendar-month",
     sean: { kind: "undrawn", area: "calendar", screen: "month" },
     run: async (app) => {
@@ -318,7 +315,7 @@ export const scenes = [
     },
     assert: async ({ page, phone }) => {
       const grid = phone ? page.getByRole("grid", { name: "November 2026" }) : page.locator('[data-slot="month-cells"]')
-      ensure((await grid.getByRole("gridcell").count()) === 42, "the month is not six weeks")
+      ensure((await grid.getByRole("gridcell").count()) === 35, "November is not five weeks")
       ensure(/^Thursday, November 12, today, \d+ events?$/.test(await grid.locator('[aria-current="date"]').getAttribute("aria-label")), "today's cell is not named with its events")
       await oneLook(page, "the Month")
     },
@@ -450,7 +447,7 @@ export const scenes = [
   },
   {
     // An event open (the canvas): in a panel beside the calendar, a sheet at medium width, and pushed on a
-    // phone with Edit and Delete in the top bar and the place button in the bottom row.
+    // phone with Edit and More in the top bar.
     name: "calendar-event",
     sizes: ["desktop", "phone", "medium"],
     sean: { kind: "drawn", area: "calendar", screen: "event" },
@@ -463,13 +460,12 @@ export const scenes = [
       const apple = await page.evaluate(() => /mac|iphone|ipad/i.test(navigator.platform))
       ensure(apple ? map.startsWith("maps://?q=") : map.startsWith("https://www.openstreetmap.org/search?query="), `MAP goes to ${map}`)
       if (phone) {
-        ensure((await page.locator('[data-slot="page-head-title"]:visible', { hasText: "Lunch with Ana" }).count()) > 0, "the event's head does not name it")
-        for (const row of ["When", "Where", "Calendar"]) ensure(await rowOf(pane, row).count(), `the event has no ${row} row`)
-        ensure((await rowOf(pane, "When").evaluate((el) => el.textContent)).includes("12:30 – 1:30 PM"), "WHEN is not 12:30 – 1:30 PM")
-        for (const row of ["Repeats", "Travel", "Time zone", "Alert", "Link"]) ensure(!(await rowOf(pane, row).count()), `the event shows an empty ${row} row`)
+        ensure(await pane.getByRole("heading", { name: "Lunch with Ana", level: 1 }).isVisible(), "the event does not name itself")
+        for (const row of ["When", "Where"]) ensure(await factOf(pane, row).count(), `the event has no ${row}`)
+        ensure((await factOf(pane, "When").evaluate((el) => el.textContent)).includes("12:30 – 1:30 PM"), "When is not 12:30 – 1:30 PM")
+        for (const row of ["Repeats", "Travel", "Time zone", "Alert", "Link"]) ensure(!(await factOf(pane, row).count()), `the event shows an empty ${row}`)
         const bar = page.locator('[data-slot="top-bar"]:visible').first()
-        for (const name of ["Edit", "Delete"]) ensure(await bar.getByRole("button", { name, exact: true }).count(), `the top bar has no ${name}`)
-        ensure(await page.getByRole("button", { name: "Map of Café Lisboa" }).count(), "the bottom row has no place button")
+        for (const name of ["Edit", "More"]) ensure(await bar.getByRole("button", { name, exact: true }).count(), `the top bar has no ${name}`)
         ensure(!(await page.getByRole("button", { name: "Join call" }).count()), "an event with no call shows Join call")
         return
       }
@@ -495,12 +491,11 @@ export const scenes = [
     assert: async (app) => {
       const { page, phone } = app
       const pane = eventPane(page)
-      const rows = { "Video call": "Zoom", "Meeting ID": "812 3456 7890", Passcode: "271828", "Call in": "+1 669 900 6833", When: "12:00 – 1:00 PM", Where: "Studio, room 4", Travel: "20 min · leave by 11:40 AM", "Time zone": "New York time: 3:00 – 4:00 PM EST", Alert: "10 minutes before", Calendar: "Work" }
+      const rows = { "Video call": "Zoom", "Meeting ID": "812 3456 7890", Passcode: "271828", "Call in": "+1 669 900 6833" }
       // The panel says the time, the place and the rest as facts, and the calendar in its header.
       const facts = { When: "12:00 – 1:00 PM · today", Where: "20 min away · leave by 11:40 AM", "Time zone": "3:00 – 4:00 PM EST", Alert: "10 minutes before" }
-      if (!phone) for (const [name, value] of Object.entries(facts)) ensure((await factOf(pane, name).evaluate((el) => el.textContent)).includes(value), `${name} reads "${await factOf(pane, name).innerText()}", not "${value}"`)
+      for (const [name, value] of Object.entries(facts)) ensure((await factOf(pane, name).evaluate((el) => el.textContent)).includes(value), `${name} reads "${await factOf(pane, name).innerText()}", not "${value}"`)
       for (const [label, value] of Object.entries(rows)) {
-        if (!phone && !["Video call", "Meeting ID", "Passcode", "Call in"].includes(label)) continue
         ensure(await rowOf(pane, label).count(), `the event has no ${label} row`)
         const text = await rowOf(pane, label).first().evaluate((el) => el.textContent)
         ensure(text.includes(value), `${label} reads "${text}", not "${value}"`)
@@ -508,7 +503,7 @@ export const scenes = [
       for (const label of ["Meeting ID", "Passcode"]) ensure(await rowOf(pane, label).getByRole("button", { name: "Copy" }).count(), `${label} has no COPY`)
       ensure(await rowOf(pane, "Call in").first().getByRole("link", { name: /^Call in on / }).count(), "CALL IN has no CALL")
       const guests = pane.getByRole("region", { name: "Guests" })
-      ensure(/\b3\b/.test(await guests.getByRole("heading").first().innerText()), "GUESTS does not count three")
+      ensure((await guests.getByRole("listitem").count()) === 3, "the guests are not three")
       ensure(await guests.getByText("Organizer", { exact: true }).count(), "the organizer has no badge")
       for (const answer of ["Going", "No reply", "Maybe"]) ensure(await guests.getByText(answer, { exact: true }).count(), `no guest says ${answer}`)
       if (phone) {
@@ -588,11 +583,10 @@ export const scenes = [
       const form = page.getByRole("dialog", { name: /^Edit event/ })
       ensure(await form.isVisible(), "This event did not open the form")
       ensure((await form.locator('[data-slot="banner"]').innerText()).includes("Changes apply to this event only."), "the form does not say only this event changes")
-      for (const label of ["Repeat", "Calendar"]) ensure(!(await rowOf(form, label).count()), `one event of a series shows ${label}`)
-      ensure(!(await form.getByRole("combobox", { name: "Invite" }).count()), "one event of a series shows INVITE")
-      // A phone's top row names the form (Mobile / 10); the dialog's overline adds the calendar.
-      if (app.phone) ensure((await form.locator('[data-slot="top-bar-title"]').first().innerText()).trim() === "Edit event", "the phone's top row does not say Edit event")
-      else ensure(/^Edit event · Work/i.test((await form.innerText()).trim()) || (await form.getByText(/^Edit event · Work$/i).count()), "the overline is not EDIT EVENT · WORK")
+      for (const label of ["Repeat", "Calendar"]) ensure(!(await pickOf(form, label).count()), `one event of a series shows ${label}`)
+      ensure(!(await form.getByRole("combobox", { name: "Guests" }).count()), "one event of a series shows Guests")
+      // The window names the form; the typed name is a field on the same screen.
+      ensure((await form.locator(app.phone ? '[data-slot="top-bar-title"]' : '[data-slot="dialog-title"]').first().innerText()).trim() === "Edit event", "the top row does not say Edit event")
     },
   },
   {
@@ -602,7 +596,7 @@ export const scenes = [
     sean: { kind: "undrawn", area: "calendar", screen: "delete-series" },
     run: async (app) => {
       await openEvent(app, "Standup")
-      await press(app, deleteButton(app))
+      await askDelete(app)
     },
     assert: async ({ page }) => {
       const question = page.getByRole("dialog", { name: "Delete Standup?" })
@@ -622,7 +616,7 @@ export const scenes = [
     run: async (app) => {
       const { page } = app
       await openEvent(app, "Lunch with Ana")
-      await press(app, deleteButton(app))
+      await askDelete(app)
       const question = page.getByRole("dialog", { name: "Delete Lunch with Ana?" })
       ensure(!(await question.getByRole("radio").count()), "a one-off event asks for a scope")
       await press(app, question.getByRole("button", { name: "Delete", exact: true }))
@@ -634,34 +628,61 @@ export const scenes = [
     },
   },
   {
-    // The form (Desktop / 08, Mobile / 10; brief C3): what and when first, the rest under MORE.
+    // The form (ADR-0137): one window of lines on a desktop, fields and cards on a phone. The button says that
+    // invitations go out.
     name: "calendar-event-new",
     sean: { kind: "drawn", area: "calendar", screen: "new-event" },
     run: async (app) => {
       const dialog = await newEvent(app)
       await dialog.getByRole("textbox", { name: "Title" }).fill("Pick up the rental car")
-      await dialog.getByRole("textbox", { name: "Location" }).fill("Airport rental center, level 2")
+      await dialog.getByRole("combobox", { name: "Guests" }).fill("sam@example.com,")
+      await dialog.getByRole("textbox", { name: "Where" }).fill("Airport rental center, level 2")
       await app.page.evaluate(() => document.activeElement?.blur())
     },
-    assert: async ({ page, phone }) => {
+    assert: async (app) => {
+      const { page, phone } = app
       const form = page.getByRole("dialog", { name: /^New event/ })
-      const labels = await form.locator('[data-slot="event-form"] > *').evaluateAll((list) => list.map((el) => el.getAttribute("data-slot") ?? el.querySelector("label, [role=group]")?.getAttribute("aria-label") ?? el.querySelector("label")?.textContent?.trim() ?? ""))
-      ensure(labels.length > 6, `the form holds ${labels.length} parts`)
-      for (const name of ["Title", "Location"]) ensure(await form.getByRole("textbox", { name }).count(), `the form has no ${name}`)
-      ensure(await form.getByRole("switch", { name: "All day" }).count(), "the form has no All day")
+      for (const name of ["Title", "Where", "Notes"]) ensure(await form.getByRole("textbox", { name }).count(), `the form has no ${name}`)
+      ensure(await form.getByRole(phone ? "switch" : "checkbox", { name: "All day" }).count(), "the form has no All day")
       for (const name of ["Starts", "Ends"]) ensure(await form.getByRole("group", { name }).count(), `the form has no ${name}`)
-      ensure(await form.getByRole("button", { name: "Find a time" }).count(), "the form has no FIND A TIME")
-      ensure(await form.getByRole("heading", { name: /^More/ }).count(), "the form has no MORE")
-      for (const label of ["Repeat", "Alert", "Calendar", "Travel", "Time zone"]) ensure(await rowOf(form, label).count(), `MORE has no ${label}`)
-      ensure((await form.locator('[data-slot="invite-note"]').innerText()).trim() === "Invitations go out from Personal when you save.", "INVITE's helper is not the real case")
+      ensure(await form.getByRole("button", { name: "Find a time" }).count(), "the form has no Find a time")
+      for (const label of ["Calendar", "Alert", "Repeat"]) ensure(await pickOf(form, label).count(), `the form has no ${label}`)
+      ensure(await form.getByRole("button", { name: "Save and invite", exact: true }).count(), "with a guest the button does not say that invitations go out")
+      ensure(!(await form.locator('[data-slot="invite-note"]').count()), "a calendar that can invite says it can't")
+      ensure(!(await pickOf(form, "Travel").count()), "travel time shows before it is asked for")
       if (!phone) {
-        // Desktop: STARTS and ENDS side by side, four fields on one line.
+        // The day and both times on one line, and the whole form in view.
         const a = await form.getByRole("group", { name: "Starts" }).boundingBox()
         const b = await form.getByRole("group", { name: "Ends" }).boundingBox()
-        ensure(Math.abs(a.y - b.y) < 2 && b.x > a.x + a.width, "STARTS and ENDS are not side by side")
+        ensure(Math.abs(a.y - b.y) < 2 && b.x > a.x + a.width, "the start and the end are not side by side")
+        ensure(await form.locator('[data-slot="dialog-body"]').evaluate((el) => el.scrollHeight <= el.clientHeight + 1), "the form needs scrolling")
       }
     },
   },
+
+  {
+    // Travel time and the time zone stand behind one button; the travel line says when to leave.
+    name: "calendar-event-more",
+    sizes: ["desktop", "phone"],
+    run: async (app) => {
+      const form = await newEvent(app)
+      await form.getByRole("textbox", { name: "Title" }).fill("Pick up the rental car")
+      await press(app, form.getByRole("button", { name: "Travel time, time zone" }))
+      await press(app, pickOf(form, "Travel"))
+      await press(app, app.page.getByText("20 min", { exact: true }).last())
+      await app.page.evaluate(() => document.activeElement?.blur())
+    },
+    assert: async (app) => {
+      const form = app.page.getByRole("dialog", { name: /^New event/ })
+      ensure(await form.getByText(/^Leave at /).isVisible(), "the travel line does not say when to leave")
+      ensure(await pickOf(form, "Time zone").count(), "the form has no time zone")
+      // An end before the start is the next day.
+      await form.getByRole("textbox", { name: "Start time" }).fill("22:00")
+      await form.getByRole("textbox", { name: "End time" }).fill("01:00")
+      ensure(/Friday, November 13/.test(await form.getByRole("button", { name: /^End date/ }).getAttribute("aria-label")), "10 PM to 1 AM did not end the next day")
+    },
+  },
+
   {
     // An event in the form layer (ADR-0087; brief 3.2): the title as typed in the header, Cancel then Save event.
     name: "form-layer-event",
@@ -672,7 +693,6 @@ export const scenes = [
       await toastGone(app)
       const form = await newEvent(app)
       await write(form)
-      if (!app.phone) ensure(/Pick up the rental car/.test(await form.locator('[data-slot="dialog-title"]').innerText()), "the header does not show the title as typed")
     },
     assert: async ({ page }) => {
       // Enter in TITLE does not save (brief C4).
@@ -682,7 +702,7 @@ export const scenes = [
       // No title: the field says so, and nothing is saved.
       await form.getByRole("textbox", { name: "Title" }).fill("")
       await page.keyboard.press("Control+Enter")
-      ensure(await form.getByText("Give the event a title.").isVisible(), "an event with no title does not say so")
+      ensure(await form.getByText("Add a title.").isVisible(), "an event with no title does not say so")
     },
   },
   {
@@ -692,16 +712,21 @@ export const scenes = [
       const dialog = await newEvent(app)
       await dialog.getByRole("textbox", { name: "Title" }).fill("Planning call")
       await press(app, dialog.getByRole("button", { name: "Find a time" }))
+      await app.page.getByRole("radiogroup", { name: "Free times" }).getByRole("radio").first().waitFor()
     },
-    assert: async ({ page }) => {
+    sean: { kind: "drawn", area: "calendar", screen: "find-a-time" },
+    assert: async ({ page, phone }) => {
       const form = page.getByRole("dialog", { name: /^New event/ })
-      const chips = form.getByRole("radiogroup", { name: "Free times" }).getByRole("radio")
+      const where = phone ? page.getByRole("dialog", { name: "Find a time" }) : form
+      const chips = where.getByRole("radiogroup", { name: "Free times" }).getByRole("radio")
       ensure((await chips.count()) > 0, "FIND A TIME found no free times as chips")
       await chips.first().click()
       const picked = (await chips.first().innerText()).trim()
+      ensure((await chips.first().getAttribute("aria-checked")) === "true", "the picked chip is not on")
+      if (phone) await where.getByRole("button", { name: "Use this time" }).click()
       const start = await form.getByRole("textbox", { name: "Start time" }).inputValue()
       ensure(picked.replace(/ [AP]M$/, "").endsWith(start), `picking ${picked} set the start to ${start}`)
-      ensure((await chips.first().getAttribute("aria-checked")) === "true", "the picked chip is not on")
+      
     },
   },
   {
@@ -722,7 +747,7 @@ export const scenes = [
       ensure((await form.getByRole("textbox", { name: "Start time" }).inputValue()) === "13:00", "USE THIS did not set the start")
       ensure((await form.getByRole("textbox", { name: "End time" }).inputValue()) === "14:00", "USE THIS did not set the end")
       ensure(/Friday, November 13/.test(await form.getByRole("button", { name: /^Start date/ }).getAttribute("aria-label")), "USE THIS did not set the day")
-      ensure((await form.getByRole("textbox", { name: "Location" }).inputValue()) === "Bricks Cafe", "USE THIS did not set the place")
+      ensure((await form.getByRole("textbox", { name: "Where" }).inputValue()) === "Bricks Cafe", "USE THIS did not set the place")
       ensure(!(await read.count()), "the helper stays after USE THIS")
       // Once a time is changed by hand, it reads no more.
       await form.getByRole("textbox", { name: "End time" }).fill("14:30")
@@ -755,7 +780,7 @@ export const scenes = [
     assert: async (app) => {
       const { page } = app
       const list = await groups(app)
-      for (const row of ["Tasks", "Booking links", "Save as set…"]) ensure(await list.getByRole("button", { name: new RegExp(`^${row}(, |$)`) }).count(), `${row} is not in the calendars list`)
+      for (const row of ["Tasks", "Intro call|Booking links", "Save as set…"]) ensure(await list.getByRole("button", { name: new RegExp(`^${row}(, |$)`) }).count(), `${row} is not in the calendars list`)
       ensure(await list.getByRole("button", { name: "Add calendars", exact: true }).count(), "the first group has no Add calendars action")
       ensure(!(await list.locator('[role="checkbox"][aria-current]').count()), "a calendar says it is the current place: it is a filter")
       // Read-only (Vale 53): a mark on the row's one line, its words in the name, no second line.
@@ -763,7 +788,9 @@ export const scenes = [
       ensure(await list.getByRole("checkbox", { name: /^Holidays.*Read-only/ }).count(), "the read-only calendar does not say so in its name")
       ensure(!(await holidays.locator('[data-slot="nav-item-description"]').count()), "the read-only calendar still has a second line")
       // One current place: the calendar itself, which the sidebar names under Apps and the layer in its own list.
-      ensure((await oneCurrent((await switcherLayer(page).count()) ? list : sidebar(page), "the calendars list")) === "Calendar", "Calendar is not the current place")
+      // A phone's sheet says it with the view that is chosen.
+      if (app.phone) ensure((await list.getByRole("radio", { checked: true }).count()) === 1, "the phone's sheet does not say which view shows")
+      else ensure((await oneCurrent((await switcherLayer(page).count()) ? list : sidebar(page), "the calendars list")) === "Calendar", "Calendar is not the current place")
       // Quick add left the list for the event form's title (ADR-0099; brief C4, Q5).
       ensure(!(await list.getByRole("textbox", { name: "Quick add event" }).count()), "Quick add is still in the calendars list")
       if (app.phone) ensure((await list.getByRole("radio", { name: /^(Upcoming|Day|Week|Month)$/ }).count()) === 4, "the phone's sheet does not hold the four ranges")
@@ -925,72 +952,76 @@ export const scenes = [
     },
   },
   {
-    // A task's plan (ADR-0100; brief C6): the detail column on a desktop, the form layer on a phone and
-    // at medium width. PLAN // {NOTE}, the words as title, DAY, STARTS, ENDS, CALENDAR, one primary PLAN.
+    // Plan (ADR-0137): one press puts the task in the next free half hour, with Undo. On a desktop and at
+    // medium width with room, the day beside the list shows it as a dashed block. The row's time opens its event.
     name: "calendar-plan-task",
     sizes: ["phone", "desktop", "medium"],
-    sean: { kind: "undrawn", area: "calendar", screen: "plan" },
-    run: async (app) => {
-      await tasks(app)
-      await press(app, button(app.page, "Plan: Board games"))
-      await app.page.mouse.move(0, 0)
-    },
-    assert: async (app) => {
-      const { page } = app
-      const form = planForm(app)
-      ensure(await form.isVisible(), "the plan did not open")
-      if (app.size === "desktop") {
-        ensure(!(await page.getByRole("dialog").count()), "a desktop plans in a dialog, not the detail column")
-        ensure(/^PLAN · CABIN PACKING LIST$/i.test((await page.locator('[data-slot="page-head-overline"]:visible').last().innerText()).trim()), "the plan's overline is not PLAN · its note")
-        ensure((await form.getByRole("button", { name: "Plan", exact: true }).getAttribute("data-variant")) === "default", "PLAN is not the primary")
-        ensure(await form.getByRole("button", { name: "Open note", exact: true }).isVisible(), "the plan has no OPEN NOTE")
-        // The row being planned is the selected one.
-        ensure((await page.getByRole("list", { name: "Open tasks" }).locator('[aria-current="true"]').count()) === 1, "the planned row is not selected")
-      }
-      for (const field of ["Starts", "Ends"]) ensure(await form.getByLabel(field, { exact: true }).count(), `the plan has no ${field}`)
-      ensure(await form.getByText("Block time for it. The task stays in its note.").isVisible(), "the plan's line is missing")
-      ensure(await form.locator('[data-slot="field-row"]').filter({ hasText: "Calendar" }).count(), "the plan has no CALENDAR row")
-      ensure(await form.getByRole("button", { name: "Find a free time" }).isVisible(), "the plan has no FIND A FREE TIME")
-    },
-  },
-  {
-    // Planning a task end to end (brief C6, X6): free times as chips, PLAN, "Planned …" with SHOW; the row
-    // then says PLANNED and links to its event; a plan with changes asks before another row's PLAN.
-    name: "calendar-plan-form",
-    sizes: ["desktop"],
+    sean: { kind: "drawn", area: "calendar", screen: "plan" },
     run: async (app) => {
       const { page } = app
       await tasks(app)
       await press(app, button(page, "Plan: Board games"))
-      let form = planForm(app)
-      await press(app, form.getByRole("button", { name: "Find a free time" }))
-      const chips = form.getByRole("radiogroup", { name: "Free times" }).getByRole("radio")
-      ensure((await chips.count()) > 0, "no free times were found")
-      await press(app, chips.first())
-      // Changed: another row's PLAN asks first, and KEEP EDITING keeps it.
-      await press(app, button(page, "Plan: Coffee + grinder"))
-      const ask = page.getByRole("dialog", { name: "Discard changes?" })
-      ensure(await ask.isVisible(), "moving to another task's plan dropped the changes without asking")
-      await press(app, ask.getByRole("button", { name: "Keep editing", exact: true }))
-      ensure(await page.locator('[data-slot="task-plan"][aria-label="Plan Board games"]').isVisible(), "KEEP EDITING left the plan")
-      form = planForm(app)
-      await press(app, form.getByRole("button", { name: "Plan", exact: true }))
-      const planned = toasts(page).filter({ hasText: "Planned Board games" })
+      const planned = toasts(page).filter({ hasText: "Planned for " })
       await planned.waitFor()
-      ensure(await planned.getByRole("button", { name: "Show", exact: true }).count(), "the Planned toast has no SHOW")
+      // Undo takes it off the calendar again.
+      await press(app, planned.getByRole("button", { name: "Undo", exact: true }))
+      await button(page, "Plan: Board games").waitFor()
+      await press(app, button(page, "Plan: Board games"))
+      await page.getByRole("button", { name: /^Planned .*, open the event$/ }).first().waitFor()
       await toastGone(app)
-      // The row now links to its event.
-      const link = page.getByRole("button", { name: /^Planned .*, open the event$/ }).first()
-      await link.waitFor()
-      ensure(await button(page, "Plan again: Board games").isVisible(), "a planned task does not say PLAN AGAIN")
-      await press(app, link)
-      ensure(await page.locator('[data-slot="event-detail"][aria-label="Board games"]:visible').count(), "the planned link did not open its event")
-      await page.mouse.move(0, 0)
+    },
+    assert: async (app) => {
+      const { page } = app
+      ensure(!(await button(page, "Plan: Board games").count()), "a planned task can be planned twice")
+      if (app.size === "desktop") ensure(await page.locator('.time-grid-event[data-planned]').filter({ hasText: "Board games" }).count(), "the day beside the list does not show the planned task")
     },
   },
   {
-    // Tasks is a place of its own (ADR-0084, ADR-0100; brief C6): TASKS // NNN, rows with a checkbox,
-    // the note's title, PLAN; checking one ticks it in its note, with UNDO.
+    // A planned task's time opens its event: in the calendar's panel, or a phone's pushed screen.
+    name: "calendar-plan-open",
+    sizes: ["desktop", "phone"],
+    run: async (app) => {
+      const { page } = app
+      await tasks(app)
+      await press(app, button(page, "Plan: Board games"))
+      const link = page.getByRole("button", { name: /^Planned .*, open the event$/ }).first()
+      await link.waitFor()
+      await toastGone(app)
+      await press(app, link)
+      await page.mouse.move(0, 0)
+    },
+    assert: async (app) => {
+      const pane = eventPane(app.page)
+      ensure(await pane.isVisible(), "the planned time did not open its event")
+      ensure(await app.page.getByRole("heading", { name: "Board games" }).first().isVisible(), "the event open is not the task's")
+    },
+  },
+  {
+    // New task (ADR-0137): one field, and the task is in the list, from the note "Tasks".
+    name: "calendar-new-task",
+    sizes: ["desktop", "phone", "medium"],
+    run: async (app) => {
+      const { page } = app
+      await tasks(app)
+      for (const words of ["Order the door handles", "Water the plants"]) {
+        await press(app, button(page, "New task"))
+        const form = page.getByRole("dialog", { name: "New task" })
+        await form.getByRole("textbox", { name: "Task" }).fill(words)
+        await press(app, formPrimary(form, "Add task"))
+        await form.waitFor({ state: "detached" })
+        await page.getByRole("checkbox", { name: `Done: ${words}` }).waitFor()
+      }
+      await page.mouse.move(0, 0)
+    },
+    assert: async ({ page }) => {
+      const rows = await page.getByRole("list", { name: "Open tasks" }).getByRole("listitem").allInnerTexts()
+      const mine = rows.filter((t) => /Order the door handles|Water the plants/.test(t))
+      ensure(mine.length === 2 && mine.every((t) => /Tasks/.test(t)), `the new tasks are not both in the note Tasks: ${mine.join(" | ")}`)
+    },
+  },
+  {
+    // Tasks is a place of its own (ADR-0084, ADR-0137): rows with a checkbox, the note's title, and Plan, beside
+    // the day on a desktop; checking one ticks it in its note, with Undo.
     name: "places-tasks",
     sizes: ["phone", "desktop", "medium"],
     sean: { kind: "undrawn", area: "calendar", screen: "tasks" },
@@ -1012,9 +1043,8 @@ export const scenes = [
       const { page } = app
       ensure(await page.getByRole("region", { name: "Tasks" }).first().isVisible(), "the Tasks panel is not showing")
       ensure(await button(page, "Plan: Board games").first().isVisible(), "a task cannot be planned from here")
-      const overline = (await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()).trim()
-      ensure(/^TASKS · \d+$/i.test(overline), `the head's overline reads "${overline}"`)
-      ensure((await headTitle(page)) === "Tasks", "the page head does not name Tasks")
+      if (app.phone) ensure((await headTitle(page)) === "Tasks", "the page head does not name Tasks")
+      else ensure(await page.getByRole("heading", { name: "Tasks", exact: true }).first().isVisible(), "the list's head does not name Tasks")
       if (await sidebar(page).locator('[aria-label^="Tasks"]').count()) ensure(/^Tasks(, |$)/.test(await oneCurrent(sidebar(page), "the sidebar")), "Tasks is not the sidebar's current place")
       else ensure(/^Tasks(, |$)/.test(await oneCurrent(await groups(app), "the calendars list")), "Tasks is not the current place")
       if (await switcherLayer(page).count()) await leaveLayer(app)
@@ -1342,6 +1372,7 @@ export const scenes = [
     viewport: { width: 320, height: 760 },
     run: async (app) => {
       const { page } = app
+      await press(app, page.getByRole("button", { name: "New event" }))
       const field = page.getByRole("textbox", { name: "Quick add event" })
       ensure((await field.getAttribute("placeholder")) === "Add an event, like “lunch fri 1pm”", "the quick-add field's placeholder changed")
       await field.fill("Pick up the bikes fri 4pm")
@@ -1464,7 +1495,8 @@ export const scenes = [
       const { page } = app
       const form = await newEvent(app)
       const open = async () => {
-        await press(app, form.getByRole("button", { name: "Change time zone" }))
+        if (!(await pickOf(form, "Time zone").count())) await press(app, form.getByRole("button", { name: "Travel time, time zone" }))
+        await press(app, pickOf(form, "Time zone"))
         return page.getByRole("dialog", { name: "Time zone" })
       }
       let picker = await open()
@@ -1492,7 +1524,7 @@ export const scenes = [
       await press(app, options.first())
       ensure(!(await picker.count()), "picking a zone did not close the picker")
       ensure(/^Lisbon \(/.test((await form.locator('[data-slot="event-zone"]').innerText()).trim()), "the event does not show Lisbon")
-      ensure(/your time\.$/.test((await form.locator('[data-slot="zone-note"]').innerText()).trim()), "the event does not say what that is on your clock")
+      ensure(/your time$/.test((await form.locator('[data-slot="zone-note"]').innerText()).trim()), "the event does not say what that is on your clock")
       // The picture: the list open again, narrowed, with the picked zone marked.
       picker = await open()
       await picker.getByRole("combobox", { name: "Search time zones" }).fill("lis")

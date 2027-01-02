@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-14
+- **Changed by:** [ADR-0137](0137-event-form-month-and-tasks.md): Find a time lists rows under When, and says guests' calendars aren't checked.
 - **Builds on:** [ADR-0011](0011-calendar-depth.md) (iTIP invitations), [ADR-0019](0019-connected-calendar.md)
 
 The [competitive analysis](../research/competitive-analysis.md) lists the planning features of Outlook, Fantastical, and Notion Calendar. This phase takes four:

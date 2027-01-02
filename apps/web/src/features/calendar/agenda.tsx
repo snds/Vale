@@ -14,9 +14,9 @@ import { OccurrenceCard } from "./occurrence-card"
 // the Month is month-grid.tsx.
 
 /** One event in the look its view gives it (card-context.ts). */
-export function EventCard({ o, ctx, form = "row", tight }: { o: Occurrence; ctx: CardContext; form?: CalendarEventForm; tight?: boolean }) {
+export function EventCard({ o, ctx, form = "row", tight, under }: { o: Occurrence; ctx: CardContext; form?: CalendarEventForm; tight?: boolean; under?: string }) {
   const look = cardLook(o, ctx)
-  return <OccurrenceCard occurrence={o} onOpen={() => ctx.onOpen(o)} selected={look.selected} swatch={look.swatch} note={look.note} form={form} tight={tight} label={spokenEvent(o)} />
+  return <OccurrenceCard occurrence={o} onOpen={() => ctx.onOpen(o)} selected={look.selected} swatch={look.swatch} note={look.note} form={form} tight={tight} under={under} label={spokenEvent(o)} />
 }
 
 /** Three events' worth of loading. */

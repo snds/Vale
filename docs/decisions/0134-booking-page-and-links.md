@@ -2,6 +2,7 @@
 
 - **Status:** Accepted. Sean approved the canvas of the remaining screens on 2027-01-02.
 - **Date:** 2027-01-02
+- **Changed by:** [ADR-0137](0137-event-form-month-and-tasks.md): the phone's sheet has a row per booking link.
 - **Ticket:** SEA-259
 - **Design:** https://claude.ai/artifact/L21U1FEfqqGvkQ88Mq3Frk, screens 14 to 29.
 - **Builds on:** [ADR-0026](0026-scheduling-links.md) (scheduling links and what their page may show), [ADR-0031](0031-change-a-booking.md) (the private page to move or cancel), [ADR-0131](0131-main-button-stays-on.md) (a form's main button stays on), [ADR-0133](0133-settings-cards-and-appearance.md) (the card kit).

@@ -43,6 +43,7 @@ export function TimeGrid({
   header = true,
   loading = false,
   fill = false,
+  planned,
 }: {
   days: Date[]
   occurrences: Occurrence[]
@@ -52,6 +53,8 @@ export function TimeGrid({
   loading?: boolean
   /** Fill the column's height and scroll the hours inside it (a full-width view). Otherwise the hours scroll in a box of their own height, inside a list that scrolls. */
   fill?: boolean
+  /** Events that are tasks' blocks, by id: dashed, on the accent (Tasks). */
+  planned?: Set<string>
 }) {
   const now = useNow()
   const zone = useSecondZone()
@@ -174,6 +177,7 @@ export function TimeGrid({
                   <div
                     key={occurrenceKey(p.o)}
                     className="time-grid-event"
+                    data-planned={planned?.has(p.o.eventId) ? "" : undefined}
                     style={{ top: hours(p.top / 60), height: hours(p.height / 60), left: `${(p.col / p.cols) * 100}%`, width: `${100 / p.cols}%` }}
                     onClick={(e) => e.stopPropagation()}
                   >

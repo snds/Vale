@@ -15,7 +15,8 @@ import { PickedContext, type SectionSwitch } from "./places"
 interface SectionSwitcherProps {
   state: SectionSwitch
   /** The section, then the filter in force: "Mail · Personal". */
-  overline: string
+  /** Over the title. Left out where it would only repeat it. */
+  overline?: string
   /** What the list holds: "Folders", "Calendars", "Groups". */
   title: string
   /** The section's nav list (`MailNav` …). */
@@ -41,7 +42,7 @@ export function SectionSwitcher({ state, overline, title, children }: SectionSwi
       <Sheet open={state.open} onOpenChange={change}>
         <SheetContent side="bottom" height="content">
           <SheetHeader>
-            <SheetOverline>{overline}</SheetOverline>
+            {overline && <SheetOverline>{overline}</SheetOverline>}
             <SheetTitle>{title}</SheetTitle>
           </SheetHeader>
           <SheetBody>

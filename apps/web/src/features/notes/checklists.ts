@@ -91,3 +91,44 @@ export async function setTaskDone(core: CoreClient, task: NoteTask, done: boolea
   await core.saveNoteBody(task.noteId, markdownOf(doc), stateOf(doc), true)
   doc.destroy()
 }
+
+/** The note new tasks go in. */
+const TASKS_NOTE = "Tasks"
+
+/**
+ * Adds a task from outside a note (the calendar's New task): a checkbox at the
+ * end of the first checklist in your note "Tasks", or a new note of that name.
+ * A locked note's text can't be written here, and a shared one is someone
+ * else's too, so neither is used.
+ */
+export async function addTask(core: CoreClient, text: string) {
+  const line = text.trim().replace(/\s+/g, " ")
+  const found = (await core.listNotes({})).find((n) => words(n.title) === words(TASKS_NOTE) && !n.locked && !n.share && !n.archived)
+  if (!found) {
+    await core.createNote({ markdown: `${TASKS_NOTE}\n\n- [ ] ${line}` })
+    return
+  }
+  const note = await core.getNote(found.id)
+  const doc = loadDoc(note.ydoc)
+  if (isEmpty(doc)) seed(doc, note.markdown, note.id)
+  const fragment = doc.getXmlFragment(FIELD)
+  const pm = yXmlFragmentToProseMirrorRootNode(fragment, noteSchema)
+  const { taskItem, taskList, paragraph } = noteSchema.nodes
+  const item = taskItem!.create({ checked: false }, paragraph!.create(null, noteSchema.text(line)))
+  // After the last open item, so what is done stays below.
+  let at: number | null = null
+  pm.descendants((node, pos) => {
+    if (at !== null || node.type.name !== "taskList") return at === null
+    at = pos + 1
+    node.forEach((child, offset) => {
+      if (!child.attrs.checked) at = pos + 1 + offset + child.nodeSize
+    })
+    return false
+  })
+  const tr = new Transform(pm)
+  if (at === null) tr.insert(pm.content.size, taskList!.create(null, item))
+  else tr.insert(at, item)
+  updateYFragment(doc, fragment, tr.doc, { mapping: new Map(), isOMark: new Map() })
+  await core.saveNoteBody(note.id, markdownOf(doc), stateOf(doc), true)
+  doc.destroy()
+}

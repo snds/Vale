@@ -152,3 +152,10 @@ export function weekNumber(weekStart: Date) {
 /** The occurrences that touch a day: timed ones that overlap it, all-day ones that cover it, and a zero-length one on it. */
 export const eventsOn = <T extends { start: number; end: number }>(list: T[], d: Date) =>
   list.filter((o) => o.start < secs(d) + DAY && (o.end > secs(d) || (o.end === o.start && o.start >= secs(d))))
+
+/** The weeks a month touches: four to six. */
+export function weeksOf(month: Date) {
+  const start = startOfWeek(new Date(month.getFullYear(), month.getMonth(), 1))
+  const end = new Date(month.getFullYear(), month.getMonth() + 1, 0)
+  return Math.ceil((Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1) / 7)
+}

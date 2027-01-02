@@ -9,19 +9,15 @@ import {
   AdaptiveMenu,
   AdaptiveMenuItem,
   AppFrameInset,
-  AppFramePageHead,
   AppFrameSidePanel,
-  Badge,
   Button,
   EmptyState,
-  FieldRow,
   FieldRowAction,
   FieldRowValue,
   FloatButton,
   Icon,
   IconButton,
   InitialTile,
-  ListRow,
   RadioGroup,
   RadioRow,
   SectionHeader,
@@ -41,6 +37,7 @@ import { timeRange } from "@/lib/when"
 import { displayName, initials } from "../mail/format"
 import { LinkedNotes } from "../notes/linked-notes"
 import { useQuickContext } from "../notes/use-quick-context"
+import { SettingCard, SettingRow } from "../settings/setting-card"
 import { addDays, clock, dayLabel, fmt, folio, fromSecs, hoursOf, sameDay } from "./dates"
 import { MeetingPanel } from "./meeting-panel"
 import { placeLabel, useJoin } from "./meeting"
@@ -87,16 +84,15 @@ function whenText(e: Pick<Detail, "start" | "end" | "allDay">) {
   return sameDay(a, b) ? hoursOf(e.start, e.end) : `${folio(a)} ${clock(e.start)} – ${folio(b)} ${clock(e.end)}`
 }
 
-/** What the event's own rows need around it: its calendar, that calendar's account and swatch, and the people. */
+/** What the event's own rows need around it: its calendar, its swatch, and which addresses are yours. */
 function useEventFacts(e: Detail | undefined, calendars: Map<string, Collection>) {
   const { data: accounts = [] } = useAccounts()
   const swatches = useMemo(() => calendarSwatches(calendars.values()), [calendars])
   if (!e) return null
   const cal = calendars.get(e.calendarId)
-  const account = accounts.find((a) => a.id === cal?.accountId)
   // Invited: the organizer owns the guest list (and the real copy of the event).
   const organizerIsMe = !e.organizer || accounts.some((a) => a.address.toLowerCase() === e.organizer!.email.toLowerCase())
-  return { cal, account, swatch: cal ? (swatches.get(cal.id) ?? null) : null, organizerIsMe }
+  return { cal, mine: new Set(accounts.map((a) => a.address.toLowerCase())), swatch: cal ? (swatches.get(cal.id) ?? null) : null, organizerIsMe }
 }
 
 /**
@@ -203,130 +199,45 @@ function ReadOnly({ cal }: { cal: Collection | undefined }) {
   )
 }
 
-/**
- * Everything about one event, in the order of brief C2: the call, the Field
- * Rows that have a value, the guests, the notes, and the notes linked to it.
- * A pushed screen on a phone, and the detail column beside Tasks.
- */
-function EventBody({ e, facts, join }: { e: Detail; facts: NonNullable<ReturnType<typeof useEventFacts>>; join: boolean }) {
-  const frame = useAppFrame()
-  const size = frame.phone ? "stacked" : "default"
-  const { cal, account, swatch } = facts
-  const repeat = REPEAT_TEXT[e.repeat]
-  const place = placeLabel(e)
-  const map = mappable(e)
-  const zone = e.timeZone && !e.allDay && e.timeZone !== deviceZone() ? e.timeZone : null
-  const link = safeUrl(e.url)
-  const square = swatchSquare(swatch)
-  return (
-    <div className="flex flex-col gap-8">
-      {(e.meeting || e.manage?.length || e.meetingUrl) && (
-        <div className="flex flex-col">
-          {e.meeting || e.manage?.length ? <MeetingPanel meeting={e.meeting} manage={e.manage} join={join} /> : join && e.meetingUrl ? <BareJoin url={e.meetingUrl} appUrl={e.meetingAppUrl} /> : null}
-        </div>
-      )}
-      <div className="flex flex-col" role="group" aria-label="Details">
-        <FieldRow size={size} label="When">
-          {whenText(e)}
-        </FieldRow>
-        {repeat && (
-          <FieldRow size={size} label="Repeats">
-            {repeat}
-          </FieldRow>
-        )}
-        {place && (
-          <FieldRow
-            size={size}
-            label="Where"
-            action={
-              map ? (
-                <FieldRowAction href={mapSearch(map)} target="_blank" rel="noreferrer noopener" aria-label={`Map of ${map}`}>
-                  Map
-                </FieldRowAction>
-              ) : undefined
-            }
-          >
-            {place}
-          </FieldRow>
-        )}
-        {e.travel && !e.allDay ? (
-          <FieldRow size={size} label="Travel">
-            {`${travelLabel(e.travel)} · leave by ${clock(e.start - e.travel * 60)}`}
-          </FieldRow>
-        ) : null}
-        {zone && (
-          <FieldRow size={size} label="Time zone">
-            {`${zoneCity(zone)} time: ${timeRange(fromSecs(e.start), fromSecs(e.end), zone)} ${zoneAbbr(zone, fromSecs(e.start))}`}
-          </FieldRow>
-        )}
-        {e.reminders.length > 0 && (
-          <FieldRow size={size} label="Alert">
-            {e.reminders.map((m) => reminderLabel(m, e.allDay)).join(", ")}
-          </FieldRow>
-        )}
-        <FieldRow size={size} label="Calendar">
-          <FieldRowValue truncate="end">
-            {square && <span className={square} aria-hidden data-slot="swatch" />}
-            {square && " "}
-            {cal?.name ?? "Calendar"}
-            {cal?.accountId && account && account.displayName !== cal.name && <span className="text-text-label">{` · ${account.displayName}`}</span>}
-            {cal && !cal.accountId && <span className="text-text-label">{" · not synced"}</span>}
-          </FieldRowValue>
-        </FieldRow>
-        {link && (
-          <FieldRow
-            size={size}
-            label="Link"
-            action={
-              <FieldRowAction href={link} target="_blank" rel="noreferrer noopener">
-                Open
-              </FieldRowAction>
-            }
-          >
-            <FieldRowValue truncate="middle">{link}</FieldRowValue>
-          </FieldRow>
-        )}
-      </div>
-
-      <Guests e={e} />
-      <EventNotes e={e} />
-    </div>
-  )
+/** A heading in the panel, and the small one over a phone's card. */
+function Heading({ title, count }: { title: string; count?: number }) {
+  return useAppFrame().phone ? <h2 className="type-overline text-text-secondary">{title}</h2> : <SectionHeader title={title} count={count} level={3} />
 }
 
-/** The organizer, then everyone asked, each with their answer. `narrow` is the event panel's: the answer under the name, flush with the panel's other parts. */
-function Guests({ e, narrow = false }: { e: Detail; narrow?: boolean }) {
+/** The organizer, then everyone asked, each with their answer. You are "You". On a phone they are a card, and a yes is a check. */
+function Guests({ e, mine }: { e: Detail; mine: Set<string> }) {
+  const phone = useAppFrame().phone
   // The organizer first, then the guests; the organizer is in the list once.
   const people = [...(e.organizer && !e.attendees.some((a) => a.email.toLowerCase() === e.organizer!.email.toLowerCase()) ? [{ ...e.organizer, status: null as string | null }] : []), ...e.attendees]
   const isOrganizer = (email: string) => !!e.organizer && e.organizer.email.toLowerCase() === email.toLowerCase()
   if (people.length === 0) return null
-  const answer = (p: (typeof people)[number]) => (p.status ? (ANSWER[p.status] ?? undefined) : undefined)
   return (
     <section className="flex flex-col gap-2" aria-label="Guests">
-      <SectionHeader title="Guests" count={people.length} level={3} />
-      <ul className={narrow ? "flex flex-col gap-2" : "flex flex-col"}>
-        {people.map((p) =>
-          narrow ? (
-            <li key={p.email} className="flex items-center gap-2.5">
-              <InitialTile size="s" initials={initials(p)} />
+      <Heading title="Guests" count={people.length} />
+      <ul className={phone ? "setting-card" : "flex flex-col gap-2"}>
+        {people.map((p) => {
+          const me = mine.has(p.email.toLowerCase())
+          const answer = p.status ? ANSWER[p.status] : undefined
+          const under = isOrganizer(p.email) ? "Organizer" : me && phone ? p.email : null
+          return (
+            <li key={p.email} className={phone ? "flex min-h-14 items-center gap-3 px-4 py-2" : "flex items-center gap-2.5"} data-slot="setting-row">
+              <InitialTile size={phone ? "m" : "s"} initials={initials(p)} />
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="fade-truncate type-ui text-foreground">{displayName(p)}</span>
-                {isOrganizer(p.email) && <span className="type-meta text-muted-foreground">Organizer</span>}
+                <span className={`fade-truncate text-foreground ${phone ? "type-body" : "type-ui"}`}>{me ? "You" : displayName(p)}</span>
+                {under && <span className={`fade-truncate text-muted-foreground ${phone ? "type-caption" : "type-meta"}`}>{under}</span>}
               </span>
-              {answer(p) && <span className="shrink-0 type-meta text-muted-foreground">{answer(p)}</span>}
+              {answer &&
+                (phone && p.status === "accepted" ? (
+                  <span className="flex text-success-foreground">
+                    <Icon name="checkmark--filled" size="sm" />
+                    <span className="sr-only">{answer}</span>
+                  </span>
+                ) : (
+                  <span className="shrink-0 type-meta text-muted-foreground">{answer}</span>
+                ))}
             </li>
-          ) : (
-            <ListRow
-              key={p.email}
-              render={<li />}
-              size="compact"
-              leading={<InitialTile size="s" initials={initials(p)} />}
-              title={displayName(p)}
-              badge={isOrganizer(p.email) ? <Badge>Organizer</Badge> : undefined}
-              status={answer(p)}
-            />
-          ),
-        )}
+          )
+        })}
       </ul>
     </section>
   )
@@ -374,13 +285,14 @@ function DetailSkeleton() {
 }
 
 /**
- * One event (ADR-0099; brief C2, Desktop / 07, Mobile / 09) in the detail
- * column beside Upcoming and the Day, or pushed over the calendar on a phone
- * and at medium width. On a phone the top bar holds Edit and Delete, and the
- * bottom row the place button and, when there is a call, Join call.
+ * One event on a phone (ADR-0137), pushed over the calendar: Edit and More in
+ * the top bar, and, when there is a call, Join call at the foot. Its facts, its
+ * guests and your answer are cards, with the same words as the panel beside a
+ * desktop's calendar. `back` is where its Back goes. Search shows it beside its
+ * results on a desktop too.
  */
-export function EventDetailPane({ eventId, start, calendars, onDeleted }: { eventId: string; start: number; calendars: Map<string, Collection>; onDeleted: () => void }) {
-  const frame = useAppFrame()
+export function EventDetailPane({ eventId, start, calendars, back, onDeleted }: { eventId: string; start: number; calendars: Map<string, Collection>; back: string; onDeleted: () => void }) {
+  const phone = useAppFrame().phone
   const { data: e, error, isPending } = useEvent(eventId, start)
   // Quick Note links to the event that's open (ADR-0037); holidays aren't linkable.
   useQuickContext(e && !eventId.startsWith("special:") ? { kind: "event", id: eventId, label: e.title } : null)
@@ -390,7 +302,7 @@ export function EventDetailPane({ eventId, start, calendars, onDeleted }: { even
   useEffect(() => {
     latest.current = actions
   })
-  usePhoneChrome(frame.phone ? e : undefined, latest)
+  usePhoneChrome(phone ? e : undefined, back, latest)
 
   let content: ReactNode
   if (isPending) content = <DetailSkeleton />
@@ -398,36 +310,27 @@ export function EventDetailPane({ eventId, start, calendars, onDeleted }: { even
     content = <EmptyState size="sm" overline="Calendar" title="That event is gone." body={error instanceof Error ? error.message : undefined} />
   else
     content = (
-      <article className="flex flex-col gap-8" aria-label={e.title || "(no title)"} data-slot="event-detail">
-        <EventBody e={e} facts={facts} join={!frame.phone} />
-        {e.writable ? (
-          !frame.phone && (
-            <div className="flex flex-wrap gap-4" role="group" aria-label="Event actions">
-              <EditDelete e={e} onEdit={(s) => void actions.edit(s)} onDelete={() => void actions.askDelete()} />
-            </div>
-          )
-        ) : (
-          <ReadOnly cal={facts.cal} />
+      <article className="flex flex-col gap-5 pb-8" aria-label={e.title || "(no title)"} data-slot="event-detail">
+        <h1 className={`${phone ? "type-large-title" : "type-title"} break-words text-text-body`}>{e.title || "(no title)"}</h1>
+        {!phone && e.writable && (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Event actions">
+            <EditDelete e={e} onEdit={(s) => void actions.edit(s)} onDelete={() => void actions.askDelete()} />
+          </div>
         )}
+        <PanelBody e={e} facts={facts} />
       </article>
     )
 
   return (
     <AppFrameInset>
-      {e && !isPending && <AppFramePageHead overline={`Event · ${folio(fromSecs(e.start))}`} title={e.title || "(no title)"} size={frame.phone ? "sm" : "md"} />}
       {content}
       {actions.question}
     </AppFrameInset>
   )
 }
 
-/**
- * A phone's pushed event (Mobile / 09): Edit and Delete in the top bar; the
- * bottom row's start is the place button (a map search), its end the one
- * primary, Join call, when there is a call.
- */
-function usePhoneChrome(e: Detail | undefined, latest: RefObject<ReturnType<typeof useEventActions>>) {
-  const place = e ? mappable(e) : null
+/** A phone's top bar and foot for an open event: Edit, Delete behind More, and the one primary, Join call. */
+function usePhoneChrome(e: Detail | undefined, back: string, latest: RefObject<ReturnType<typeof useEventActions>>) {
   const call = e?.meeting?.url ?? e?.meetingUrl ?? null
   const appUrl = e?.meeting?.appUrl ?? e?.meetingAppUrl ?? null
   const join = useJoin(call ?? "", appUrl)
@@ -439,30 +342,33 @@ function usePhoneChrome(e: Detail | undefined, latest: RefObject<ReturnType<type
     () =>
       e
         ? {
+            back,
             actions: e.writable ? (
               <>
                 <EditControl recurring={e.recurring} onEdit={(s) => void latest.current.edit(s)} trigger={<FloatButton label="Edit" icon="edit" size="l" />} />
-                <FloatButton label="Delete" icon="trash-can" size="l" onClick={() => void latest.current.askDelete()} />
+                <AdaptiveMenu title={e.title || "(no title)"} align="end" trigger={<FloatButton label="More" icon="overflow-menu--horizontal" size="l" />}>
+                  <AdaptiveMenuItem icon="trash-can" variant="destructive" onSelect={() => void latest.current.askDelete()}>
+                    Delete
+                  </AdaptiveMenuItem>
+                </AdaptiveMenu>
               </>
             ) : undefined,
-            start: place ? <FloatButton label={`Map of ${place}`} icon="location" size="l" onClick={() => window.open(mapSearch(place), "_blank", "noopener,noreferrer")} /> : undefined,
             end: call ? <FloatButton label="Join call" icon="video" kind="primary" size="l" onClick={() => joining.current.open()} /> : undefined,
           }
-        : null,
-    [e, place, call, latest],
+        : { back },
+    [e, back, call, latest],
   )
   usePushedChrome(chrome)
 }
 
 /** A fact about the event: a mark, what it is, and a quieter line under it. */
-function Fact({ icon, name, children, sub, action }: { icon: IconName; name: string; children: ReactNode; sub?: ReactNode; action?: ReactNode }) {
+function Fact({ icon, mark, name, children, sub, action }: { icon?: IconName; mark?: ReactNode; name: string; children: ReactNode; sub?: ReactNode; action?: ReactNode }) {
+  const phone = useAppFrame().phone
   return (
-    <li className="flex items-start gap-3 py-2" aria-label={name} data-slot="event-fact">
-      <span className="flex pt-0.5 text-muted-foreground">
-        <Icon name={icon} size="sm" />
-      </span>
+    <li className={phone ? "flex min-h-14 items-center gap-3 px-4 py-2" : "flex items-start gap-3 py-2"} aria-label={name} data-slot="event-fact">
+      <span className={`flex justify-center text-muted-foreground ${phone ? "w-5" : "pt-0.5"}`}>{mark ?? (icon && <Icon name={icon} size={phone ? undefined : "sm"} />)}</span>
       <span className="flex min-w-0 flex-1 flex-col break-words">
-        <span className="type-ui text-foreground">{children}</span>
+        <span className={`text-foreground ${phone ? "type-body" : "type-ui"}`}>{children}</span>
         {sub && <span className="type-caption text-muted-foreground">{sub}</span>}
       </span>
       {action}
@@ -478,6 +384,7 @@ const GOING: { value: InviteResponse; label: string }[] = [
 
 /** Your answer to an invitation, and the mail it came in. Only where that mail is on this device: the answer goes back through it. */
 function YourAnswer({ invite }: { invite: NonNullable<Detail["invite"]> }) {
+  const phone = useAppFrame().phone
   const qc = useQueryClient()
   const respond = usePimAction((c, answer: InviteResponse) => c.respondToInvite(invite.messageId, answer))
   const answer = (to: InviteResponse) =>
@@ -496,21 +403,31 @@ function YourAnswer({ invite }: { invite: NonNullable<Detail["invite"]> }) {
     }
   }
   return (
-    <section className="flex flex-col items-start gap-2" aria-label="Going?">
-      <SectionHeader title="Going?" level={3} />
+    <section className="flex flex-col gap-2" aria-label="Going?">
+      <Heading title="Going?" />
       <div className="grid w-full grid-cols-3 gap-1.5" role="group" aria-label="Your answer">
         {GOING.map((g) => {
           const on = invite.myStatus === g.value
           return (
-            <Button key={g.value} variant={on ? "quiet" : "secondary"} aria-pressed={on} disabled={respond.isPending} onClick={() => !on && answer(g.value)}>
+            <Button key={g.value} size={phone ? "lg" : undefined} variant={on ? "quiet" : "secondary"} aria-pressed={on} disabled={respond.isPending} onClick={() => !on && answer(g.value)}>
               {g.label}
             </Button>
           )
         })}
       </div>
-      <Button variant="link" size="inline" onClick={() => void openMail()}>
-        <Icon name="email" size="sm" /> Open the invitation email
-      </Button>
+      {phone ? (
+        <div className="pt-3">
+          <SettingCard label="Invitation">
+            <SettingRow lead={<Icon name="email" tone="muted" />} label="Open the invitation email" onOpen={() => void openMail()} />
+          </SettingCard>
+        </div>
+      ) : (
+        <div>
+          <Button variant="link" size="inline" onClick={() => void openMail()}>
+            <Icon name="email" size="sm" /> Open the invitation email
+          </Button>
+        </div>
+      )}
     </section>
   )
 }
@@ -521,7 +438,9 @@ function splitPlace(place: string) {
   return comma > 0 ? [place.slice(0, comma), place.slice(comma + 1).trim()] : [place, undefined]
 }
 
+/** Everything about one event: the call, its facts, the guests, your answer, its notes, and the notes linked to it. */
 function PanelBody({ e, facts }: { e: Detail; facts: NonNullable<ReturnType<typeof useEventFacts>> }) {
+  const phone = useAppFrame().phone
   const start = fromSecs(e.start)
   const oneDay = sameDay(start, e.allDay ? addDays(fromSecs(e.end), -1) : fromSecs(e.end)) || e.end === e.start
   const near = oneDay ? { Today: "today", Tomorrow: "tomorrow", Yesterday: "yesterday" }[dayLabel(start)] : undefined
@@ -531,10 +450,12 @@ function PanelBody({ e, facts }: { e: Detail; facts: NonNullable<ReturnType<type
   const map = mappable(e)
   const link = safeUrl(e.url)
   const repeat = REPEAT_TEXT[e.repeat]
+  const square = swatchSquare(facts.swatch)
+  const call = e.meeting || e.manage?.length ? <MeetingPanel meeting={e.meeting} manage={e.manage} join={!phone} narrow={!phone} /> : e.meetingUrl && !phone ? <BareJoin url={e.meetingUrl} appUrl={e.meetingAppUrl} /> : null
   return (
     <>
-      {e.meeting || e.manage?.length ? <MeetingPanel meeting={e.meeting} manage={e.manage} join narrow /> : e.meetingUrl ? <BareJoin url={e.meetingUrl} appUrl={e.meetingAppUrl} /> : null}
-      <ul className="flex flex-col rule-t rule-b py-1" aria-label="Details">
+      {!phone && call}
+      <ul className={phone ? "setting-card" : "flex flex-col rule-t rule-b py-1"} aria-label="Details">
         <Fact icon="time" name="When" sub={[oneDay ? whenText(e) : null, near].filter(Boolean).join(" · ") || undefined}>
           {oneDay ? fmt.dayLong(start) : whenText(e)}
         </Fact>
@@ -587,8 +508,16 @@ function PanelBody({ e, facts }: { e: Detail; facts: NonNullable<ReturnType<type
             <FieldRowValue truncate="middle">{link}</FieldRowValue>
           </Fact>
         )}
+        {/* The panel's header names it. */}
+        {phone && (
+          <Fact name="Calendar" mark={square && <span className={square} aria-hidden data-slot="swatch" />} sub={facts.cal && !facts.cal.accountId ? "Not synced" : undefined}>
+            {facts.cal?.name ?? "Calendar"}
+          </Fact>
+        )}
       </ul>
-      <Guests e={e} narrow />
+      {/* A phone's Join is at the foot, so what the call adds comes after when and where. */}
+      {phone && call}
+      <Guests e={e} mine={facts.mine} />
       {e.invite && <YourAnswer invite={e.invite} />}
       <EventNotes e={e} />
       {!e.writable && <ReadOnly cal={facts.cal} />}

@@ -38,5 +38,5 @@ function FoundConversation({ row, onClose, onOpenThread }: { row: MessageSummary
 
 function FoundEvent({ id, start, onClose }: { id: string; start: number; onClose: () => void }) {
   const calendars = useCalendars()
-  return <EventDetailPane eventId={id} start={start} calendars={calendars} onDeleted={onClose} />
+  return <EventDetailPane eventId={id} start={start} calendars={calendars} back="Search" onDeleted={onClose} />
 }

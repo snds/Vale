@@ -2,6 +2,7 @@
 
 - **Status:** Accepted for the build. **Three choices are proposals for Sean** (below): the date's type role, the swatches of the brown and gray notes, and any day being pickable in the date-and-time picker.
 - **Date:** 2026-11-14
+- **Changed by:** [ADR-0137](0137-event-form-month-and-tasks.md): only a picker always has six weeks.
 - **Builds on:** [ADR-0082](0082-unicron-1-0.md) (unicron 1.0: `AdaptivePopover`, `PopoverHeader`, `TextField`, `Command`, `FieldRow`, the twelve swatch roles), [ADR-0084](0084-places.md) (the calendars' swatches, the month at the top of Calendar's list column, the second zone in Settings › Calendar), [ADR-0087](0087-forms-and-questions.md) (the form layer the pickers open over).
 - **Design:** sections 1.3, 1.4, M8, C1, C3, C8 and T4 of the undrawn-areas design; the week strip of Mobile / 08 for a day's look. Unicron's contract (5.1b) names all four parts app-level.
 

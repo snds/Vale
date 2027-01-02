@@ -40,6 +40,7 @@ export function QuickAdd({ calendars, onAdded }: { calendars: Map<string, Collec
     <form onSubmit={(e) => (e.preventDefault(), void submit())} data-slot="quick-add">
       <TextField
         aria-label="Quick add event"
+        autoFocus
         placeholder="Add an event, like “lunch fri 1pm”"
         leading={<Icon name="add" />}
         value={text}

@@ -13,7 +13,8 @@ import { placeLabel } from "./meeting"
  * start with its AM or PM.
  */
 function occurrenceTime(o: Pick<Occurrence, "start" | "end" | "allDay">, date: boolean, form: CalendarEventForm) {
-  if (form === "line") return o.allDay ? "" : shortClock(o.start)
+  if (form === "line" || form === "mark") return o.allDay ? "" : shortClock(o.start)
+  if (form === "plain") return o.allDay ? "All day" : shortClock(o.start)
   if (o.allDay && !date) return "All day"
   if (form === "row") return clock(o.start)
   const hours = o.allDay ? "All day" : hoursOf(o.start, o.end)
@@ -39,6 +40,10 @@ export interface OccurrenceCardProps {
   query?: string
   /** What the event is now: "Next · in 1 h 18 min". */
   note?: ReactNode
+  /** What stands under the title in place of the event's own place ("10:30 AM · Zoom"). */
+  under?: string
+  /** Leave the start's column out (`plain`), where `under` says it. */
+  timeless?: boolean
   /** The name it is read by, where its text alone says less than the views need ("Dentist, 4:30 PM to 5:15 PM, 20 min travel before"). */
   label?: string
 }
@@ -47,7 +52,7 @@ export interface OccurrenceCardProps {
  * An occurrence as Vale's calendar event (ADR-0085): search, mail and contacts list with it, and the
  * calendar's views use it with the optional props they need (ADR-0125).
  */
-export function OccurrenceCard({ occurrence: o, onOpen, selected, date = false, swatch, next, form = "card", tight, query, note, label }: OccurrenceCardProps) {
+export function OccurrenceCard({ occurrence: o, onOpen, selected, date = false, swatch, next, form = "card", tight, query, note, under, timeless = false, label }: OccurrenceCardProps) {
   const title = o.title || "(no title)"
   // A bare meeting link reads as its service ("Google Meet"), not a long address.
   const where = placeLabel(o)
@@ -58,10 +63,10 @@ export function OccurrenceCard({ occurrence: o, onOpen, selected, date = false, 
       swatch={swatch}
       form={form}
       tight={tight}
-      time={occurrenceTime(o, date, form)}
+      time={timeless ? "" : occurrenceTime(o, date, form)}
       title={query ? <Highlight text={title} query={query} /> : title}
       note={note}
-      place={where ? query ? <Highlight text={where} query={query} /> : where : undefined}
+      place={under !== undefined ? under : where ? query ? <Highlight text={where} query={query} /> : where : undefined}
       aria-label={label}
       onClick={onOpen}
     />

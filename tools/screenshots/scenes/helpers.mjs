@@ -34,7 +34,7 @@ export const area = async (app, name) => {
 /** The page head as the switcher: the way to a section's groups wherever the sidebar does not list them (a phone, medium width, beside the rail). */
 export const switcher = (page) => page.locator('[data-slot="page-head-switcher"]:visible')
 /** The layer the page head opens: a sheet on a phone, a popover at medium width. */
-export const switcherLayer = (page) => page.getByRole("dialog", { name: /^(Folders|Calendars|Groups)$/ })
+export const switcherLayer = (page) => page.getByRole("dialog", { name: /^(Folders|Calendars?|Groups)$/ })
 
 /**
  * A section's second level (ADR-0084): its nav list. The sidebar where it shows the groups; otherwise
