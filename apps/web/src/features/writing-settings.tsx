@@ -1,6 +1,6 @@
 import { useState } from "react"
 
-import { Button, DropdownMenuItem, FieldRow, FieldRowAction, ListRow, TextField, toast } from "@unicron/ui"
+import { Button, TextField, toast } from "@unicron/ui"
 import { FormLayer, FormLayerForm } from "@/components/editor-frame"
 import { FormatBar } from "@/components/format-bar"
 import { RichEditor } from "@/components/rich-editor"
@@ -9,8 +9,7 @@ import { getCoreClient } from "@/core/client"
 import { useAccounts, useSignatures, useTemplates } from "@/core/queries"
 import type { Account, Template } from "@/core/types"
 import { htmlToText } from "@/features/mail/rich-text"
-import { useRowSize } from "@/features/settings/row-size"
-import { SettingBlock } from "@/features/settings/setting-block"
+import { SettingAction, SettingCard, SettingCards, SettingPad, SettingRow } from "@/features/settings/setting-card"
 import { useLeaveGuard } from "@/lib/leave-guard"
 import { useFieldCheck } from "@/lib/field-check"
 
@@ -21,16 +20,15 @@ const firstLine = (html: string) => htmlToText(html).split("\n").find((l) => l.t
 
 /**
  * Settings › Signatures and templates (brief T3; ADR-0017, ADR-0110).
- * SIGNATURES: a row per account with its first line and EDIT, which opens
- * the form layer with the shared rich-text field and format bar (ADR-0089).
- * TEMPLATES: a row per template; a press opens its form, the row's menu
- * deletes it, with UNDO.
+ * Signatures: a row per account with its first line, which opens the form
+ * with the shared rich-text field and format bar (ADR-0089). Templates: a
+ * row per template, which opens its form; Delete is in the form, with Undo
+ * after (ADR-0133).
  */
 export function WritingSettings() {
   const { data: accounts = [] } = useAccounts()
   const { data: signatures = [] } = useSignatures()
   const { data: templates = [] } = useTemplates()
-  const size = useRowSize()
   const [signing, setSigning] = useState<Account | null>(null)
   const [editing, setEditing] = useState<Template | "new" | null>(null)
 
@@ -49,55 +47,30 @@ export function WritingSettings() {
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      <SettingBlock title="Signatures">
+    <SettingCards>
+      <SettingCard title="Signatures">
         {accounts.map((a) => (
-          <FieldRow key={a.id} size={size} label={a.displayName} action={<FieldRowAction onClick={() => setSigning(a)}>Edit</FieldRowAction>}>
-            {firstLine(html(a)) || "No signature"}
-          </FieldRow>
+          <SettingRow key={a.id} label={a.displayName} hint={firstLine(html(a)) || "No signature"} onOpen={() => setSigning(a)} />
         ))}
-      </SettingBlock>
+      </SettingCard>
 
-      <SettingBlock
-        title="Templates"
-        count={templates.length}
-        action={
-          <Button variant="ghost" size="sm" onClick={() => setEditing("new")}>
-            New template
-          </Button>
-        }
-      >
+      <SettingCard title="Templates" action={<SettingAction onClick={() => setEditing("new")}>New template</SettingAction>}>
         {templates.length ? (
-          <ul aria-label="Templates" className="flex flex-col">
-            {templates.map((t) => (
-              <li key={t.id}>
-                <ListRow
-                  size="compact"
-                  title={t.name}
-                  meta={t.subject || undefined}
-                  metaStyle="plain"
-                  onClick={() => setEditing(t)}
-                  menu={
-                    <DropdownMenuItem variant="destructive" onClick={() => void remove(t)}>
-                      Delete
-                    </DropdownMenuItem>
-                  }
-                />
-              </li>
-            ))}
-          </ul>
+          templates.map((t) => <SettingRow key={t.id} label={t.name} hint={t.subject || "No subject"} onOpen={() => setEditing(t)} />)
         ) : (
-          <p className="type-caption pt-4 text-text-secondary">No templates yet. Save one from a message.</p>
+          <SettingPad>
+            <p className="setting-hint text-muted-foreground">No templates yet.</p>
+          </SettingPad>
         )}
-      </SettingBlock>
+      </SettingCard>
 
       <FormLayer open={signing !== null} onClose={() => setSigning(null)}>
         {signing && <SignatureForm key={signing.id} account={signing} html={html(signing)} onDone={() => setSigning(null)} />}
       </FormLayer>
       <FormLayer open={editing !== null} onClose={() => setEditing(null)}>
-        {editing !== null && <TemplateForm key={editing === "new" ? "new" : editing.id} template={editing === "new" ? null : editing} onDone={() => setEditing(null)} />}
+        {editing !== null && <TemplateForm key={editing === "new" ? "new" : editing.id} template={editing === "new" ? null : editing} onDelete={editing === "new" ? undefined : () => (setEditing(null), void remove(editing))} onDone={() => setEditing(null)} />}
       </FormLayer>
-    </div>
+    </SettingCards>
   )
 }
 
@@ -112,8 +85,8 @@ function SignatureForm({ account, html, onDone }: { account: Account; html: stri
   useLeaveGuard(() => now() !== opened)
   return (
     <FormLayerForm
-      overline="Signature"
-      title={account.displayName}
+      overline={`Signature for ${account.displayName}`}
+      title={`Signature for ${account.displayName}`}
       primary={{ label: "Save", loading: saving }}
       error={error}
       onSubmit={async () => {
@@ -129,27 +102,35 @@ function SignatureForm({ account, html, onDone }: { account: Account; html: stri
         }
       }}
     >
-      <RichEditor editor={editor} label={account.address} bar={<FormatBar editor={editor} />} />
+      <RichEditor editor={editor} bar={<FormatBar editor={editor} />} />
     </FormLayerForm>
   )
 }
 
 /** A template, in the form layer: NAME, SUBJECT and the text; SAVE TEMPLATE. */
-function TemplateForm({ template, onDone }: { template: Template | null; onDone: () => void }) {
+function TemplateForm({ template, onDelete, onDone }: { template: Template | null; onDelete?: () => void; onDone: () => void }) {
   const [name, setName] = useState(template?.name ?? "")
   const [subject, setSubject] = useState(template?.subject ?? "")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const editor = useRichEditor({ html: template?.html ?? "", placeholder: "Write the template", focusFirst: false, label: "Template text", compact: true })
-  const fields = useFieldCheck({ name: !name.trim() && "Give the template a name." })
+  const fields = useFieldCheck({ name: !name.trim() && "Add a name so you can find it." })
   const text = () => (editor.isEmpty ? "" : editor.getHTML())
   const [opened] = useState(text)
   useLeaveGuard(() => name !== (template?.name ?? "") || subject !== (template?.subject ?? "") || text() !== opened)
   return (
     <FormLayerForm
-      overline={template ? "Template" : "New template"}
-      title={name.trim() || (template ? "Template" : "New template")}
-      primary={{ label: "Save template", loading: saving }}
+      overline={template ? "Edit template" : "New template"}
+      title={name.trim() || (template ? "Edit template" : "New template")}
+      phoneKind
+      primary={{ label: "Save", loading: saving }}
+      footerStart={
+        onDelete && (
+          <Button type="button" variant="ghost-destructive" onClick={onDelete}>
+            Delete
+          </Button>
+        )
+      }
       error={error}
       onSubmit={async () => {
         if (!fields.check()) return
@@ -166,8 +147,8 @@ function TemplateForm({ template, onDone }: { template: Template | null; onDone:
       }}
     >
       <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} data-form-focus="" error={fields.error("name")} />
-      <TextField label="Subject" helper="Fills an empty subject." value={subject} onChange={(e) => setSubject(e.target.value)} />
-      <RichEditor editor={editor} label="Text" bar={<FormatBar editor={editor} />} />
+      <TextField label="Subject (optional)" helper="Fills in when the message has none." value={subject} onChange={(e) => setSubject(e.target.value)} />
+      <RichEditor editor={editor} label="Message" bar={<FormatBar editor={editor} />} />
     </FormLayerForm>
   )
 }

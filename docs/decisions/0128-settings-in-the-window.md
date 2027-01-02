@@ -2,6 +2,7 @@
 
 - **Status:** Accepted. Part of the redesign Sean approved on 2026-11-23.
 - **Date:** 2027-01-01
+- **Changed by:** [ADR-0133](0133-settings-cards-and-appearance.md): its cards are every page, at every size.
 - **Builds on:** [ADR-0104](0104-settings-frame.md) (one registry of sections, and how a setting saves), [ADR-0122](0122-sidebar-and-title-row.md) (the sidebar).
 - **Replaces parts of:** [ADR-0104](0104-settings-frame.md): a desktop's section list beside the sidebar, its groups and each section's line. [ADR-0110](0110-settings-mail-calendar.md): Mail's rows on a desktop and at medium width, and Undo send as a fact.
 - **Design:** the approved canvas, https://claude.ai/artifact/QgtbDnorvuzqZhZsch7U9x. It draws Settings on a desktop, with the Mail page open.

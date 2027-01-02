@@ -1,15 +1,6 @@
-import type { UpdateWords } from "@unicron/ui"
-
 import type { UpdateStatus } from "./update-client"
 
-/**
- * The words About shows (brief T12; ADR-0076, ADR-0112): the update kit's
- * (snds/app-updates; cross-app decisions §3) with Vale's name and the
- * brief's short state lines. Unicron's `UpdateStatusRow` and
- * `AutoCheckSwitch` take them as `words`.
- */
-
-/** The one state line under the version: "Up to date.", "Checking…", "{version} is ready." */
+/** The one line About shows under the version (ADR-0076, ADR-0112): "Up to date.", "Checking…", "{version} is ready." */
 export function updateLine(s: UpdateStatus): string {
   if (!s.enabled) return s.off ?? "Updates are off in this build."
   const offered = s.offered ?? "The update"
@@ -29,31 +20,4 @@ export function updateLine(s: UpdateStatus): string {
     case "failed":
       return s.error ?? "The update didn't work."
   }
-}
-
-/** The channel as Settings names it. */
-export function channelName(channel: UpdateStatus["channel"]): string {
-  if (channel === "main") return "main channel (every merged change)"
-  if (channel === "local") return "local channel (this Mac's own builds)"
-  return "stable channel"
-}
-
-/** About › This app: the desktop app's updater. */
-export const APP_WORDS: Partial<UpdateWords> = {
-  label: "Version",
-  check: "Check for updates",
-  restart: "Restart to update",
-  reload: "Reload app",
-  release: "Release notes",
-  autoCheck: "Check for updates automatically",
-  channel: channelName,
-  version: (app, version, channel) => `${app} ${version} · ${channel}`,
-  line: (s) => updateLine(s),
-  autoCheckWhen: (channel) => (channel === "local" ? "When Vale opens and every five minutes." : "When Vale opens and every six hours."),
-}
-
-/** About › Server: the gateway's own check, which only looks (ADR-0077). */
-export const SERVER_AUTO_WORDS: Partial<Pick<UpdateWords, "autoCheck" | "autoCheckWhen">> = {
-  autoCheck: "Check for updates automatically",
-  autoCheckWhen: () => "At start and every six hours. It only looks.",
 }

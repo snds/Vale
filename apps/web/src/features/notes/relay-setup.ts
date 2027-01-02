@@ -28,7 +28,7 @@ export function useTurnOnEncryption(confirm: ReturnType<typeof useConfirm>) {
   const ask = (relay: RelayConfig) =>
     confirm.ask({
       title: "Turn on end-to-end encryption?",
-      description: "Only your devices will be able to read your notes. The relay keeps them, but can't open them.",
+      description: "Only your devices will be able to read your notes. The server keeps them, but can't open them.",
       confirmLabel: "Turn on",
       tone: "default",
       run: async () => {

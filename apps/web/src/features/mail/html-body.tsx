@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react"
 
 import { Banner, Button } from "@unicron/ui"
 import { useMailPrefs, useSenderProfile } from "@/core/queries"
+import { useLook } from "@/lib/look"
 
 /**
  * What the frame's document takes from the app's theme (brief M4, 1.3: HTML mail is one of the
@@ -17,6 +18,8 @@ function frameLook(dark: boolean) {
   const css = getComputedStyle(document.documentElement)
   const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback
   return {
+    // Settings' text size is a percentage on the app's root, which the frame's own root does not see.
+    scale: document.documentElement.style.fontSize || "100%",
     ink: v("--g-theme-stone-body", "#1a1c1f"),
     link: v("--g-theme-stone-primary-text", "#1d4e89"),
     family: v("--type-body-family", "ui-sans-serif, system-ui, sans-serif"),
@@ -42,7 +45,13 @@ export function HtmlBody({ html, from }: { html: string; from?: string }) {
   const { data: sender } = useSenderProfile(forContacts && from ? from : null)
   const remote = asked || prefs?.images === "always" || (forContacts && !!sender?.contact)
   const frame = useRef<HTMLIFrameElement>(null)
-  const dark = useTheme().resolvedTheme === "dark"
+  const appDark = useTheme().resolvedTheme === "dark"
+  // Appearance's Darken messages too, off: the message keeps its own colors, on the white it was written for.
+  const darken = useLook((s) => s.darkenMessages)
+  const underline = useLook((s) => s.underline)
+  const dark = appDark && darken
+  // The sheet inside is read from the app's root, so a new text size writes it again.
+  const size = useLook((s) => `${s.textSize}${s.matchText}`)
 
   const { doc, hasRemote } = useMemo(() => {
     // Second line of defense behind the CSP: until the reader consents, remote
@@ -70,18 +79,21 @@ export function HtmlBody({ html, from }: { html: string; from?: string }) {
     DOMPurify.removeHook("afterSanitizeAttributes")
     const img = remote ? "data: cid: https:" : "data: cid:"
     const look = frameLook(dark)
+    const plain = appDark && !dark ? "html{background:#fff} body{padding:1rem}" : ""
     const invert = look.dark ? `html{filter:invert(.92) hue-rotate(180deg)} img,video{filter:invert(1) hue-rotate(180deg)}` : ""
-    const doc = `<!doctype html><html><head><meta charset="utf-8">
+    const doc = `<!doctype html><html data-text-size="${size}"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src ${img}; font-src data:">
 <base target="_blank">
 <style>
   html{color-scheme:${look.dark ? "dark" : "light"}}
   html,body{margin:0;padding:0;background:transparent;color:${look.ink};font-family:${look.family};font-size:${look.size};line-height:${look.leading};overflow-wrap:anywhere}
+  html{font-size:calc(${look.size} * ${parseFloat(look.scale) / 100})}
   img{max-width:100%;height:auto} table{max-width:100%!important} a{color:${look.link}}
-  ${invert}
+  ${underline ? "a{text-decoration:underline!important}" : ""}
+  ${invert}${plain}
 </style></head><body>${clean}</body></html>`
     return { doc, hasRemote }
-  }, [html, remote, dark])
+  }, [html, remote, dark, appDark, underline, size])
 
   return (
     <div className="flex flex-col gap-4">

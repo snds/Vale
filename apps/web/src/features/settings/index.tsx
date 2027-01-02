@@ -1,27 +1,26 @@
-import { useEffect, useState } from "react"
+import { useEffect } from "react"
 
-import { AppFrameColumn, AppFrameInset, SearchField, SectionHeader, SettingsFrame, useAppFrame, type SettingsSection as FrameSection } from "@unicron/ui"
+import { AppFrameColumn, AppFrameDetail, AppFrameInset, AppFrameList, Icon, InitialTile, useAppFrame } from "@unicron/ui"
 import { DemoBar } from "@/app/demo-bar"
+import { usePersonName } from "@/app/person"
 import { useScreenFact, useScreenPlace } from "@/app/screen"
 import { useUpdateMark } from "@/app/update-mark"
 import { ColumnHead } from "@/components/column-head"
 import { ScreenHead } from "@/components/page"
 import { isMember } from "@/core/client"
 import { useAccounts } from "@/core/queries"
-import { AccountRows } from "@/features/accounts"
+import { initials } from "@/features/mail/format"
 import { useUpdates } from "@/features/updates/use-updates"
 
-import { closeAccountStep, setAccountStep } from "./account-step"
+import { closeAccountStep, useAccountStep } from "./account-step"
 import { useSettingsInSidebar, useSettingsNav } from "./place"
-import { FIND_FROM, findSections, type SettingsSection } from "./sections"
+import { SETTINGS_GROUPS } from "./sections"
+import { SettingCard, SettingRow, SettingState } from "./setting-card"
 
 /**
- * Settings (brief T0; ADR-0104, which replaces ADR-0075's page) on
- * unicron's SettingsFrame, driven by `sections.ts`. Expanded: the page head
- * and the section list (204) beside the open section, in one column up to
- * 720, headed by its title and one line. Phone and medium: the drawn
- * ACCOUNTS rows of Mobile / 16, then ALL SETTINGS and every section; each
- * section pushes. "Find a setting" from ten sections up.
+ * Settings (brief T0; ADR-0128, ADR-0133), driven by `sections.ts`. A
+ * desktop: the sections in the sidebar's place and the open one as a page. A
+ * phone and medium width: you and the sections in cards; each one pushes.
  */
 export function SettingsView() {
   return useSettingsInSidebar() ? <SettingsPage /> : <SettingsList />
@@ -64,74 +63,74 @@ function SettingsPage() {
   )
 }
 
-/** A phone's and medium width's Settings: the list of sections, which pushes each one. */
+/** A phone's and medium width's Settings (ADR-0133): you first, then the sections in cards. Each one pushes. */
 function SettingsList() {
   const frame = useAppFrame()
-  const { all, asked, pick: open, back } = useSettingsNav()
+  const { all, asked, pick, back } = useSettingsNav()
   const member = isMember()
-  const { data: accounts = [] } = useAccounts()
   const mark = useUpdateMark()
   const version = useUpdates()?.version
+  const current = all.find((s) => s.id === asked) ?? null
+  const step = useAccountStep((s) => s.step.kind)
 
-  // "Find a setting" counts every section this person has, not the ones a search leaves, so it
-  // never goes away while someone types in it.
-  const findable = all.length >= FIND_FROM
-  const [query, setQuery] = useState("")
-  const sections = findable ? findSections(all, query) : all
-
-  // A search that leaves out the open section shows its first match beside the list, without making it the place.
-  const value = asked && (sections.some((s) => s.id === asked) || !frame.split) ? asked : frame.split ? (sections[0]?.id ?? null) : null
-  const current = all.find((s) => s.id === (value ?? (frame.split ? sections[0]?.id : null))) ?? null
-
-  // The breadcrumb's last part (ADR-0083): SETTINGS · MAIL. The status is the app's version where the build knows it.
   useScreenPlace(current?.name ?? null)
   useScreenFact(version ? `Vale ${version}` : null)
-
   useAccountStepEnds(current?.id)
-
-  const names = member ? [] : accounts.map((a) => a.displayName)
-  const frameSections: FrameSection[] = sections.map((s) => ({ value: s.id, label: s.name, icon: s.icon, group: s.group, description: s.description, mark: s.id === "about" ? mark : undefined }))
+  // A pushed screen's own title stands under the section's place, so the section's is not said twice.
+  const inner = current?.id === "accounts" && step !== "list"
 
   return (
-    <SettingsFrame
-      sections={frameSections}
-      value={value}
-      onValueChange={(id) => (id === null ? back() : open(id as SettingsSection))}
-      head={
-        <>
-          <DemoBar in="column" />
-          {/* A phone names Settings in its top row (Mobile / 16); the large head is the desktop's and medium's. */}
-          {!frame.phone && <ScreenHead overline={names.length ? `Settings · ${names.join(" + ")}` : "Settings"} title="Settings" />}
-          {findable && (
-            <AppFrameInset>
-              <div className="flex flex-col gap-2 pb-6">
-                <SearchField aria-label="Find a setting" placeholder="Find a setting" value={query} onValueChange={setQuery} />
-                {!sections.length && <p className="type-caption text-text-secondary">No setting matches “{query.trim()}”.</p>}
+    <>
+      <AppFrameList size="narrow" aria-label="Settings sections">
+        <DemoBar in="column" />
+        <ScreenHead title="Settings" />
+        <AppFrameInset>
+          <nav aria-label="Settings sections" className="mx-auto flex w-full max-w-170 flex-col gap-4 pb-6">
+            {all.some((s) => s.id === "accounts") && <YouCard member={member} onOpen={() => pick("accounts")} />}
+            {SETTINGS_GROUPS.map((ids) => all.filter((s) => ids.includes(s.id)).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)))
+              .filter((group) => group.length)
+              .map((group) => (
+                <SettingCard key={group[0]!.id} label={group.map((s) => s.name).join(", ")}>
+                  {group.map((s) => (
+                    <SettingRow key={s.id} lead={<Icon name={s.icon} tone="muted" />} label={s.id === "about" && mark?.label ? `${s.name}, ${mark.label}` : s.name} shown={s.name} onOpen={() => pick(s.id)}>
+                      {s.id === "about" && mark && <span aria-hidden className="size-2 shrink-0 rounded-full bg-secondary-live" />}
+                    </SettingRow>
+                  ))}
+                </SettingCard>
+              ))}
+          </nav>
+        </AppFrameInset>
+      </AppFrameList>
+      <AppFrameDetail open={current !== null} onBack={back} aria-label={current?.name}>
+        {current && (
+          <>
+            <DemoBar in="column" />
+            <AppFrameInset key={current.id}>
+              <div data-slot="settings-page" className="mx-auto flex w-full max-w-170 flex-col gap-5 pb-8">
+                <h1 className={inner ? "sr-only" : frame.phone ? "type-large-title text-text-body" : "type-title text-text-body"}>{current.name}</h1>
+                <current.body />
               </div>
             </AppFrameInset>
-          )}
-        </>
-      }
-      overview={
-        // Mobile / 16's drawn rows that have a real setting behind them: the accounts. Then every section.
-        query.trim() ? undefined : (
-          <AppFrameInset>
-            {!member && <AccountRows onManage={(a) => (setAccountStep({ kind: "manage", id: a.id }), open("accounts"))} />}
-            <div className={member || !accounts.length ? undefined : "pt-8"}>
-              <SectionHeader title="All settings" count={all.length} level={2} />
-            </div>
-          </AppFrameInset>
-        )
-      }
-    >
-      {current && (
-        <>
-          <DemoBar in="column" />
-          <AppFrameInset key={current.id}>
-            <current.body />
-          </AppFrameInset>
-        </>
-      )}
-    </SettingsFrame>
+          </>
+        )}
+      </AppFrameDetail>
+    </>
+  )
+}
+
+/** You, how many accounts there are, and whether one needs you: the way into Accounts. */
+function YouCard({ member, onOpen }: { member: boolean; onOpen: () => void }) {
+  const name = usePersonName()
+  const { data: accounts = [] } = useAccounts()
+  const out = accounts.filter((a) => a.oauth && a.lastError).length
+  const failing = accounts.filter((a) => a.lastError).length - out
+  const says = member ? "Shared inbox" : accounts.length === 1 ? "1 account" : accounts.length ? `${accounts.length} accounts` : "Add an account"
+  return (
+    <SettingCard label="Accounts">
+      <SettingRow lead={<InitialTile size="m" initials={initials({ name, email: name })} />} label={`Accounts, ${name}`} shown={name} hint={says} onOpen={onOpen}>
+        {!member && out > 0 && <SettingState state="needs-you">{`${out} needs sign-in`}</SettingState>}
+        {!member && !out && failing > 0 && <SettingState state="failed">{`${failing} not syncing`}</SettingState>}
+      </SettingRow>
+    </SettingCard>
   )
 }

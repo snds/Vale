@@ -1535,7 +1535,7 @@ export const scenes = [
         await page.keyboard.type("The 08:15 crossing is booked. Shall we meet at the pier at 7:45?")
       }
       // Ctrl+Enter from the message's own text sends it.
-      await formLayer(app, { open: compose, write, primary: "Send", size: "compose", cancel: false, overline: false })
+      await formLayer(app, { open: compose, write, primary: "Send", size: "compose", cancel: false })
       // Sent: take it back, so the picture is the form as it was written.
       await page.evaluate(() => document.activeElement?.blur())
       await page.keyboard.press("Control+KeyZ")

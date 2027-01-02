@@ -271,7 +271,8 @@ export function FormLayerForm({
         </DialogHeader>
       ) : (
         <DialogHeader>
-          <DialogOverline id={overlineId}>{overline}</DialogOverline>
+          {/* Nothing typed yet, or nothing to type: the one name is said once (ADR-0133). */}
+          {overlineId && <DialogOverline id={overlineId}>{overline}</DialogOverline>}
           <DialogTitle id={titleId}>{title}</DialogTitle>
         </DialogHeader>
       )}

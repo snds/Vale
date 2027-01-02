@@ -40,7 +40,7 @@ function Welcome() {
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-4">
         <PageHead overline="Welcome" title="Add your first account." size="sm" />
-        <StorageLine bare />
+        <StorageLine />
       </div>
       <ProviderList onPick={pickProvider} />
       <div className="flex flex-col items-start gap-4">

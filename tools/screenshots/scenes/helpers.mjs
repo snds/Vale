@@ -21,10 +21,8 @@ export const tabBar = (page) => page.getByRole("tablist", { name: "Sections" })
  */
 export const area = async (app, name) => {
   const { page } = app
-  // A desktop's Settings takes the sidebar's place (ADR-0128): its Back is the way to the areas.
-  const leave = page.getByRole("button", { name: /^Back to / })
-  if (await leave.count()) await press(app, leave)
-  for (let i = 0; i < 3 && !(await sidebar(page).count()) && !(await tabBar(page).count()); i++) await press(app, button(page, "Back"))
+  // A desktop's Settings takes the sidebar's place (ADR-0128), so there too Back is the way to the areas.
+  for (let i = 0; i < 4 && !(await sidebar(page).count()) && !(await tabBar(page).count()); i++) await press(app, page.getByRole("button", { name: /^Back( to |$)/ }).first())
   // A section's name, or its name and then its mark's words ("Mail, 1 reminder with no reply yet").
   const named = new RegExp(`^${name}(, |$)`)
   await press(app, (await sidebar(page).count()) ? sidebar(page).getByRole("button", { name: named }) : tabBar(page).getByRole("tab", { name: named }))
@@ -150,7 +148,7 @@ export const dialogWidth = (app, size) => {
  * enough to save; `primary` is the primary's word; `cancel: false` for a form whose close
  * button is its only way out (the composer). Leaves the form closed and saved.
  */
-export const formLayer = async (app, { open, write, primary, size = "form", cancel = true, overline = true }) => {
+export const formLayer = async (app, { open, write, primary, size = "form", cancel = true }) => {
   const { page } = app
   let form = await open(app)
   const box = await form.boundingBox()
@@ -164,8 +162,9 @@ export const formLayer = async (app, { open, write, primary, size = "form", canc
   } else {
     const width = dialogWidth(app, size)
     ensure(Math.round(box.width) === width, `the form is ${Math.round(box.width)} wide, not ${width}`)
-    // New message has a header of one line (ADR-0127).
-    if (overline) ensure(await form.locator('[data-slot="dialog-overline"]').isVisible(), "the form's header has no overline")
+    // The small line over the title shows only where it adds something (ADR-0133).
+    const over = form.locator('[data-slot="dialog-overline"]:visible')
+    ensure(!(await over.count()) || (await over.innerText()).trim() !== (await form.locator('[data-slot="dialog-title"]').innerText()).trim(), "the form's header says its title twice")
     ensure(await form.locator('[data-slot="dialog-title"]').isVisible(), "the form's header has no title")
     ensure(await form.getByRole("button", { name: "Close", exact: true }).isVisible(), "the form's header has no close button")
     const footer = form.locator('[data-slot="dialog-footer"]').getByRole("button")

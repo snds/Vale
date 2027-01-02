@@ -2,6 +2,7 @@
 
 - **Status:** Accepted for the build; it applies [ADR-0104](0104-settings-frame.md)'s row grammar, which is Proposed (DC1). The swipe rows name the four tiles of brief M1, which is DC2 (recorded by the mail lane's ADR-0113, with Q4); the fixed keys ⌘, ⌘\ and ⌘Z in the list are DC14 (the mail lane's ADR-0096). This ADR changes no recorded decision of its own.
 - **Date:** 2026-11-15
+- **Changed by:** [ADR-0133](0133-settings-cards-and-appearance.md): every section is cards of rows; encryption is a switch, and its key is only copied.
 - **Builds on:** [ADR-0104](0104-settings-frame.md) (the frame, silent saves), [ADR-0110](0110-settings-mail-calendar.md) (`SettingBlock`, `useRowSize`), [ADR-0012](0012-notes.md) and [ADR-0062](0062-end-to-end-encrypted-sync.md) (sync through a relay, and its end-to-end encryption), [ADR-0065](0065-relay-key-secret-field.md) (the key in a `SecretField`), [ADR-0034](0034-connected-notes.md) and [ADR-0044](0044-images-in-notes.md) (export and import), [ADR-0045](0045-scans-and-text-in-images.md) (text in images), [ADR-0025](0025-one-action-grammar.md) (swipes), [ADR-0032](0032-your-keys.md) (your keys), [ADR-0059](0059-opt-in-ai.md) (opt-in AI), [ADR-0087](0087-forms-and-questions.md) (the form layer, the confirm question), [ADR-0084](0084-places.md) (intents), [ADR-0105](0105-note-lists.md) (the notes page head).
 - **Design:** briefs T5, T6 and T7 of the undrawn-areas design (and N1's "the More menu's set-up items move to T5"); cross-app decisions §5, §9, §10, §12 and §14. No Figma frame draws these sections.
 

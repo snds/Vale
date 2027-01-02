@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-17
+- **Changed by:** [ADR-0133](0133-settings-cards-and-appearance.md): the key is copied and never shown.
 - **Builds on:** [ADR-0062](0062-end-to-end-encrypted-sync.md) (end-to-end encrypted sync), [ADR-0064](0064-unicron-0-7.md) (unicron 0.7)
 
 ADR-0062 showed the sync key in a password-style field with Show and Copy. The key sat in the page as text the whole time the dialog was open. Copying it left it on the clipboard indefinitely. unicron 0.4 added `SecretField` for exactly this job.
