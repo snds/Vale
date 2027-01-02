@@ -51,3 +51,6 @@ export const dateRange = (from: Date, last: Date) =>
 /** `November 9 – 15`, for a title: the month in full, and the year when it is another one. */
 export const longRange = (from: Date, last: Date, now = new Date()) =>
   spaced(new Intl.DateTimeFormat(undefined, { month: "long", day: "numeric", ...(from.getFullYear() === last.getFullYear() ? year(last, now) : { year: "numeric" }) }).formatRange(from, last))
+
+/** "30 minutes", "1 hour", "1 hour 30 minutes". */
+export const spelledLength = (m: number) => [m >= 60 && `${Math.floor(m / 60)} ${m < 120 ? "hour" : "hours"}`, m % 60 && `${m % 60} minutes`].filter(Boolean).join(" ")

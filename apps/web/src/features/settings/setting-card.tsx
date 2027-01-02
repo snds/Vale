@@ -195,6 +195,19 @@ export interface SettingOption<T extends string> {
   label: string
   /** One line under it in a phone's sheet, where there is room to say what it does. */
   hint?: string
+  /** A color or an icon before the name. */
+  mark?: ReactNode
+}
+
+/** A choice's name, with its mark before it. */
+function OptionName({ option: o }: { option: Pick<SettingOption<string>, "label" | "mark"> }) {
+  if (!o.mark) return o.label
+  return (
+    <span className="flex items-center gap-2">
+      {o.mark}
+      {o.label}
+    </span>
+  )
 }
 
 /** A setting with one of a few values: a small select, or on a phone the value, which opens a sheet of them. */
@@ -203,6 +216,7 @@ export function SettingOneOf<T extends string>({ value, options, onChange, disab
   const phone = useAppFrame().phone
   const labelId = `${id}-label`
   const hinted = row.hint ? `${id}-hint` : undefined
+  const picked = options.find((o) => o.value === value) ?? { label: value }
   const words = <Words {...row} labelId={labelId} hintId={`${id}-hint`} />
   if (phone) {
     return (
@@ -213,7 +227,9 @@ export function SettingOneOf<T extends string>({ value, options, onChange, disab
             title={row.label}
             trigger={
               <Button variant="ghost" size="sm" id={`${id}-value`} disabled={disabled} aria-labelledby={`${labelId} ${id}-value`} aria-describedby={hinted}>
-                <PickedValue>{options.find((o) => o.value === value)?.label ?? value}</PickedValue>
+                <PickedValue>
+                  <OptionName option={picked} />
+                </PickedValue>
               </Button>
             }
           >
@@ -221,7 +237,9 @@ export function SettingOneOf<T extends string>({ value, options, onChange, disab
               {options.map((o) => (
                 <AdaptiveMenuRadioItem key={o.value} value={o.value}>
                   <span className="flex min-w-0 flex-col gap-0.5 py-1.5">
-                    <span className="type-body">{o.label}</span>
+                    <span className="type-body">
+                      <OptionName option={o} />
+                    </span>
                     {o.hint && <span className="type-caption text-muted-foreground">{o.hint}</span>}
                   </span>
                 </AdaptiveMenuRadioItem>
@@ -237,12 +255,12 @@ export function SettingOneOf<T extends string>({ value, options, onChange, disab
       {words}
       <Select items={options} value={value} disabled={disabled} onValueChange={(v) => v !== null && onChange(v as T)}>
         <SelectTrigger size="sm" aria-labelledby={labelId} aria-describedby={hinted}>
-          <SelectValue />
+          <SelectValue>{() => <OptionName option={picked} />}</SelectValue>
         </SelectTrigger>
         <SelectContent align="end">
           {options.map((o) => (
             <SelectItem key={o.value} value={o.value}>
-              {o.label}
+              <OptionName option={o} />
             </SelectItem>
           ))}
         </SelectContent>

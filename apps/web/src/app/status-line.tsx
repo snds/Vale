@@ -11,7 +11,7 @@ import { useUi } from "./ui-store"
  * the fact (`useScreenPlace`, `useScreenFact`). At medium width a pushed detail's Back leads the row.
  */
 /** The screens whose columns have their own headers (`ColumnHead`, ADR-0123), so no row stands over both. */
-const ownHead = (section: string, calendarPlace: string, settingsPage: boolean) => (section === "Settings" && settingsPage) || ["Mail", "Contacts", "Notes"].includes(section) || (section === "Calendar" && calendarPlace === "calendar")
+const ownHead = (section: string, calendarPlace: string, settingsPage: boolean) => (section === "Settings" && settingsPage) || ["Mail", "Contacts", "Notes"].includes(section) || (section === "Calendar" && calendarPlace !== "tasks")
 
 export function StatusLine({ section, onSection }: { section: string; onSection: () => void }) {
   const place = useScreen((s) => s.place)

@@ -297,9 +297,9 @@ export function MailView() {
           <TeamList />
         ) : accounts.length === 0 && !isPending ? (
           <EmptyState
-            overline="Mail"
-            title="Add your first account."
-            body="Gmail, Outlook, iCloud, Fastmail or any IMAP account."
+            icon="email"
+            title="No account yet"
+            body="Add one to read and send mail here."
             actionLabel="Add account"
             onAction={startFirstRun}
           />

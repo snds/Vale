@@ -116,6 +116,7 @@ The browser calls these; you don't need them to use the app.
 | `GET /api/members` | The team, owner first. The owner also sees emails and who hasn't joined. |
 | `POST /api/members` | The owner adds `{"name":…,"email":…}` and gets an invitation code. |
 | `POST /api/members/{id}/invite` · `DELETE /api/members/{id}` | The owner sends a new invitation, or takes someone off. |
+| `POST /api/invitation` | Who an unused invitation is from and for: `{"code":…}` answers `{"host":…,"email":…}`. |
 | `POST /api/join` | Opens an invitation: `{"code":…,"password":…}`, and signs in. |
 | `POST /api/here` | Says which conversation you have open (`{"threadId":…}` or `null`); everyone hears `inbox:here`. |
 | `DELETE /api/session` | Signs out. |

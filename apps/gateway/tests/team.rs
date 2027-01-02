@@ -49,6 +49,10 @@ async fn a_team_shares_the_inbox() {
     let added: Value = post(&owner, "/api/members", json!({ "name": "Ana", "email": "ana@example.com" })).await.unwrap().json().await.unwrap();
     let (ana_id, code) = (added["member"]["id"].as_str().unwrap().to_owned(), added["code"].as_str().unwrap().to_owned());
     assert_eq!(added["member"]["pending"], true);
+    assert_eq!(post(&stranger, "/api/invitation", json!({ "code": "not-the-code" })).await.unwrap().status(), 400);
+    let invited: serde_json::Value = post(&ana, "/api/invitation", json!({ "code": code })).await.unwrap().json().await.unwrap();
+    assert_eq!(invited["email"], "ana@example.com", "the invitation says who it is for");
+    assert!(invited["host"].as_str().is_some_and(|h| !h.is_empty()), "and who it is from");
     assert_eq!(post(&stranger, "/api/join", json!({ "code": "not-the-code", "password": "a long enough password" })).await.unwrap().status(), 400);
     assert_eq!(post(&ana, "/api/join", json!({ "code": code, "password": "a long enough password" })).await.unwrap().status(), 204, "the invitation signs her in");
     let me: Value = ana.get(format!("{base}/api/session")).send().await.unwrap().json().await.unwrap();

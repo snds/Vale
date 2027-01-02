@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 
-import { AppFrame, AppFrameFocus, AppLockup, Button, EmptyState, PageHead, TextField, Toaster, useAppFrame } from "@unicron/ui"
+import { AppFrame, AppFrameFocus, Button, EmptyState, TextField, Toaster, useAppFrame } from "@unicron/ui"
 import { SIGNED_OUT, isTauri } from "@/core/client"
+import { FocusHead } from "@/features/onboarding/focus-head"
 import { doorSession, gateway } from "@/features/updates/gateway-client"
 
 type Gate = "checking" | "open" | "sign-in"
@@ -13,8 +14,8 @@ const said = (e: unknown) => (e instanceof Error ? e.message : String(e))
  * gateway holds your accounts, so it asks for its password first. On the
  * desktop and phone apps, and the demo, this renders the app straight away
  * (a demo scenario can play a gateway's door: `gateway-signin`,
- * `gateway-join`, `invitation-ended`). The door is the focus frame
- * (brief X9; cross-app decisions §4): 432 wide, the lockup, one primary.
+ * `gateway-join`, `invitation-ended`). The door is the focus frame, with one
+ * main button (ADR-0135).
  */
 export function GatewayGate({ children }: { children: ReactNode }) {
   // The desktop and phone apps never sit behind a gateway.
@@ -38,51 +39,47 @@ function Door({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
       <AppFrame>
-        <AppFrameFocus lockup={<AppLockup name="Vale" />} aria-label={label}>
-          {children}
-        </AppFrameFocus>
+        <AppFrameFocus aria-label={label}>{children}</AppFrameFocus>
       </AppFrame>
       <Toaster />
     </>
   )
 }
 
-/** A door's form: its head, its fields, and its one primary at the foot (at the phone's foot, above the keyboard). */
-function DoorForm({ label, overline, title, line, primary, onSubmit, children }: { label: string; overline: string; title: string; line: string; primary: ReactNode; onSubmit: () => void; children: ReactNode }) {
+/** A door's form: its head, its fields, and its one main button. */
+function DoorForm({ label, title, line, action, busy, onSubmit, children }: { label: string; title: string; line: string; action: string; busy: boolean; onSubmit: () => void; children: ReactNode }) {
   const phone = useAppFrame().phone
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    onSubmit()
-  }
   return (
-    <form aria-label={label} noValidate onSubmit={submit} className={phone ? "flex flex-1 flex-col gap-8" : "flex flex-col gap-8"}>
-      <div className="flex flex-col gap-4">
-        <PageHead overline={overline} title={title} size="sm" />
-        <p className="type-body text-text-secondary">{line}</p>
-      </div>
-      <div className="flex flex-col gap-4">{children}</div>
-      {phone ? <div className="sticky bottom-(--keyboard-inset) mt-auto flex flex-col bg-surface-ground pt-4 pb-[max(--spacing(4),env(safe-area-inset-bottom))]">{primary}</div> : primary}
+    <form
+      aria-label={label}
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault()
+        onSubmit()
+      }}
+      className="flex flex-col gap-5"
+    >
+      <FocusHead mark title={title} sub={line} />
+      {children}
+      <Button type="submit" size={phone ? "lg" : "default"} block loading={busy}>
+        {action}
+      </Button>
     </form>
   )
 }
 
-/**
- * The gateway's words for a wrong password (`apps/gateway/src/lib.rs`),
- * said the shared way: "That isn't the {name of the secret}." (cross-app
- * decisions §4). Anything else it says stays in its own words.
- */
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/** The server's words for a wrong password (`apps/gateway/src/lib.rs`), said as the field's error. Anything else stays in its own words. */
 function wrongPassword(message: string, member: boolean): string | null {
-  if (/not the gateway password/i.test(message)) return "That isn't the gateway password."
-  if (/email and password don't match/i.test(message)) return member ? "That isn't your password." : "That isn't the gateway password."
-  return null
+  if (!/not the gateway password|email and password don't match/i.test(message)) return null
+  return member ? "That email and password don't match." : "That isn't the password for this server."
 }
 
 /**
- * Sign in (brief X9): EMAIL, only for someone invited to the team; then
- * GATEWAY PASSWORD with the owner's helper, or PASSWORD once an email is
- * typed. SIGN IN is the one primary and keeps its word while it works. A
- * wrong password is the field's error; anything else the gateway says shows
- * under the password too, in its words.
+ * Sign in (ADR-0135): an email only for someone who was invited, and the
+ * password. A wrong one is the field's error, and so is anything else the
+ * server says, in its words.
  */
 function SignIn() {
   const [email, setEmail] = useState("")
@@ -93,12 +90,13 @@ function SignIn() {
   return (
     <DoorForm
       label="Sign in"
-      overline="Gateway"
-      title="Sign in."
-      line={member ? "With the email you were invited with, and your password." : "This gateway holds your accounts."}
+      title="Sign in to Vale"
+      line="This server keeps your mail, calendar, contacts, and notes."
+      action="Sign in"
+      busy={busy}
       onSubmit={async () => {
         if (!password) {
-          setError(member ? "Enter your password." : "Enter the gateway password.")
+          setError("Enter the password.")
           return
         }
         setBusy(true)
@@ -109,15 +107,10 @@ function SignIn() {
           location.reload()
         } catch (err) {
           const message = said(err)
-          setError(wrongPassword(message, member) ?? message.charAt(0).toUpperCase() + message.slice(1))
+          setError(wrongPassword(message, member) ?? capital(message))
           setBusy(false)
         }
       }}
-      primary={
-        <Button type="submit" block loading={busy}>
-          Sign in
-        </Button>
-      }
     >
       <TextField
         label="Email"
@@ -125,7 +118,7 @@ function SignIn() {
         autoComplete="username"
         autoCapitalize="none"
         spellCheck={false}
-        helper="Only if you were invited to the team."
+        helper="Only if you were invited."
         value={email}
         onChange={(e) => {
           setEmail(e.target.value)
@@ -133,11 +126,10 @@ function SignIn() {
         }}
       />
       <TextField
-        label={member ? "Password" : "Gateway password"}
+        label="Password"
         type="password"
         autoComplete="current-password"
         autoFocus
-        helper={member ? undefined : "The GATEWAY_PASSWORD it was started with."}
         error={error ?? undefined}
         value={password}
         onChange={(e) => {
@@ -149,28 +141,46 @@ function SignIn() {
   )
 }
 
-/** The gateway's words for a spent or expired invitation (`apps/gateway/src/members.rs`). */
+/** The server's words for a spent or expired invitation (`apps/gateway/src/lib.rs`). */
 const ENDED = /invitation doesn't work any more/i
 
 /**
- * Joining the team (brief X9; ADR-0063), at /join#<code>: CHOOSE A
- * PASSWORD, at least 12 characters, and JOIN. A spent or expired invitation,
- * or a link with no code, is the critical empty state "This invitation has
- * ended."
+ * Joining the team (ADR-0063, ADR-0135), at /join#<code>: who invited you, the
+ * address you will sign in with, and a password to choose. A spent or expired
+ * invitation says so as soon as it opens.
  */
 function Join() {
   const code = location.hash.slice(1)
+  const [invited, setInvited] = useState<{ host: string; email: string } | null>(null)
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [ended, setEnded] = useState(!code)
-  if (ended) return <EmptyState tone="critical" size="sm" overline="Invitation" title="This invitation has ended." body="Ask for a new link." />
+  const [ready, setReady] = useState(!code)
+  useEffect(() => {
+    if (!code) return
+    let gone = false
+    gateway()
+      .invitation(code)
+      .then(
+        (i) => !gone && setInvited(i),
+        // A server that can't answer yet still lets them try: joining says what is wrong.
+        (e) => !gone && ENDED.test(said(e)) && setEnded(true),
+      )
+      .finally(() => !gone && setReady(true))
+    return () => {
+      gone = true
+    }
+  }, [code])
+  if (ended) return <EmptyState icon="unlink" title="This invitation has ended" body="Each one works once, for a week. Ask for a new link." />
+  if (!ready) return null
   return (
     <DoorForm
       label="Join the team"
-      overline="Invitation"
-      title="Join the team."
-      line="You've been invited to work on a shared inbox. You'll sign in with your email and this password."
+      title={invited ? `Join ${invited.host} on Vale` : "Join the team"}
+      line="You'll read and answer a shared inbox together. Pick a password to start."
+      action="Join"
+      busy={busy}
       onSubmit={async () => {
         if (password.length < 12) {
           setError("At least 12 characters.")
@@ -185,18 +195,15 @@ function Join() {
         } catch (err) {
           const message = said(err)
           if (ENDED.test(message)) setEnded(true)
-          else setError(message.charAt(0).toUpperCase() + message.slice(1))
+          else setError(capital(message))
           setBusy(false)
         }
       }}
-      primary={
-        <Button type="submit" block loading={busy}>
-          Join
-        </Button>
-      }
     >
+      {/* Read-only and not disabled, so a password manager saves the two together. */}
+      {invited && <TextField label="Your email" type="email" autoComplete="username" readOnly value={invited.email} />}
       <TextField
-        label="Choose a password"
+        label="New password"
         type="password"
         autoComplete="new-password"
         autoFocus

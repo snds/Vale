@@ -3,15 +3,17 @@ import { useState } from "react"
 import { useNavPicked } from "@/app/places"
 import { useUi } from "@/app/ui-store"
 import { IconButton, NavItem, NavSection, Skeleton, useAppFrame } from "@unicron/ui"
-import { useAccounts, useCollections, usePimAction } from "@/core/queries"
+import { useAccounts, useBookingLinks, useCollections, usePimAction } from "@/core/queries"
 import type { Collection } from "@/core/types"
 
 import { MonthGrid } from "@/components/month-grid"
 import { useNowSecs } from "@/hooks/use-now"
 import { calendarSwatches } from "@/lib/swatches"
+import { newBookingLink, openBookingLink, useOpenLink } from "./booking-store"
 import { setCalendarDay, useCalendarDay } from "./calendar-day"
 import { addDays, fromSecs, startOfDay, startOfWeek, useWeekStarts } from "./dates"
 import { openAddCalendars } from "./open-add-calendars"
+import { useOpenTasks } from "./planning"
 import { useCalendars } from "./use-calendars"
 import { openSaveSet, useSets } from "./use-sets"
 import { rangeOn, showPhoneRange, useCalendarViewPrefs, type CalendarRange } from "./view-prefs"
@@ -19,9 +21,10 @@ import { rangeOn, showPhoneRange, useCalendarViewPrefs, type CalendarRange } fro
 /**
  * Calendar's second level (ADR-0084; brief X1): the calendars to show, one
  * group per account, then this device's and the added holidays; saved sets;
- * and the two tools, Tasks and Booking links, which are places. `standalone`
- * (the page head's sheet and popover, where APPS is not beside it) adds the
- * calendar itself as the first place, so there is a row to return by.
+ * and the two tools: Tasks over the calendars, and a row per booking link
+ * under them. `standalone` (the page head's sheet and popover, where APPS is
+ * not beside it) adds the calendar itself as the first place, so there is a
+ * row to return by.
  * Above them, the month (ADR-0125): the days in view as a band, and a press on a day goes to it. A
  * phone has its strip and its Month instead, and its sheet starts with the ranges, as it has no room
  * for them in its head.
@@ -37,6 +40,7 @@ export function CalendarNav({ standalone = false }: { standalone?: boolean }) {
   const picked = useNavPicked()
   const toggle = usePimAction((c, { id, hidden }: { id: string; hidden: boolean }) => c.setCollectionHidden(id, hidden))
   const { sets, active, apply, remove } = useSets(calendars)
+  const { data: openTasks = [] } = useOpenTasks()
   const all = [...calendars.values()]
   const swatches = calendarSwatches(all)
   // Added holidays and moon phases get their own group, after the rest.
@@ -81,6 +85,10 @@ export function CalendarNav({ standalone = false }: { standalone?: boolean }) {
       ) : (
         <SidebarMonth onPicked={() => go("calendar")} />
       )}
+      <div className="flex flex-col gap-1">
+        {standalone && <NavItem label="Calendar" icon="calendar" current={!settings && place === "calendar"} onClick={() => go("calendar")} />}
+        <NavItem label="Tasks" icon="task" count={openTasks.length || undefined} current={!settings && place === "tasks"} onClick={() => go("tasks")} />
+      </div>
       {groups.length === 0 && (
         <NavSection title="Calendars" action={add} aria-busy={isPending || undefined}>
           {/* Sized by a plain box: the library owns the bar's look (brief X1: three skeleton rows). */}
@@ -131,12 +139,44 @@ export function CalendarNav({ standalone = false }: { standalone?: boolean }) {
         </NavSection>
         {sets.length > 0 && <SaveAsSet onPick={picked} />}
       </div>
-      <NavSection title="Plan">
-        {standalone && <NavItem label="Calendar" icon="calendar" current={!settings && place === "calendar"} onClick={() => go("calendar")} />}
-        <NavItem label="Tasks" icon="task" current={!settings && place === "tasks"} onClick={() => go("tasks")} />
-        <NavItem label="Booking links" icon="link" current={!settings && place === "booking"} onClick={() => go("booking")} />
-      </NavSection>
+      <BookingNav standalone={standalone} current={!settings && place === "booking"} onGo={() => go("booking")} />
     </>
+  )
+}
+
+/**
+ * Booking links (ADR-0134): each link is a row here, so Calendar needs no list
+ * column for them. A phone has a screen of its own for the list, and one row to it.
+ */
+function BookingNav({ standalone, current, onGo }: { standalone: boolean; current: boolean; onGo: () => void }) {
+  const { data: links = [] } = useBookingLinks()
+  const open = useOpenLink()
+  const phone = useAppFrame().phone
+  if (phone && standalone)
+    return (
+      <NavItem label="Booking links" icon="link" count={links.length || undefined} current={current} onClick={onGo} />
+    )
+  const create = () => {
+    onGo()
+    newBookingLink()
+  }
+  return (
+    <NavSection title="Booking links" action={links.length > 0 ? <IconButton label="New booking link" icon="add" size="icon-xs" onClick={create} /> : undefined}>
+      {links.map((l) => (
+        <NavItem
+          key={l.id}
+          label={l.title}
+          icon="link"
+          current={current && open?.id === l.id}
+          onClick={() => {
+            openBookingLink(l.id)
+            onGo()
+          }}
+        />
+      ))}
+      {/* With none yet, the page says what they are, and makes the first. */}
+      {links.length === 0 && <NavItem label="Booking links" icon="link" current={current} onClick={onGo} />}
+    </NavSection>
   )
 }
 

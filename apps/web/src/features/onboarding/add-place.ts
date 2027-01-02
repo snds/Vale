@@ -18,13 +18,10 @@ export interface AddContextValue {
 
 export const AddContext = createContext<AddContextValue>({ where: "settings", onBack: () => {} })
 
-/**
- * The place, and how the form's primary is drawn there: full width in the
- * focus frame's column and on a phone, where it stands at the foot.
- */
+/** The place, and how the form's main button is drawn there: full width in the focus frame's column and on a phone. */
 export function useAddPlace() {
   const place = useContext(AddContext)
   const phone = useAppFrame().phone
-  return { ...place, phone, block: phone || place.where === "focus" }
+  return { ...place, phone, size: phone ? ("lg" as const) : ("default" as const), block: phone || place.where === "focus" }
 }
 

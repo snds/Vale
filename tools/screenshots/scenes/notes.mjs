@@ -1370,7 +1370,7 @@ export const scenes = [
       await notesSettings(app)
       await press(app, page.getByRole("group", { name: "Sync between devices", exact: true }).getByRole("button", { name: "Set up", exact: true }))
       const form = page.getByRole("dialog", { name: /Sync between devices/ })
-      ensure(await form.getByText("Any Hocuspocus server works.").isVisible(), "RELAY ADDRESS has no helper")
+      ensure(await form.getByRole("link", { name: "Show me how" }).isVisible(), "the form does not say how to get a server")
       ensure(await form.getByText("Kept in your system keychain.").isVisible(), "ACCESS TOKEN has no helper")
       ensure(!(await form.getByText("Encryption key").count()), "the form asks for a key the relay was not known to need")
       ensure(await formPrimary(form, "Turn on sync").isVisible(), "the form has no TURN ON SYNC")

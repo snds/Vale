@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"
 
-import { type IconName, Button, Field, FieldLabel, Icon, NativeSelect, NativeSelectOption, NavItem, SectionHeader, SegmentedToggle, SegmentedToggleItem, Skeleton, StatusOrb, TextField, toast, useAppFrame } from "@unicron/ui"
+import { type IconName, Button, Field, FieldLabel, Icon, NativeSelect, NativeSelectOption, SegmentedToggle, SegmentedToggleItem, Skeleton, StatusOrb, TextField, toast, useAppFrame } from "@unicron/ui"
 import { usePushedScreen } from "@/app/places"
 import { gatewayMe, getCoreClient, isDesktopApp, isMember, signOutOfGateway } from "@/core/client"
 import { useAccounts, useCore } from "@/core/queries"
@@ -14,9 +14,17 @@ import { fullTime } from "@/lib/when"
 import { OAuthSignIn } from "./oauth-sign-in"
 import { AccountFormEnd, AccountFormTop, AddPlaceProvider, FormFailed } from "./onboarding/add-form"
 import { useAddPlace, type AddPlace } from "./onboarding/add-place"
+import { useStorageLine } from "./onboarding/storage-line"
 import { AccountScreenHead } from "./settings/account-screen-head"
 import { setAccountStep, useAccountStep } from "./settings/account-step"
 import { RowAction, SettingCard, SettingCards, SettingRow, SettingValue } from "./settings/setting-card"
+
+/** What a secret is and where to make one, above its field. */
+interface HelpLine {
+  text: string
+  link: string
+  href: string
+}
 
 interface Preset {
   id: string
@@ -38,11 +46,15 @@ interface Preset {
   /** Which server fields the form asks for. */
   custom?: "imap" | "jmap"
   passwordLabel: string
-  passwordHelp?: { text: string; href: string }
+  passwordHelp?: HelpLine
+  /** One line under the form's title. */
+  sub?: string
+  /** What to say when the provider turns the password down. */
+  refused?: string
   /** Calendars and contacts. `ask` lets people enter their own servers. */
   dav?: DavConfig | "ask"
   /** Help for a separate calendar app password (`dav.separateSecret`). */
-  davPasswordHelp?: { text: string; href: string }
+  davPasswordHelp?: HelpLine
 }
 
 // In the order first run lists them (brief X8).
@@ -53,8 +65,10 @@ const PRESETS: Preset[] = [
     id: "icloud", label: "iCloud", name: "iCloud", icon: "cloud", provider: "i_cloud",
     imap: { host: "imap.mail.me.com", port: 993, security: "tls" },
     smtp: { host: "smtp.mail.me.com", port: 587, security: "start_tls" },
-    passwordLabel: "App-specific password",
-    passwordHelp: { text: "Create one at account.apple.com → Sign-In and Security.", href: "https://support.apple.com/102654" },
+    sub: "Calendars and contacts come with it.",
+    passwordLabel: "App password",
+    passwordHelp: { text: "Apple needs a password made just for Vale.", link: "Make one on Apple's site", href: "https://support.apple.com/102654" },
+    refused: "Apple didn't accept that password. Use one made for apps, not your Apple password.",
     // The same app-specific password covers iCloud Calendar and Contacts.
     dav: { calendarUrl: "https://caldav.icloud.com/", contactsUrl: "https://contacts.icloud.com/" },
   },
@@ -63,10 +77,11 @@ const PRESETS: Preset[] = [
     // Fastmail is the JMAP reference server: faster sync, no IMAP/SMTP.
     jmap: { sessionUrl: "https://api.fastmail.com/jmap/session", bearer: true },
     passwordLabel: "API token",
-    passwordHelp: { text: "In Fastmail: Settings → Privacy & Security → Connected apps & API tokens. Choose JMAP and allow Email and Email submission. (Not available on Basic plans.)", href: "https://www.fastmail.help/hc/en-us/articles/5254602856719" },
+    passwordHelp: { text: "In Fastmail's settings, under Privacy & Security, make an API token for JMAP with Email and Email submission. Basic plans don't have them.", link: "Show me how", href: "https://www.fastmail.help/hc/en-us/articles/5254602856719" },
     // API tokens can't do CalDAV, so calendars need a separate app password.
     dav: { calendarUrl: "https://caldav.fastmail.com/", contactsUrl: "https://carddav.fastmail.com/", separateSecret: true },
-    davPasswordHelp: { text: "Optional. In Fastmail: Settings → Privacy & Security → App passwords, with access to calendars and contacts.", href: "https://www.fastmail.help/hc/en-us/articles/1500000278342" },
+    refused: "Fastmail didn't accept that token. Check that it allows Email and Email submission.",
+    davPasswordHelp: { text: "Calendars and contacts need an app password of their own, made on the same page.", link: "Show me how", href: "https://www.fastmail.help/hc/en-us/articles/1500000278342" },
   },
   {
     id: "other", label: "Another provider", hint: "IMAP or JMAP", name: "another provider", icon: "bare-metal-server", provider: "generic", custom: "imap",
@@ -168,21 +183,6 @@ function SkeletonRows() {
       <Skeleton variant="row" />
     </div>
   )
-}
-
-/** Where mail and passwords are kept, by build: one line (brief T1). Kept in full: it is about privacy. */
-function useStorageLine() {
-  const { data: core } = useCore()
-  return core?.kind === "demo" && !isDesktopApp()
-      ? "You're using the web preview with sample mail. Connecting real accounts needs the desktop app for now."
-      : core?.remote
-        ? "Mail is kept on your gateway. Passwords are sealed there with its key."
-        : "Mail stays on this device. Passwords are kept in your system keychain."
-}
-
-/** The same line for first run's step 1 (brief X8). */
-export function StorageLine() {
-  return <p className="type-body text-text-secondary">{useStorageLine()}</p>
 }
 
 /** An account's color, the same dot the sidebar gives it. */
@@ -340,24 +340,12 @@ function useUnavailable() {
   return (preset: Preset) => (core?.remote && preset.oauth && !SAME_COMPUTER ? OAUTH_REMOTE : core?.kind === "demo" && !isDesktopApp() && !preset.oauth ? DEMO_ONLY : preset.unavailable)
 }
 
-/**
- * The providers, in the order first run lists them (brief X8): step 1's
- * rows and Settings' ADD AN ACCOUNT (brief T1). One this build cannot add is
- * off, with its reason as a visible line, and stays in the tab order (#37).
- */
-export function ProviderList({ onPick }: { onPick: (preset: string) => void }) {
-  const why = useUnavailable()
+/** The providers as first run lists them: the same rows Settings has. */
+export function ProviderCard({ onPick }: { onPick: (preset: string) => void }) {
   return (
-    <ul role="list" aria-label="Providers" className="flex flex-col gap-1">
-      {LISTED.map((preset) => {
-        const unavailable = why(preset)
-        return (
-          <li key={preset.id}>
-            <NavItem label={preset.label} icon={preset.icon} disabled={!!unavailable} description={unavailable} onClick={() => !unavailable && onPick(preset.id)} />
-          </li>
-        )
-      })}
-    </ul>
+    <SettingCard label="Providers">
+      <ProviderRows onPick={onPick} />
+    </SettingCard>
   )
 }
 
@@ -386,7 +374,7 @@ const DEMO_ONLY = "Needs the desktop app"
  * a gateway that's the server, so it only works when the browser is there too.
  */
 const SAME_COMPUTER = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
-const OAUTH_REMOTE = "Sign in from the desktop app, or open the gateway on its own computer"
+const OAUTH_REMOTE = "Sign in from the desktop app, or open this page on the server itself"
 
 /** JMAP accounts carry no IMAP/SMTP settings. */
 const UNUSED: ServerConfig = { host: "", port: 0, security: "tls" }
@@ -397,50 +385,57 @@ const SECURITY: { value: Security; label: string }[] = [
   { value: "plain", label: "None (this computer only)" },
 ]
 
-/** A server's three fields, under its header: SERVER · PORT · SECURITY (brief X8). */
+/** A server's three fields, under its name. */
 function ServerFields({ label, value, onChange, idPrefix, hostError, portError }: { label: string; value: ServerConfig; onChange: (v: ServerConfig) => void; idPrefix: string; hostError?: string; portError?: string }) {
   return (
-    <section aria-label={label} className="flex flex-col gap-4">
-      <SectionHeader title={label} level={3} />
-      <div className="grid grid-cols-[1fr_6rem] gap-4">
+    <section aria-label={label} className="flex flex-col gap-2.5">
+      <h2 className="type-meta text-text-secondary">{label}</h2>
+      <div className="server-fields">
         <TextField label="Server" placeholder="mail.example.com" value={value.host} onChange={(e) => onChange({ ...value, host: e.target.value.trim() })} id={`${idPrefix}-host`} error={hostError} autoCapitalize="none" autoComplete="off" />
         <TextField label="Port" inputMode="numeric" value={value.port} onChange={(e) => onChange({ ...value, port: Number(e.target.value.replace(/\D/g, "")) || 0 })} id={`${idPrefix}-port`} error={portError} />
+        <Field>
+          <FieldLabel htmlFor={`${idPrefix}-security`}>Security</FieldLabel>
+          <NativeSelect id={`${idPrefix}-security`} value={value.security} onChange={(e) => onChange({ ...value, security: e.target.value as Security })}>
+            {SECURITY.map((s) => (
+              <NativeSelectOption key={s.value} value={s.value}>
+                {s.label}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Field>
       </div>
-      <Field>
-        <FieldLabel htmlFor={`${idPrefix}-security`}>Security</FieldLabel>
-        <NativeSelect id={`${idPrefix}-security`} value={value.security} onChange={(e) => onChange({ ...value, security: e.target.value as Security })}>
-          {SECURITY.map((s) => (
-            <NativeSelectOption key={s.value} value={s.value}>
-              {s.label}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </Field>
     </section>
   )
 }
 
-/** A help line with its link, as the provider writes it. */
-function Help({ text, href }: { text: string; href: string }) {
+/** A secret's field, with what it is and where to make one above it, read before it is typed. */
+function PasswordWithHelp({ id, label, help, value, onChange, error, autoComplete }: { id: string; label: string; help?: HelpLine; value: string; onChange: (v: string) => void; error?: string; autoComplete: string }) {
   return (
-    <>
-      {text}{" "}
-      <a href={href} target="_blank" rel="noreferrer" className="underline underline-offset-2">
-        How
-      </a>
-    </>
+    <div className="flex flex-col gap-2">
+      {help && (
+        <p className="type-ui text-text-secondary">
+          {help.text}{" "}
+          <a href={help.href} target="_blank" rel="noreferrer" className="text-primary-text underline underline-offset-2">
+            {help.link}
+          </a>
+        </p>
+      )}
+      <TextField id={id} label={label} type="password" error={error} autoComplete={autoComplete} value={value} onChange={(e) => onChange(e.target.value)} />
+    </div>
   )
 }
 
+/** A server that turned the sign-in down, in any of the ways they say it. */
+const REFUSED = /AUTHENTICATIONFAILED|authentication fail|invalid (credentials|login)|\b401\b|\b535\b/i
+
 /**
- * Step 2 for a provider that takes a password (brief X8): EMAIL ADDRESS,
- * NAME ON SENT MAIL and the provider's secret; Other adds its servers, JMAP
- * its session; calendars and contacts only where the preset asks. ADD
- * ACCOUNT checks with the server before it saves; what the server says when
- * it refuses stays in a compact critical Banner above it.
+ * The form for a provider that takes a password (ADR-0135): your address,
+ * your name and the secret; another provider adds its servers, and its
+ * calendar and contacts servers if it has them. Add account checks with the
+ * server before it saves. When that fails, what to do stands under the title.
  */
 function AddAccountForm({ preset, onWay, onAdded }: { preset: Preset; /** Another provider: changes between IMAP and JMAP. */ onWay?: (id: string) => void; onAdded: (a: Account) => void }) {
-  const { block } = useAddPlace()
+  const { block, size } = useAddPlace()
   const [address, setAddress] = useState("")
   const [displayName, setDisplayName] = useState("")
   const [password, setPassword] = useState("")
@@ -486,79 +481,64 @@ function AddAccountForm({ preset, onWay, onAdded }: { preset: Preset; /** Anothe
     smtpPort: servers && !smtp.port && "Enter it.",
     ...davProblems(calendarUrl, contactsUrl),
   })
+  const said = add.error ? errorText(add.error) : null
+  const failed = said && REFUSED.test(said) ? (preset.refused ?? "The server didn't accept that email and password.") : said
+  const email = <TextField id="acct-address" label="Email" type="email" error={fields.error("address")} autoComplete="email" autoCapitalize="none" value={address} onChange={(e) => setAddress(e.target.value)} />
+  const name = <TextField id="acct-name" label="Name on mail you send" autoComplete="name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+  const secret = <PasswordWithHelp id="acct-password" label={preset.passwordLabel} help={preset.passwordHelp} error={fields.error("password")} autoComplete="current-password" value={password} onChange={setPassword} />
 
   return (
     <form
       aria-label={title}
+      data-wide-form={custom ? "" : undefined}
       noValidate
       onSubmit={(e) => {
         e.preventDefault()
         if (fields.check()) add.mutate()
         else focusFirstProblem(e.currentTarget)
       }}
-      className="flex flex-1 flex-col gap-8"
+      className="flex flex-col gap-5"
     >
-      <AccountFormTop title={title} />
+      <AccountFormTop title={title} sub={preset.sub} />
+      <FormFailed message={failed} />
       {onWay && (
         <SegmentedToggle aria-label="How it connects" value={preset.id} onValueChange={(v) => onWay(String(v))}>
           <SegmentedToggleItem value="other">IMAP</SegmentedToggleItem>
           <SegmentedToggleItem value="jmap">JMAP</SegmentedToggleItem>
         </SegmentedToggle>
       )}
-      <div className="flex flex-col gap-4">
-        <TextField id="acct-address" label="Email address" type="email" error={fields.error("address")} autoComplete="email" autoCapitalize="none" value={address} onChange={(e) => setAddress(e.target.value)} />
-        <TextField id="acct-name" label="Name on sent mail" placeholder="Your name" autoComplete="name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
-        {custom === "jmap" && (
-          <TextField id="acct-session" label="Session URL" type="url" error={fields.error("session")} placeholder="https://mail.example.com/jmap/session" helper="Often https://your-server/.well-known/jmap" autoCapitalize="none" value={sessionUrl} onChange={(e) => setSessionUrl(e.target.value)} />
-        )}
-        {custom && <TextField id="acct-user" label="Username" placeholder="Usually your email address" autoCapitalize="none" value={username} onChange={(e) => setUsername(e.target.value)} />}
-        <TextField
-          id="acct-password"
-          label={preset.passwordLabel}
-          type="password"
-          error={fields.error("password")}
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          helper={preset.passwordHelp && <Help {...preset.passwordHelp} />}
-        />
-      </div>
-      {custom === "imap" && (
+      {custom ? (
+        <div className="field-pair">
+          {email}
+          {secret}
+          {name}
+          <TextField id="acct-user" label="Username (optional)" placeholder="If it isn't your email" autoCapitalize="none" value={username} onChange={(e) => setUsername(e.target.value)} />
+        </div>
+      ) : (
         <>
-          <ServerFields label="Incoming (IMAP)" value={imap} onChange={setImap} idPrefix="imap" hostError={fields.error("imapHost")} portError={fields.error("imapPort")} />
-          <ServerFields label="Outgoing (SMTP)" value={smtp} onChange={setSmtp} idPrefix="smtp" hostError={fields.error("smtpHost")} portError={fields.error("smtpPort")} />
+          {email}
+          {name}
+          {secret}
         </>
       )}
-      {(separateDav || preset.dav === "ask") && (
-        <section aria-label="Calendars and contacts" className="flex flex-col gap-4">
-          <SectionHeader title="Calendars and contacts" level={3} />
-          {separateDav ? (
-            <TextField
-              id="acct-dav-password"
-              label="App password for calendars and contacts"
-              type="password"
-              autoComplete="off"
-              value={davPassword}
-              onChange={(e) => setDavPassword(e.target.value)}
-              helper={preset.davPasswordHelp && <Help {...preset.davPasswordHelp} />}
-            />
-          ) : (
-            <DavUrlFields calendarUrl={calendarUrl} setCalendarUrl={setCalendarUrl} contactsUrl={contactsUrl} setContactsUrl={setContactsUrl} calendarError={fields.error("calendarUrl")} contactsError={fields.error("contactsUrl")} />
-          )}
-        </section>
+      {custom === "jmap" && (
+        <TextField id="acct-session" label="Session address" type="url" error={fields.error("session")} placeholder="https://mail.example.com/jmap/session" helper="Often https://your-server/.well-known/jmap" autoCapitalize="none" value={sessionUrl} onChange={(e) => setSessionUrl(e.target.value)} />
       )}
-      {typeof preset.dav === "object" && !preset.dav.separateSecret && <p className="type-caption text-text-secondary">Calendars and contacts connect with the same password.</p>}
-
-      <FormFailed message={add.error ? errorText(add.error) : null} />
+      {custom === "imap" && (
+        <>
+          <ServerFields label="Incoming" value={imap} onChange={setImap} idPrefix="imap" hostError={fields.error("imapHost")} portError={fields.error("imapPort")} />
+          <ServerFields label="Outgoing" value={smtp} onChange={setSmtp} idPrefix="smtp" hostError={fields.error("smtpHost")} portError={fields.error("smtpPort")} />
+        </>
+      )}
+      {separateDav && <PasswordWithHelp id="acct-dav-password" label="App password (optional)" help={preset.davPasswordHelp} autoComplete="off" value={davPassword} onChange={setDavPassword} />}
+      {preset.dav === "ask" && <DavUrlFields optional calendarUrl={calendarUrl} setCalendarUrl={setCalendarUrl} contactsUrl={contactsUrl} setContactsUrl={setContactsUrl} calendarError={fields.error("calendarUrl")} contactsError={fields.error("contactsUrl")} />}
       <AccountFormEnd
         primary={
-          <Button type="submit" block={block} loading={add.isPending}>
+          <Button type="submit" size={size} block={block} loading={add.isPending}>
             Add account
           </Button>
         }
-      >
-        <p className="type-caption text-text-secondary">Checked before saving.</p>
-      </AccountFormEnd>
+      />
     </form>
   )
 }
@@ -582,6 +562,7 @@ const davProblems = (calendarUrl: string, contactsUrl: string) => ({
 })
 
 function DavUrlFields({
+  optional = false,
   calendarUrl,
   setCalendarUrl,
   contactsUrl,
@@ -589,6 +570,8 @@ function DavUrlFields({
   calendarError,
   contactsError,
 }: {
+  /** They may both stay empty. */
+  optional?: boolean
   calendarUrl: string
   setCalendarUrl: (v: string) => void
   contactsUrl: string
@@ -600,16 +583,15 @@ function DavUrlFields({
     <>
       <TextField
         id="acct-caldav"
-        label="Calendar server (CalDAV)"
+        label={optional ? "Calendar server (optional)" : "Calendar server"}
         type="url"
         placeholder="https://dav.example.com/"
-        helper="Optional. The server address is enough; we find your calendars from there."
         error={calendarError}
         autoCapitalize="none"
         value={calendarUrl}
         onChange={(e) => setCalendarUrl(e.target.value)}
       />
-      <TextField id="acct-carddav" error={contactsError} label="Contacts server (CardDAV)" type="url" placeholder="https://dav.example.com/" autoCapitalize="none" value={contactsUrl} onChange={(e) => setContactsUrl(e.target.value)} />
+      <TextField id="acct-carddav" error={contactsError} label={optional ? "Contacts server (optional)" : "Contacts server"} type="url" placeholder="https://dav.example.com/" autoCapitalize="none" value={contactsUrl} onChange={(e) => setContactsUrl(e.target.value)} />
     </>
   )
 }
@@ -650,7 +632,7 @@ function ConnectDavForm({ account, onBack }: { account: Account; onBack: () => v
         if (fields.check()) connect.mutate()
         else focusFirstProblem(e.currentTarget)
       }}
-      className="flex flex-col gap-8"
+      className="flex flex-col gap-5"
     >
       <AccountScreenHead title={`Calendars and contacts · ${account.displayName}`} onBack={onBack} />
       <div className="flex flex-col gap-4">
