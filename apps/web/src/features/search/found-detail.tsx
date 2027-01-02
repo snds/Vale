@@ -20,7 +20,7 @@ import type { Opened } from "./opened"
 export function FoundDetail({ opened, onClose, onOpen }: { opened: Opened; onClose: () => void; onOpen: (o: Opened) => void }) {
   if (opened.kind === "thread") return <FoundConversation row={opened.row} onClose={onClose} onOpenThread={(row) => onOpen({ kind: "thread", row })} />
   if (opened.kind === "event") return <FoundEvent id={opened.id} start={opened.start} onClose={onClose} />
-  if (opened.kind === "contact") return <ContactDetailPane id={opened.id} onDeleted={onClose} />
+  if (opened.kind === "contact") return <ContactDetailPane id={opened.id} back="Search" onDeleted={onClose} />
   return <NoteDetailPane id={opened.id} fresh={false} onClosed={onClose} />
 }
 

@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { useState, type FormEvent } from "react"
 
-import { Banner, Button, TextField, useAppFrame } from "@unicron/ui"
+import { Banner, Button, Icon, TextField, useAppFrame } from "@unicron/ui"
 import { FormLayer, FormLayerForm } from "@/components/editor-frame"
 import { getCoreClient } from "@/core/client"
 import { useNotesLock } from "@/core/queries"
@@ -76,7 +76,7 @@ function SetForm({ onDone }: { onDone: () => void }) {
       onSubmit={() => void submit()}
     >
       <p className="type-body text-muted-foreground">One passphrase opens every locked note, on all your devices.</p>
-      <Banner tone="warning" size="compact" body="Forget it and locked notes can't be opened. Nobody can reset it." />
+      <Banner tone="warning" size="compact" body="Nobody can reset it. If you forget it, locked notes stay locked." />
       <TextField
         label="Passphrase"
         type="password"
@@ -92,16 +92,16 @@ function SetForm({ onDone }: { onDone: () => void }) {
         type="password"
         autoComplete="new-password"
         value={again}
-        error={mismatch ? "Doesn't match yet." : fields.error("again")}
+        error={mismatch ? "These don't match. Type it again." : fields.error("again")}
         onChange={(e) => (setAgain(e.target.value), setError(null))}
       />
-      <TextField label="Hint (optional)" autoComplete="off" helper="Shown on request, to anyone who opens a locked note." value={hint} onChange={(e) => setHint(e.target.value)} />
+      <TextField label="Hint (optional)" autoComplete="off" helper="Anyone who opens a locked note can see it." value={hint} onChange={(e) => setHint(e.target.value)} />
     </FormLayerForm>
   )
 }
 
 /** Typing the passphrase, the hint on request, and the identity as a way in: one state for the layer and the note. */
-function useUnlock(onDone?: () => void) {
+function useUnlock(hint: string | null | undefined, onDone?: () => void) {
   const [pass, setPass] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [hintShown, setHintShown] = useState(false)
@@ -115,7 +115,7 @@ function useUnlock(onDone?: () => void) {
       refresh()
       onDone?.()
     } catch (e) {
-      setError(wrongPassphrase(e) ? "That isn't the passphrase." : sentence(e))
+      setError(wrongPassphrase(e) ? (hint ? `That isn't it. Your hint: ${hint}` : "That isn't it.") : sentence(e))
       setPass("")
     } finally {
       setBusy(null)
@@ -151,7 +151,7 @@ function PassphraseField({ u, info, focus }: { u: Unlock; info: NotesLockInfo; f
       error={u.error ?? undefined}
       helper={u.hintShown && info.hint ? `Hint: ${info.hint}` : undefined}
       trailing={
-        info.hint && !u.hintShown ? (
+        info.hint && !u.hintShown && !u.error?.includes(info.hint) ? (
           <Button type="button" variant="ghost" size="sm" onClick={u.showHint}>
             Show hint
           </Button>
@@ -164,7 +164,7 @@ function PassphraseField({ u, info, focus }: { u: Unlock; info: NotesLockInfo; f
 
 /** Unlock notes, in the form layer: before locking another note while notes are locked. */
 function UnlockForm({ info, onDone }: { info: NotesLockInfo; onDone: () => void }) {
-  const u = useUnlock(onDone)
+  const u = useUnlock(info.hint, onDone)
   return (
     <FormLayerForm
       overline="Locked notes"
@@ -186,44 +186,55 @@ function UnlockForm({ info, onDone }: { info: NotesLockInfo; onDone: () => void 
 }
 
 /**
- * A locked note while notes are locked (brief N5), in the note's own space
- * under its top line (which ends `// LOCKED`): its title, "This note is
- * locked.", PASSPHRASE, a primary UNLOCK, and a secondary UNLOCK WITH YOUR
- * IDENTITY where the device offers it.
+ * A locked note while notes are locked (canvas 99, 128), in the middle of the
+ * note's own space: a lock, its title, and the way in. On a phone whose
+ * identity holds the key, that comes first and the passphrase is one press away.
  */
 export function LockedPanel({ title }: { title: string }) {
   const { data: info } = useNotesLock()
-  const u = useUnlock()
-  // The note's own title size: large on a desktop, as its title field (note-editor.tsx).
-  const large = !useAppFrame().phone
+  const u = useUnlock(info?.hint)
+  const phone = useAppFrame().phone
+  const [typing, setTyping] = useState(false)
+  const identityFirst = phone && !!info?.identity && !typing
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     void u.unlock()
     focusFirstProblem(e.currentTarget)
   }
+  const identity = (
+    <Button type="button" variant={identityFirst ? "default" : "ghost"} loading={u.busy === "identity"} onClick={() => void u.withIdentity()}>
+      Unlock with your identity
+    </Button>
+  )
   return (
     <section aria-labelledby="locked-note-title" data-role="locked-note" className="locked-note">
-      <div className="flex flex-col gap-1">
-        <h2 id="locked-note-title" className={`text-foreground ${large ? "type-display-compact" : "type-title"}`}>
+      <Icon name="locked" tone="muted" />
+      <div className="flex flex-col gap-2">
+        <h2 id="locked-note-title" className="type-lead text-foreground">
           {title || "Locked note"}
         </h2>
-        <p className="type-body text-muted-foreground">This note is locked.</p>
+        <p className="type-body text-text-secondary">This note is locked.</p>
       </div>
-      {info && (
-        <form className="flex flex-col gap-4" onSubmit={submit} aria-label="Unlock">
-          <PassphraseField u={u} info={info} />
-          <div className="flex flex-wrap items-center gap-4">
+      {info &&
+        (identityFirst ? (
+          <div className="locked-note-ways">
+            {identity}
+            {u.error && <p role="alert" className="type-caption text-critical-text">{u.error}</p>}
+            <Button type="button" variant="ghost" onClick={() => setTyping(true)}>
+              Use the passphrase
+            </Button>
+          </div>
+        ) : (
+          <form className="locked-note-ways" onSubmit={submit} aria-label="Unlock">
+            <div className="text-left">
+              <PassphraseField u={u} info={info} focus={typing} />
+            </div>
             <Button type="submit" loading={u.busy === "pass"}>
               Unlock
             </Button>
-            {info.identity && (
-              <Button type="button" variant="secondary" loading={u.busy === "identity"} onClick={() => void u.withIdentity()}>
-                Unlock with your identity
-              </Button>
-            )}
-          </div>
-        </form>
-      )}
+            {info.identity && identity}
+          </form>
+        ))}
     </section>
   )
 }

@@ -20,6 +20,7 @@ import { ContactPaneEditor } from "./contact-editor"
 import { closePaneEditor, useContactPane, useContactPaneHost } from "./contact-pane"
 import { ContactsNav } from "./contacts-nav"
 import { DuplicatesPane } from "./duplicates"
+import { FAVORITES, plainLabels } from "./favorite"
 import { PersonRow } from "./person-row"
 import { RecentlyDeletedPane } from "./recently-deleted"
 import { closeRestoreContacts, useRestoreContacts } from "./open-restore"
@@ -42,7 +43,7 @@ const letter = (c: ContactSummary) => {
 function labelsIn(list: ContactSummary[]) {
   const counts = new Map<string, { name: string; count: number }>()
   for (const c of list) {
-    for (const l of new Set(c.labels.map((x) => x.toLowerCase()))) {
+    for (const l of new Set(plainLabels(c.labels).map((x) => x.toLowerCase()))) {
       const name = c.labels.find((x) => x.toLowerCase() === l)!
       counts.set(l, { name: counts.get(l)?.name ?? name, count: (counts.get(l)?.count ?? 0) + 1 })
     }
@@ -134,7 +135,7 @@ export function ContactsView() {
   const restoring = useRestoreContacts((s) => s.openedAt)
   // A phone's list runs edge to edge: its letter headers take the rows' 16 px.
   const phone = frame.phone
-  const { data: contacts = [], isPending, error, refetch, isRefetching } = useContacts(query.trim(), active, activeGroup?.id ?? null)
+  const { data: contacts = [], isPending, error, refetch, isRefetching } = useContacts(query.trim(), place.kind === "favorites" ? FAVORITES : active, activeGroup?.id ?? null)
   const { data: dupes = [] } = useDuplicates()
   // Source names (ADR-0027): with more than one address book showing, each
   // row says where that card lives, so you edit the copy you mean.
@@ -169,7 +170,7 @@ export function ContactsView() {
     else sections.push({ letter: l, items: [c] })
   }
 
-  // On a desktop a row names its address book only where two cards here share a name (ADR-0126).
+  // A row names its address book only where two cards here share a name (ADR-0126).
   const twice = new Set(contacts.map((c) => c.fullName).filter((n, i, all) => all.indexOf(n) !== i))
 
   // What the shell says about this screen (ADR-0083): the group as the place, and how many people it lists.
@@ -181,7 +182,7 @@ export function ContactsView() {
   // The page head opens the groups wherever the sidebar does not list them (brief X1).
   const switching = useSectionSwitcher("Change group.")
   const switcher = (
-    <SectionSwitcher state={switching} overline={`Contacts · ${placeName}`} title="Groups">
+    <SectionSwitcher state={switching} title="Contacts">
       <ContactsNav />
     </SectionSwitcher>
   )
@@ -200,44 +201,21 @@ export function ContactsView() {
                 at="list"
                 alone
                 title={placeName}
-                sub={place.kind === "duplicates" ? `${formatNavCount(dupes.length)} ${dupes.length === 1 ? "set" : "sets"}` : "30 days"}
+                sub={place.kind === "duplicates" && dupes.length ? `${formatNavCount(dupes.length)} ${dupes.length === 1 ? "person" : "people"}` : undefined}
                 switcher={switching.switcher}
               />
               {switcher}
             </>
           }
           onBack={() => setPlace({ kind: "all" })}
-          header={
-            <ScreenHead
-              overline={place.kind === "duplicates" ? `Duplicates · ${formatNavCount(dupes.length)} ${dupes.length === 1 ? "set" : "sets"}` : "Recently deleted · 30 days"}
-              title={placeName}
-              switcher={switching.switcher}
-              below={switcher}
-            />
-          }
-          list={
-            <div className={phone ? undefined : "px-3"}>
-              {place.kind === "duplicates" ? (
-                <DuplicatesPane />
-              ) : (
-                <RecentlyDeletedPane
-                  onRestored={(id) => {
-                    useUi.getState().jumpTo({ kind: "contact", id })
-                  }}
-                />
-              )}
-            </div>
-          }
+          header={<ScreenHead title={placeName} switcher={switching.switcher} below={switcher} />}
+          list={<div className={phone ? undefined : "px-3"}>{place.kind === "duplicates" ? <DuplicatesPane /> : <RecentlyDeletedPane />}</div>}
           detail={null}
         />
         <Layers restoring={restoring} />
       </>
     )
   }
-
-  // The head (brief P1): CONTACTS · 008 and "People"; a label or a group by its name and its count.
-  const name = active ?? activeGroup?.name ?? null
-  const overline = `${name ?? "Contacts"} · ${isPending ? "" : formatNavCount(contacts.length)}`
 
   const labelChips = chips.length > 0 && (
                   <FilterChipGroup type="single" label={`Narrow ${activeGroup!.name} by label`} scroll value={chip ?? "all"} onValueChange={(v) => setChip(v === "all" ? null : v)}>
@@ -257,30 +235,27 @@ export function ContactsView() {
   if (isPending) body = <ListSkeleton />
   else if (!contacts.length && !error)
     body = query.trim() ? (
-      <EmptyState size="sm" title={`No one matches “${query.trim()}”.`} />
+      <EmptyState size="sm" title={`No one matches “${query.trim()}”`} />
     ) : activeGroup ? (
-      <EmptyState title={`No one fits ${activeGroup.name} right now.`} body="People join as their cards change." />
+      <EmptyState title={`No one fits ${activeGroup.name} right now`} body="People join as their cards change." />
     ) : active ? (
-      <EmptyState title={`No one has the ${active} label.`} />
+      <EmptyState title={`No one has the ${active} label`} />
+    ) : place.kind === "favorites" ? (
+      <EmptyState title="No favorites yet" body="Open someone and pick Add to Favorites in More." />
     ) : (
-      <EmptyState title="No contacts yet." body="Add one, or connect an account that has some." />
+      <EmptyState title="No contacts yet" body="Add one, or connect an account that has some." />
     )
   else
     body = (
-      <div className={phone ? "flex flex-col gap-4" : "flex flex-col gap-2"} role="group" aria-label="People">
+      <div className={phone ? "flex flex-col gap-3" : "flex flex-col gap-2"} role="group" aria-label="People">
         {sections.map((s) => (
           <section key={s.letter} aria-label={s.letter}>
-            {/* The drawn overline header with its count, as every other section header in Vale (Vale 57), not the large letter. */}
-            {phone ? (
-              <SectionHeader title={s.letter} count={s.items.length} level={3} inset />
-            ) : (
-              <div className="px-3">
-                <SectionHeader title={s.letter} level={3} />
-              </div>
-            )}
+            <div className={phone ? "px-4" : "px-3"}>
+              <SectionHeader title={s.letter} level={3} />
+            </div>
             <ul>
               {s.items.map((c) => (
-                <PersonRow key={c.id} render={<li />} list={phone ? "phone" : "column"} contact={c} query={query.trim() || undefined} book={phone || twice.has(c.fullName) ? sourceOf(c.bookId) : undefined} selected={selected === c.id} onOpen={() => moveTo(c.id)} />
+                <PersonRow key={c.id} render={<li />} list={phone ? "phone" : "column"} contact={c} query={query.trim() || undefined} book={twice.has(c.fullName) ? sourceOf(c.bookId) : undefined} selected={selected === c.id} onOpen={() => moveTo(c.id)} />
               ))}
             </ul>
           </section>
@@ -306,8 +281,7 @@ export function ContactsView() {
       }
       header={
           <ScreenHead
-            overline={overline}
-            title={name ?? "People"}
+            title={place.kind === "all" ? "Contacts" : placeName}
             switcher={switching.switcher}
             below={
               <>
@@ -326,7 +300,7 @@ export function ContactsView() {
         inPane ? (
           <ContactPaneEditor onSaved={(id) => setSelected(id)} />
         ) : selected ? (
-          <ContactDetailPane key={selected} id={selected} onDeleted={() => setSelected(null)} />
+          <ContactDetailPane key={selected} id={selected} back={place.kind === "all" ? "Contacts" : placeName} onDeleted={() => setSelected(null)} />
         ) : null
       }
     />

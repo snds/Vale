@@ -311,6 +311,8 @@ export interface CoreClient {
   deleteContact(id: string): Promise<void>
   duplicateContacts(): Promise<ContactSummary[][]>
   mergeContacts(primary: string, others: string[]): Promise<ContactDetail>
+  /** These cards are different people, so they stop counting as duplicates; `apart: false` takes it back. */
+  setContactsApart(ids: string[], apart: boolean): Promise<void>
   suggestRecipients(prefix: string): Promise<Address[]>
   syncPimNow(): Promise<void>
   // Notes
@@ -559,6 +561,7 @@ function commands(call: Call): Omit<CoreClient, "kind" | "remote" | "on"> {
     deleteContact: (id) => call("delete_contact", { id }),
     duplicateContacts: () => call("duplicate_contacts"),
     mergeContacts: (primary, others) => call("merge_contacts", { primary, others }),
+    setContactsApart: (ids, apart) => call("set_contacts_apart", { ids, apart }),
     suggestRecipients: (prefix) => call("suggest_recipients", { prefix }),
     syncPimNow: () => call("sync_pim_now"),
     listNotes: (query) => call("list_notes", { query }),

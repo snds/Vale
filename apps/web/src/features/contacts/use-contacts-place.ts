@@ -2,6 +2,8 @@ import type { ContactsPlace } from "@/app/places"
 import { useUi } from "@/app/ui-store"
 import { useContactLabels, useSmartGroups } from "@/core/queries"
 
+import { plainLabels } from "./favorite"
+
 /**
  * Contacts' place as it stands: the one in the store, unless its label or
  * smart group is gone (its last card edited, the group deleted); then
@@ -9,7 +11,9 @@ import { useContactLabels, useSmartGroups } from "@/core/queries"
  */
 export function useContactsPlace() {
   const stored = useUi((s) => s.contactsPlace)
-  const { data: labels = [], isPending: labelsPending } = useContactLabels()
+  const { data: known = [], isPending: labelsPending } = useContactLabels()
+  // Favorites is a label drawn as a place of its own (ADR-0139).
+  const labels = known.filter((l) => plainLabels([l.name]).length)
   const { data: groups = [], isPending: groupsPending } = useSmartGroups()
   const label = stored.kind === "label" ? (labels.find((l) => l.name === stored.name) ?? null) : null
   const group = stored.kind === "group" ? (groups.find((g) => g.id === stored.id) ?? null) : null
@@ -22,6 +26,7 @@ export function useContactsPlace() {
 /** What a contacts place is called: the breadcrumb, the page head, the sheet's overline. */
 export function contactsPlaceName(at: ReturnType<typeof useContactsPlace>) {
   const { place } = at
+  if (place.kind === "favorites") return "Favorites"
   if (place.kind === "label") return place.name
   if (place.kind === "group") return at.group?.name ?? "Smart group"
   if (place.kind === "duplicates") return "Duplicates"

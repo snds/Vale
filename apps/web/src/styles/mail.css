@@ -35,8 +35,13 @@
     background: var(--c-format-bar-ground);
   }
   /* A phone: just above the on-screen keyboard (src/lib/keyboard-inset.ts). */
+  /* A phone: a rounded bar that floats just above the keyboard (canvas 96). */
   .format-bar[data-mode="keyboard"] {
-    bottom: var(--keyboard-inset, 0px);
+    bottom: calc(var(--keyboard-inset, 0px) + var(--spacing) * 2);
+    margin-inline: calc(var(--spacing) * 3);
+    border: 1px solid var(--c-format-bar-rule);
+    border-radius: 9999px;
+    background: var(--surface-raised);
   }
 }
 

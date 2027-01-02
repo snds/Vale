@@ -335,6 +335,7 @@ mod tests {
             org: None,
             title: None,
             note: None,
+            addresses: None,
             birthday: birthday.map(Into::into),
             labels: None,
         })

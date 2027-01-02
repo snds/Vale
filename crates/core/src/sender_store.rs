@@ -287,6 +287,7 @@ mod tests {
             org: None,
             title: None,
             note: None,
+            addresses: None,
             birthday: None,
             labels: None,
         })

@@ -191,6 +191,7 @@ async fn dav_round_trip() {
         org: None,
         title: None,
         note: None,
+        addresses: None,
         birthday: None,
         labels: None,
     };

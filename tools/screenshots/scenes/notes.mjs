@@ -15,6 +15,9 @@ const allNotes = (app) => (app.phone ? "Notes" : "All notes")
 const notesView = async (app, name) => {
   await area(app, "Notes")
   if (!app.phone) {
+    // Cards and the map have the room for the three views in their header (canvas 126); the list keeps a menu.
+    const own = app.page.getByRole("radiogroup", { name: "View" })
+    if (await own.count()) return press(app, own.getByRole("radio", { name, exact: true }))
     await press(app, button(app.page, "View"))
     return press(app, app.page.getByRole("menuitemradio", { name, exact: true }))
   }
@@ -26,14 +29,15 @@ const section = (page, name) => notesList(page).getByRole("region", { name, exac
 const rowText = async (page, title) => (await notesList(page).getByRole("listitem").filter({ hasText: title }).first().textContent()) ?? ""
 /** The map's square for a note or a linked item, by the start of its name. */
 const square = (page, name) => page.locator(`[data-node][aria-label^="${name}"]`)
-/** The open note's More: a menu on a desktop, a sheet on a phone (ADR-0106). */
-const moreLayer = (app) => (app.phone ? app.page.getByRole("dialog", { name: "Note actions" }) : app.page.getByRole("menu", { name: "Note actions" }))
+/** The open note's More: a menu on a desktop, a sheet named for the note on a phone (ADR-0139). */
+const moreLayer = (app) => (app.phone ? app.page.getByRole("dialog").filter({ hasText: "Show on the map" }) : app.page.getByRole("menu", { name: "Note actions" }))
 /** A row of the open note's More: a menu item on a desktop, a sheet row on a phone. */
 const moreRow = (app, name) => moreLayer(app).getByRole(app.phone ? "button" : "menuitem", { name })
 /** Opens the sample checklist's note menu, and one of its items when given. */
 export const noteAction = async (app, item) => {
   await note(app, /Cabin packing list/)
-  // A desktop has Share and Lock in the note's own header (ADR-0126); a phone has them in More.
+  // A desktop has Share and Lock in the note's own header (ADR-0126); a phone has Share in the row under the note and Lock in More.
+  if (app.phone && item === "Share…") return press(app, button(app.page, "Share"))
   const own = app.phone ? null : { "Share…": "Share", "Lock note": "Lock note", "Lock now": "Lock now" }[item]
   if (own) return press(app, noteToolbar(app.page).getByRole("button", { name: own, exact: true }))
   await press(app, button(app.page, "Note actions"))
@@ -70,6 +74,10 @@ const writeIn = async (app, words = "Coffee + grinder") => {
 const lockForm = (page) => page.getByRole("dialog", { name: /Lock notes/ })
 /** A locked note's way in, in its own space (brief N5). */
 const lockedNote = (page) => page.locator('[data-role="locked-note"]')
+/** A phone that holds the identity offers it first: this goes to the passphrase field. */
+const byPassphrase = async (app) => {
+  if (app.phone) await press(app, lockedNote(app.page).getByRole("button", { name: "Use the passphrase" }))
+}
 /** The demo's passphrase and hint in the notes-locked scenario (core/demo-scenarios/notes.ts). */
 const PASSPHRASE = "lake house in october"
 const HINT = "Where we go every fall, and when"
@@ -196,35 +204,23 @@ const viewerOverline = async (page) => (await viewer(page).locator('[data-slot="
 
 export const scenes = [
   {
-    // The list (ADR-0105; Mobile / 14, Desktop / 11's list column): DUE, PINNED, RECENT with their counts; a row is
-    // the title, a mono detail and one tag, with no snippet; the relay's state in the status line.
+    // The list (canvas 93; ADR-0126): Due, Pinned and Notes; a row is the title and when, then the note's first words.
     name: "notes",
     sizes: ["desktop", "phone", "medium"],
     sean: { kind: "drawn", area: "notes", screen: "list" },
     run: (app) => area(app, "Notes"),
     assert: async (app) => {
       const { page } = app
-      for (const [name, count] of [["Pinned", "1"], [app.phone ? "Recent" : "Notes", "3"]]) {
+      for (const name of ["Pinned", "Notes"]) {
         const header = section(page, name).locator('[data-slot="section-header"]')
         ensure((await header.count()) === 1, `there is no ${name} section`)
-        // A phone's sections keep their count; a desktop's stand alone (ADR-0126).
-        if (app.phone) ensure((await header.textContent())?.includes(count), `the ${name} header does not count ${count}`)
+        ensure(!/\d/.test((await header.textContent()) ?? ""), `the ${name} header still has a count`)
       }
       ensure(!(await section(page, "Due").count()), "a Due section shows with no reminder passed")
       const cabin = await rowText(page, "Cabin packing list")
-      const review = await rowText(page, "Design review agenda")
-      if (app.phone) {
-        ensure(/Edited \d+:\d\d · 4 items/.test(cabin), `the pinned row's detail reads “${cabin}”`)
-        ensure(cabin.includes("Pinned"), "the pinned row has no PINNED tag")
-        // The checklist's own words never show in a phone's row: it carries no snippet.
-        ensure(!cabin.includes("Board games"), "the row shows its snippet")
-        ensure(!(await notesList(page).locator('[data-slot="list-row-detail"]').count()), "a row has a snippet line")
-        ensure(/Edited \d+:\d\d · 1 linked/.test(review) && review.includes("#work"), `the agenda's row reads “${review}”`)
-      } else {
-        // A desktop's row is the title and when, then the note's first words.
-        ensure(/\d+:\d\d/.test(cabin) && !/Edited/.test(cabin), `the pinned row reads “${cabin}”`)
-        ensure(cabin.replace(/Cabin packing list|, Green|\d+:\d\d/g, "").trim().length > 3, `the pinned row has none of the note's words: “${cabin}”`)
-      }
+      // A row is the title and when, then the note's first words, at every size.
+      ensure(/\d+:\d\d/.test(cabin) && !/Edited/.test(cabin), `the pinned row reads “${cabin}”`)
+      ensure(cabin.replace(/Cabin packing list|, Green|\d+:\d\d/g, "").trim().length > 3, `the pinned row has none of the note's words: “${cabin}”`)
       // A note's color is its row's square, and never a tint behind the open note.
       ensure((await notesList(page).locator('[data-role="note-swatch"].bg-swatch-05').count()) === 1, "the green note has no green square")
       ensure(!(await page.locator('[style*="--c-note-card"]').count()), "a note's color still tints a surface")
@@ -232,7 +228,7 @@ export const scenes = [
     },
   },
   {
-    // Cards (brief N1): tiles with the swatch's top edge, in 2, 3 and 4 columns; the list has the room until a note opens.
+    // Cards (brief N1): even tiles with the time and one mark at the foot, in 2, 3 and 4 columns; the list has the room until a note opens.
     name: "notes-cards",
     sizes: ["desktop", "phone", "medium"],
     sean: { kind: "undrawn", area: "notes", screen: "cards" },
@@ -243,13 +239,17 @@ export const scenes = [
       const box = await grid.boundingBox()
       const tile = await grid.locator('[data-slot="tile"]').first().boundingBox()
       const columns = { phone: 2, medium: 3, desktop: 4 }[app.size]
-      ensure(Math.abs(tile.width - (box.width - (columns - 1) * 16) / columns) < 2, `the cards are ${Math.round(tile.width)} wide in ${Math.round(box.width)}: not ${columns} columns`)
+      ensure(Math.abs(tile.width - (box.width - (columns - 1) * 12) / columns) < 2, `the cards are ${Math.round(tile.width)} wide in ${Math.round(box.width)}: not ${columns} columns`)
       ensure((await page.locator('[data-slot="tile"]').count()) === 4, "not every note is a card")
-      ensure((await page.locator('[data-slot="tile"]').filter({ hasText: "Edited" }).count()) === 4, "a card has no Edited foot")
+      const feet = await page.locator(".note-card-foot").allTextContents()
+      ensure(feet.length === 4 && feet.every((t) => t.trim() && !/Edited/.test(t)), `the cards' feet read ${feet.join(" | ")}`)
+      ensure(await page.locator(".note-card-foot").getByRole("img", { name: "Pinned" }).count(), "the pinned card has no pin")
+      const heights = await grid.locator('[data-slot="tile"]').evaluateAll((els) => els.slice(0, 2).map((el) => Math.round(el.getBoundingClientRect().height)))
+      ensure(heights.every((h) => h === heights[0]), `two cards side by side are ${heights.join(" and ")} tall`)
     },
   },
   {
-    // The map (brief N1): notes as small squares, links as hairlines, the toolbar bottom right.
+    // The map (brief N1): rounded tiles, links as hairlines, what shows as chips at the top, the zoom bottom right (canvas 102, 127).
     name: "notes-map",
     sizes: ["desktop", "phone", "medium"],
     sean: { kind: "undrawn", area: "notes", screen: "map" },
@@ -257,24 +257,26 @@ export const scenes = [
     assert: async (app) => {
       const { page } = app
       const tools = page.getByRole("toolbar", { name: "Map" })
-      for (const name of ["Zoom in", "Zoom out", "Fit", "Unlinked notes"]) ensure(await tools.getByRole("button", { name, exact: true }).count(), `the map's toolbar has no ${name}`)
+      for (const name of ["Zoom in", "Zoom out", "Show everything"]) ensure(await tools.getByRole("button", { name, exact: true }).count(), `the map's toolbar has no ${name}`)
       ensure((await page.locator('[data-node][tabindex="0"]').count()) === 1, "the map is not one Tab stop")
-      ensure(!(await page.locator('[data-node] circle').count()), "the map still draws round nodes")
+      const round = await page.locator('[data-node]').evaluateAll((els) => els.map((el) => { const q = el.querySelector("[data-role]"); return [el.getAttribute("data-kind"), Number(q.getAttribute("rx")) * 2 === Number(q.getAttribute("width"))] }))
+      ensure(round.every(([kind, is]) => is === (kind === "contact")), "a person is not round, or something else is")
     },
   },
   {
     // The map's keys and its selection (brief N1): arrows walk along links, Enter opens, and the open note is
-    // an outline on the soft fill, never a solid square. Unlinked notes go and come back from the toolbar.
+    // an outline on the soft fill, never a solid square. Notes with no links go and come back from their chip.
     name: "notes-map-keys",
+    scenario: "notes-loose",
     run: async (app) => {
       const { page } = app
       await notesView(app, "Map")
       // Off, the note with no links leaves the map; on, it is back.
-      const unlinked = page.getByRole("toolbar", { name: "Map" }).getByRole("button", { name: "Unlinked notes", exact: true })
+      const unlinked = page.getByRole("button", { name: /^Notes with no links/ })
       const all = await page.locator('[data-kind="note"]').count()
       ensure((await unlinked.getAttribute("aria-pressed")) === "true", "Unlinked notes is not on to start with")
       await press(app, unlinked)
-      ensure((await unlinked.getAttribute("aria-pressed")) === "false" && (await page.locator('[data-kind="note"]').count()) <= all, "Unlinked notes did not turn off")
+      ensure((await unlinked.getAttribute("aria-pressed")) === "false" && (await page.locator('[data-kind="note"]').count()) === all - 1, "Unlinked notes did not turn off")
       await press(app, unlinked)
       ensure((await page.locator('[data-kind="note"]').count()) === all, "Unlinked notes did not bring every note back")
       // From the agenda, an arrow goes to a square it links to.
@@ -301,8 +303,7 @@ export const scenes = [
       const picked = page.locator("[data-node][data-selected]")
       ensure((await picked.count()) === 1, "the open note is not selected on the map")
       const outline = picked.locator('[data-role="selection"]')
-      ensure((await outline.getAttribute("fill")) === "none" && (await outline.getAttribute("stroke")) === "var(--primary-fill)", "the selection is not a primary outline")
-      ensure((await picked.locator('[data-role="square"]').getAttribute("fill")) === "var(--primary-soft)", "the selected square is not on the soft fill")
+      ensure((await outline.getAttribute("fill")) === "var(--primary-soft)" && (await outline.getAttribute("stroke")) === "var(--primary-fill)", "the selection is not a primary outline on the soft fill")
       ensure(!(await page.locator('[data-node] [fill="var(--primary-fill)"]').count()), "a square on the map is solid primary")
     },
   },
@@ -316,11 +317,11 @@ export const scenes = [
       const first = notesList(page).getByRole("region").first()
       ensure((await first.getAttribute("aria-label")) === "Due", "Due is not the first section")
       const gifts = await rowText(page, "Gift ideas for Marcus")
-      ensure(gifts.includes(app.phone ? "Due" : "Gift ideas"), `the due note's row reads “${gifts}”`)
+      ensure(gifts.includes("Gift ideas"), `the due note's row reads “${gifts}”`)
     },
   },
   {
-    // A tag narrows the open folder (brief X1, N1): the overline reads NOTES // #TAG // NN.
+    // A tag narrows the open folder (brief X1, N1): the head names it beside the place.
     name: "notes-tag",
     run: async (app) => {
       await area(app, "Notes")
@@ -329,7 +330,7 @@ export const scenes = [
     assert: async (app) => {
       const { page } = app
       const says = await headSays(page)
-      ensure((app.phone ? /Notes · #work · 1/i : /^All notes · #work$/).test(says), `the head reads “${says}”`)
+      ensure((app.phone ? /^Notes · #work$/ : /^All notes · #work$/).test(says), `the head reads “${says}”`)
       ensure((await notesList(page).getByRole("listitem").count()) === 1, "the tag did not narrow the list to its note")
     },
   },
@@ -365,12 +366,12 @@ export const scenes = [
     },
   },
   {
-    // Nothing yet (brief 5.2): NOTES // 00 with IMPORT.
+    // Nothing yet (brief 5.2): No notes yet, with Import.
     name: "notes-empty",
     scenario: "notes-empty",
     run: (app) => area(app, "Notes"),
     assert: async ({ page }) => {
-      ensure(await page.getByText("No notes yet.").isVisible(), "the empty list does not say “No notes yet.”")
+      ensure(await page.getByText("No notes yet").isVisible(), "the empty list does not say “No notes yet”")
       ensure(await page.getByRole("button", { name: "Import", exact: true }).isVisible(), "the empty list has no Import")
     },
   },
@@ -433,8 +434,9 @@ export const scenes = [
     run: (app) => note(app, /Cabin packing list/),
     assert: async (app) => {
       const { page } = app
-      const overline = (await page.locator('[data-role="note-overline"]').textContent()) ?? ""
-      ensure((app.phone ? /^Note · Edited \d+:\d\d$/ : /^All notes \/ Cabin packing list · edited \d+:\d\d$/).test(overline), `the overline reads “${overline}”`)
+      const overline = (await page.locator('[data-role="note-overline"]').allTextContents()).join("")
+      // A phone says nothing over an ordinary note: when it changed is in the list (canvas 95).
+      ensure((app.phone ? /^$/ : /^All notes \/ Cabin packing list · edited \d+:\d\d$/).test(overline), `the overline reads “${overline}”`)
       ensure((await titleField(page).inputValue()) === "Cabin packing list", "the title is not its own field")
       const size = await titleField(page).evaluate((el) => getComputedStyle(el).fontSize)
       ensure(size === (app.phone ? "20px" : "24px"), `the title is ${size}, not the drawn size`)
@@ -451,13 +453,15 @@ export const scenes = [
       ensure((await page.getByRole("group", { name: "Reminder, links and tags" }).textContent()).includes("Cabin weekend"), "the link chip is missing")
       if (app.phone) {
         ensure(await button(page, "Note actions").isVisible(), "the top bar has no More")
-        ensure(await button(page, "Add line").isVisible(), "the drawn add button is missing")
+        ensure(await button(page, "Write").isVisible(), "the drawn Write button is missing")
+        const tools = page.getByRole("group", { name: "Add to the note" })
+        for (const name of ["Add a checklist item", "Add image", "Sketch", "Share"]) ensure(await tools.getByRole("button", { name, exact: true }).isVisible(), `the row under the note has no ${name}`)
         ensure(!(await formatting(page).isVisible()), "the format bar shows while nothing is being written")
       } else {
         for (const name of ["Share", "Lock note", "Pin", "Remind me", "Color: Green", "Note actions"]) ensure(await noteToolbar(page).getByRole("button", { name, exact: true }).count(), `the note's toolbar has no ${name}`)
         ensure((await noteToolbar(page).locator('[tabindex="0"]').count()) === 1, "the note's toolbar is not one Tab stop")
         ensure(await formatting(page).isVisible(), "the format bar is not docked on a desktop")
-        ensure(!(await button(page, "Add line").count()), "a desktop shows the phone's add button")
+        ensure(!(await button(page, "Write").count()), "a desktop shows the phone's Write button")
       }
     },
   },
@@ -643,7 +647,8 @@ export const scenes = [
       if (app.phone) {
         ensure(!(await formatting(page).isVisible()), "the phone's format bar shows before anything is being written")
         await writeIn(app)
-        ensure(!(await button(page, "Add line").count()), "the add button stays while the format bar shows")
+        ensure(!(await button(page, "Write").count()), "Write stays while the format bar shows")
+        ensure(await button(page, "Done").isVisible(), "there is no Done while writing")
       }
       const names = ["Heading", "Bold", "Italic", "Link", "Bulleted list", "Numbered list", "Checklist", "Quote", "Code", "Link to a note", "Add image", "Scan a document", "Sketch"]
       const bar = await formatBar(app, page, names)
@@ -681,7 +686,7 @@ export const scenes = [
     assert: async (app) => {
       const form = lockForm(app.page)
       ensure((await form.innerText()).includes("One passphrase opens every locked note, on all your devices."), "the form does not say what the passphrase does")
-      ensure(await form.getByText("Forget it and locked notes can't be opened. Nobody can reset it.").isVisible(), "the warning is not shown")
+      ensure(await form.getByText("Nobody can reset it. If you forget it, locked notes stay locked.").isVisible(), "the warning is not shown")
       for (const f of ["Passphrase", "Again", "Hint (optional)"]) ensure(await form.getByLabel(f, { exact: true }).count(), `the form has no ${f} field`)
       ensure(await formPrimary(form, "Set passphrase").isEnabled(), "SET PASSPHRASE is off before anything is typed")
       const box = await form.boundingBox()
@@ -696,12 +701,12 @@ export const scenes = [
       await noteAction(app, "Lock note")
       const form = lockForm(page)
       await ensureMarks(app, form, formPrimary(form, "Set passphrase"), form.getByLabel("Passphrase", { exact: true }), "Enter a passphrase.")
-      ensure(await form.getByText("Type it again.").isVisible(), "the second passphrase is not marked too")
+      ensure(await form.getByText("Type it again.", { exact: true }).isVisible(), "the second passphrase is not marked too")
       await form.getByLabel("Passphrase", { exact: true }).fill(PASSPHRASE)
       await form.getByLabel("Again", { exact: true }).fill("lake house")
       await app.settle()
-      ensure(await form.getByText("Doesn't match yet.").isVisible(), "two passphrases that differ do not say so")
-      await ensureMarks(app, form, formPrimary(form, "Set passphrase"), form.getByLabel("Again", { exact: true }), "Doesn't match yet.")
+      ensure(await form.getByText("These don't match. Type it again.").isVisible(), "two passphrases that differ do not say so")
+      await ensureMarks(app, form, formPrimary(form, "Set passphrase"), form.getByLabel("Again", { exact: true }), "These don't match. Type it again.")
       await form.getByLabel("Again", { exact: true }).fill(PASSPHRASE)
       await form.getByLabel("Hint (optional)", { exact: true }).fill(HINT)
       await press(app, formPrimary(form, "Set passphrase"))
@@ -723,16 +728,21 @@ export const scenes = [
     run: async (app) => {
       await note(app, /Cabin packing list/)
       await lockedNote(app.page).waitFor()
+      // A phone that holds the identity offers it first (canvas 99).
+      if (app.phone) {
+        ensure(!(await lockedNote(app.page).getByLabel("Passphrase", { exact: true }).count()), "the phone asks for the passphrase before the identity")
+        ensure(await button(app.page, "Use the passphrase").isVisible(), "the passphrase is not one press away")
+      }
       await app.page.evaluate(() => document.activeElement?.blur())
     },
     assert: async (app) => {
       const panel = lockedNote(app.page)
       ensure((await panel.innerText()).includes("This note is locked."), "the locked note does not say so")
-      ensure(await panel.getByRole("button", { name: "Show hint", exact: true }).isVisible(), "SHOW HINT is not beside the field")
       ensure(!(await panel.getByText(HINT).count()), "the hint shows before it is asked for")
-      ensure(await panel.getByRole("button", { name: "Unlock", exact: true }).isEnabled(), "UNLOCK is off with no passphrase")
+      if (!app.phone) ensure(await panel.getByRole("button", { name: "Show hint", exact: true }).isVisible(), "SHOW HINT is not beside the field")
+      if (!app.phone) ensure(await panel.getByRole("button", { name: "Unlock", exact: true }).isEnabled(), "UNLOCK is off with no passphrase")
       ensure(await panel.getByRole("button", { name: "Unlock with your identity", exact: true }).isVisible(), "UNLOCK WITH YOUR IDENTITY is not offered on a device that holds the identity")
-      ensure(/Locked/i.test(await app.page.locator('[data-role="note-overline"]').textContent()), "the overline does not end LOCKED")
+      if (!app.phone) ensure(/Locked/i.test(await app.page.locator('[data-role="note-overline"]').textContent()), "the header does not say Locked")
     },
   },
   {
@@ -743,13 +753,14 @@ export const scenes = [
       const { page } = app
       await note(app, /Cabin packing list/)
       const panel = lockedNote(page)
+      await byPassphrase(app)
       await press(app, panel.getByRole("button", { name: "Show hint", exact: true }))
       ensure(await panel.getByText(`Hint: ${HINT}`).isVisible(), "the hint does not show under the field")
       ensure(!(await panel.getByRole("button", { name: "Show hint", exact: true }).count()), "SHOW HINT stays once the hint shows")
       await ensureMarks(app, panel, panel.getByRole("button", { name: "Unlock", exact: true }), panel.getByLabel("Passphrase", { exact: true }), "Enter the passphrase.")
       await panel.getByLabel("Passphrase", { exact: true }).fill("lake house")
       await press(app, panel.getByRole("button", { name: "Unlock", exact: true }))
-      await panel.getByText("That isn't the passphrase.").waitFor()
+      await panel.getByText(`That isn't it. Your hint: ${HINT}`).waitFor()
       await panel.getByLabel("Passphrase", { exact: true }).fill(PASSPHRASE)
       await page.keyboard.press("Enter")
       await noteText(page).waitFor()
@@ -763,6 +774,7 @@ export const scenes = [
     run: async (app) => {
       const { page } = app
       await note(app, /Cabin packing list/)
+      await byPassphrase(app)
       await lockedNote(page).getByLabel("Passphrase", { exact: true }).fill(PASSPHRASE)
       await page.keyboard.press("Enter")
       await noteText(page).waitFor()
@@ -776,7 +788,7 @@ export const scenes = [
       await noteAction(app, "Remove lock")
       await press(app, page.getByRole("dialog", { name: "Remove the lock?" }).getByRole("button", { name: "Remove", exact: true }))
       await toastSaying(page, "Removed the lock from Cabin packing list").waitFor()
-      ensure(!/Locked/i.test(await page.locator('[data-role="note-overline"]').textContent()), "the note still says it is locked")
+      ensure(!/Locked/i.test((await page.locator('[data-role="note-overline"]').allTextContents()).join("")), "the note still says it is locked")
     },
   },
   {
@@ -876,11 +888,12 @@ export const scenes = [
     },
     assert: async (app) => {
       const overline = (await app.page.locator('[data-role="note-overline"]').textContent()) ?? ""
-      ensure(/· Shared · You can edit$/.test(overline), `the overline reads ${overline}`)
+      ensure(/(^|· )Shared · You can edit$/.test(overline), `the overline reads ${overline}`)
       await press(app, button(app.page, "Note actions"))
       ensure(await moreRow(app, "Keep as my own note").count(), "a guest's note has no Keep as my own note")
       for (const row of ["Share…", "Lock note"]) ensure(!(await moreRow(app, row).count()), `a guest's note offers ${row}`)
       await leaveLayer(app)
+      if (app.phone) ensure(!(await button(app.page, "Share").count()), "a guest's note offers Share")
     },
   },
   {
@@ -1142,7 +1155,7 @@ export const scenes = [
     },
   },
   {
-    // The phone's add button (Mobile / 15): a checklist note grows by an item, with the cursor in it; while
+    // The phone's Write (canvas 95, 96): a checklist note grows by an item, with the cursor in it; while
     // you write, the format bar takes the bottom row's place.
     name: "notes-add-line",
     sizes: ["phone"],
@@ -1150,17 +1163,38 @@ export const scenes = [
     run: async (app) => {
       const { page } = app
       await note(app, /Cabin packing list/)
-      await press(app, button(page, "Add line"))
+      await press(app, button(page, "Write"))
       ensure((await noteText(page).getByRole("checkbox").count()) === 5, "the add button did not add a checklist item")
       ensure(await page.evaluate(() => !!document.activeElement?.closest(".ProseMirror")), "the cursor is not in the new item")
       await page.keyboard.type("Headlamps")
       await app.settle()
       ensure(await checkbox(page, "Headlamps").count(), "the new item does not hold what was typed")
       ensure(await formatting(page).isVisible(), "the format bar does not show while writing")
-      ensure(!(await button(page, "Add line").count()), "the add button stays while writing")
+      ensure(!(await button(page, "Write").count()), "Write stays while writing")
+      // Done ends the writing and brings the row back; then the same item is written on for the picture.
+      await press(app, button(page, "Done"))
+      ensure(await button(page, "Write").isVisible(), "Done did not end the writing")
+      ensure(await button(page, "Note actions").isVisible(), "Done left the note without More")
+      await noteText(page).locator("li p").last().click()
+      await app.settle()
       // The bar came up under the finger that pressed the add button: no tooltip from it in the picture.
       await page.mouse.move(0, 0)
       await page.locator('[data-slot="tooltip-content"]').waitFor({ state: "detached" })
+    },
+  },
+  {
+    // The checklist tool under a phone's note (canvas 95): a note that holds no checklist gets one, with the cursor in it.
+    name: "notes-add-check",
+    sizes: ["phone"],
+    run: async (app) => {
+      const { page } = app
+      await note(app, /Icon axis ideas/)
+      await press(app, button(page, "Add a checklist item"))
+      ensure((await noteText(page).getByRole("checkbox").count()) === 1, "the note did not get one checklist item")
+      await page.keyboard.type("Ask about 48 px")
+      await app.settle()
+      ensure(await checkbox(page, "Ask about 48 px").count(), "the new item does not hold what was typed")
+      await page.mouse.move(0, 0)
     },
   },
   {
@@ -1221,7 +1255,7 @@ export const scenes = [
       ensure(await titleField(page).evaluate((el) => el.readOnly), "the title of a note shared for reading can be changed")
       ensure((await noteText(page).getAttribute("contenteditable")) === "false", "the text of a note shared for reading can be changed")
       ensure(/Shared · You can read/.test(await page.locator('[data-role="note-overline"]').textContent()), "the overline does not say it is shared for reading")
-      if (app.phone) ensure(!(await button(page, "Add line").count()), "a note shared for reading has the add button")
+      if (app.phone) ensure(!(await button(page, "Write").count()), "a note shared for reading has Write")
     },
   },
   {
@@ -1531,8 +1565,9 @@ export const scenes = [
     assert: async (app) => {
       const { page } = app
       const list = await groups(app)
-      ensure((await oneCurrent(list, "Notes' folders")) === "All notes", "All notes is not the current place")
-      for (const row of ["Pinned", "Archive", "New smart folder", "Open a shared note…"]) ensure(await list.getByRole("button", { name: row, exact: true }).count(), `${row} is not in Notes' folders`)
+      ensure((await oneCurrent(list, "Notes' folders")).startsWith("All notes"), "All notes is not the current place")
+      ensure(await list.getByRole("button", { name: /^Pinned, 1 note$/ }).count(), "Pinned does not say how many notes it holds")
+      for (const row of ["Archive", "New smart folder", "Open a shared note…"]) ensure(await list.getByRole("button", { name: row, exact: true }).count(), `${row} is not in Notes' folders`)
       ensure(!(await list.locator('[role="checkbox"][aria-current]').count()), "a tag says it is the current place: it is a filter")
       // The phone's sheet ends with how the notes are drawn; elsewhere the page head keeps that choice.
       const view = list.getByRole("radiogroup", { name: "View" })

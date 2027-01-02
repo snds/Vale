@@ -917,6 +917,7 @@ async fn outlook_calendars_and_contacts() {
         org: Some("Contoso".into()),
         title: None,
         note: None,
+        addresses: None,
         birthday: Some("1988-02-29".into()),
         labels: None,
     };

@@ -34,7 +34,7 @@ export const area = async (app, name) => {
 /** The page head as the switcher: the way to a section's groups wherever the sidebar does not list them (a phone, medium width, beside the rail). */
 export const switcher = (page) => page.locator('[data-slot="page-head-switcher"]:visible')
 /** The layer the page head opens: a sheet on a phone, a popover at medium width. */
-export const switcherLayer = (page) => page.getByRole("dialog", { name: /^(Mail|Folders|Calendars?|Groups)$/ })
+export const switcherLayer = (page) => page.getByRole("dialog", { name: /^(Mail|Calendars?|Contacts|Notes|Folders|Groups)$/ })
 
 /**
  * A section's second level (ADR-0084): its nav list. The sidebar where it shows the groups; otherwise
@@ -94,7 +94,7 @@ export const headTitle = async (page) => {
 /** What the list's head says, as "Inbox · All accounts": the page head's title and overline on a phone, the column's own header on a desktop (ADR-0123). */
 export const headSays = async (page) => {
   const column = page.locator(FIRST_HEAD).first()
-  const sub = (await column.count()) ? column.locator('[data-slot="column-head-sub"]') : page.locator('[data-slot="page-head-overline"]:visible').first()
+  const sub = (await column.count()) ? column.locator('[data-slot="column-head-sub"]') : page.locator('[data-slot="page-head-overline"]:visible, [data-slot="page-head-meta"]:visible').first()
   return [await headTitle(page), (await sub.count()) ? (await sub.innerText()).trim() : null].filter(Boolean).join(" · ")
 }
 /** Where a desktop says what is live: the end of the title row, or of a column's own header where the screen has no title row (ADR-0123). */

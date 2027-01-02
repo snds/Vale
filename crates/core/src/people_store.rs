@@ -365,6 +365,7 @@ mod tests {
             org: org.map(String::from),
             title: None,
             note: None,
+            addresses: None,
             birthday: None,
             labels: Some(labels.iter().map(|l| l.to_string()).collect()),
         }

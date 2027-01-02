@@ -12,7 +12,7 @@ export interface Pt {
 }
 
 /** How far apart linked nodes like to sit, in map units. */
-const SPACING = 70
+const SPACING = 110
 /** The pull toward the middle: enough to keep separate clusters close, not so much that they overlap. */
 const GRAVITY = 0.15
 

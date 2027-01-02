@@ -2,9 +2,9 @@ import type { NotesPlace } from "@/app/places"
 import { useNavPicked } from "@/app/places"
 import { FirstGroup } from "@/app/section-switcher"
 import { useUi } from "@/app/ui-store"
-import { FieldRow, FilterChip, FilterChipGroup, IconButton, NavItem, NavSection, SectionHeader } from "@unicron/ui"
-import { useNoteAction, useNotesPrefs } from "@/core/queries"
-import type { NotesPrefs } from "@/core/types"
+import { IconButton, NavItem, NavSection, SectionHeader, SegmentedToggle, SegmentedToggleItem } from "@unicron/ui"
+import { useNoteAction, useNotes, useNotesPrefs } from "@/core/queries"
+import type { NotesPrefs, NoteSummary } from "@/core/types"
 
 import { openNoteFolderEditor } from "./open-note-folder"
 import { openSharedNote } from "./open-shared-note"
@@ -26,14 +26,20 @@ export function NotesNav({ more = false }: { more?: boolean }) {
     useUi.getState().setNotesFolder(folder)
     picked()
   }
+  // One read of every note says how many each of the first places holds.
+  const { data: all } = useNotes({ search: null, tag: null, archived: false, folder: null })
+  const held = (has: (n: NoteSummary) => boolean = () => true) => {
+    const count = all?.filter(has).length ?? 0
+    return count ? { count, label: `${count} ${count === 1 ? "note" : "notes"}` } : undefined
+  }
   const is = (kind: NotesPlace["folder"]["kind"]) => !settings && place.folder.kind === kind
   return (
     <>
       <FirstGroup title="Folders">
-        <NavItem label="All notes" icon="notebook" current={is("all")} onClick={() => go({ kind: "all" })} />
-        <NavItem label="Pinned" icon="pin" current={is("pinned")} onClick={() => go({ kind: "pinned" })} />
-        <NavItem label="Shared with me" icon="user--multiple" current={is("shared")} onClick={() => go({ kind: "shared" })} />
-        <NavItem label="Locked" icon="locked" current={is("locked")} onClick={() => go({ kind: "locked" })} />
+        <NavItem label="All notes" icon="notebook" current={is("all")} mark={held()} onClick={() => go({ kind: "all" })} />
+        <NavItem label="Pinned" icon="pin" current={is("pinned")} mark={held((n) => n.pinned)} onClick={() => go({ kind: "pinned" })} />
+        <NavItem label="Shared with me" icon="user--multiple" current={is("shared")} mark={held((n) => n.share?.role === "guest" && !n.share.revoked)} onClick={() => go({ kind: "shared" })} />
+        <NavItem label="Locked" icon="locked" current={is("locked")} mark={held((n) => n.locked)} onClick={() => go({ kind: "locked" })} />
         <NavItem label="Archive" icon="archive" current={is("archive")} onClick={() => go({ kind: "archive" })} />
         <NavItem
           label="Open a shared note…"
@@ -99,35 +105,33 @@ export function NotesNav({ more = false }: { more?: boolean }) {
           ))}
         </NavSection>
       )}
-      {more && <NotesMore />}
+      {more && <NotesViews />}
     </>
   )
 }
 
-/** The phone sheet's last group (brief X1): the notes as a list, as cards, or as the map of their links. */
-function NotesMore() {
+/** The phone sheet's last group (canvas 94): the notes as a list, as cards, or as the map of their links. */
+function NotesViews() {
   const { data: prefs } = useNotesPrefs()
   const picked = useNavPicked()
   const setPrefs = useNoteAction((c, change: Partial<NotesPrefs>) => c.setNotesPrefs({ sortChecked: true, ...prefs, ...change }))
   const view: View = prefs?.graph ? "map" : prefs?.grid ? "cards" : "list"
   return (
-    <section className="flex flex-col gap-2">
-      <SectionHeader title="More" level={3} />
-      <FieldRow size="stacked" rule="none" label="View">
-        <FilterChipGroup
-          label="View"
-          value={view}
-          onValueChange={(v) => {
-            // The map keeps the choice between list and cards underneath it.
-            setPrefs.mutate(v === "map" ? { graph: true } : { graph: false, grid: v === "cards" })
-            picked()
-          }}
-        >
-          <FilterChip value="list">List</FilterChip>
-          <FilterChip value="cards">Cards</FilterChip>
-          <FilterChip value="map">Map</FilterChip>
-        </FilterChipGroup>
-      </FieldRow>
+    <section className="notes-views">
+      <SectionHeader title="View" level={3} />
+      <SegmentedToggle
+        aria-label="View"
+        value={view}
+        onValueChange={(v) => {
+          // The map keeps the choice between list and cards underneath it.
+          setPrefs.mutate(v === "map" ? { graph: true } : { graph: false, grid: v === "cards" })
+          picked()
+        }}
+      >
+        <SegmentedToggleItem value="list">List</SegmentedToggleItem>
+        <SegmentedToggleItem value="cards">Cards</SegmentedToggleItem>
+        <SegmentedToggleItem value="map">Map</SegmentedToggleItem>
+      </SegmentedToggle>
     </section>
   )
 }

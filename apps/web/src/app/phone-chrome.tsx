@@ -44,6 +44,8 @@ export function PhoneTopRow({ active, settingsOpen, searchOpen, onSettings, onCl
   const accountStep = useAccountStep((s) => s.step.kind)
   const inTeam = useUi((s) => s.mailTab === "team") && active.id === "mail"
   const inTasks = useUi((s) => s.calendarPlace === "tasks") && active.id === "calendar"
+  // Duplicates and Recently deleted tidy up what is there, so nothing new starts from them (ADR-0139).
+  const tidying = useUi((s) => s.contactsPlace.kind === "duplicates" || s.contactsPlace.kind === "deleted") && active.id === "contacts"
   if (frame.detailOpen || settingsOpen) {
     const back = frame.back?.onBack ?? (settingsOpen ? onCloseSettings : undefined)
     const words = settingsOpen ? (!frame.detailOpen ? active.label : accountStep === "list" ? "Settings" : "Accounts") : frame.detailOpen ? pushed?.back : undefined
@@ -81,7 +83,7 @@ export function PhoneTopRow({ active, settingsOpen, searchOpen, onSettings, onCl
       actions={
         <>
           {/* Team starts from a link someone sent, so its button opens one (ADR-0136). */}
-          {inTeam ? <FloatButton label="Open a link" icon="link" onClick={openTeamLinkForm} /> : inTasks ? <FloatButton label="New task" icon="add" onClick={openTaskForm} /> : <QuickCreateButton section={active} onCreate={onCreate} handlers={handlers} />}
+          {inTeam ? <FloatButton label="Open a link" icon="link" onClick={openTeamLinkForm} /> : inTasks ? <FloatButton label="New task" icon="add" onClick={openTaskForm} /> : tidying ? null : <QuickCreateButton section={active} onCreate={onCreate} handlers={handlers} />}
           <FloatButton label="Settings" avatar={{ initials: initials({ name, email: name }) }} mark={mark} onClick={onSettings} />
         </>
       }

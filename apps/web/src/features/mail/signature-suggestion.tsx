@@ -62,6 +62,6 @@ async function review(s: ContactSuggestion) {
   const c = await (await getCoreClient()).getContact(s.contactId)
   openContactEditor({
     contactId: c.id,
-    initial: { bookId: c.bookId, fullName: c.fullName, org: card.org ?? c.org, title: card.title ?? c.title, emails: card.emails, phones: card.phones, birthday: c.birthday, note: c.note, labels: c.labels },
+    initial: { bookId: c.bookId, fullName: c.fullName, org: card.org ?? c.org, title: card.title ?? c.title, emails: card.emails, phones: card.phones, addresses: c.addresses, birthday: c.birthday, note: c.note, labels: c.labels },
   })
 }

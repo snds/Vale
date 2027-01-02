@@ -65,6 +65,10 @@ export const contacts: DemoScenarios = {
       const photo = portrait()
       if (photo) Object.assign(input, { photo })
     }),
+  /** Two favorites, one of them with a label of her own too. */
+  "contacts-favorites": (demo) => {
+    for (const name of ["Ana Duarte", "Marcus Lee"]) changeCard(demo, name, (input) => (input.labels = [...(input.labels ?? []), "Favorites"]))
+  },
   /** The Work address book is read-only (a shared or a subscribed book): its cards can't be edited or deleted. */
   "contacts-readonly": ({ wrap }) => {
     wrap("listCollections", (original) => async (kind) => (await original(kind)).map((b) => (b.id === "book-work" ? { ...b, writable: false } : b)))

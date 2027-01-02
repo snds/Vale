@@ -24,6 +24,13 @@ CREATE TABLE contacts_trash (
 CREATE INDEX contacts_trash_at ON contacts_trash (deleted_at);
 "#;
 
+/// Schema v25: cards someone said are not the same person, as pairs of UIDs (the smaller first).
+pub(crate) const MIGRATE_V25: &str = "CREATE TABLE contacts_apart (
+  a TEXT NOT NULL,
+  b TEXT NOT NULL,
+  PRIMARY KEY (a, b)
+) WITHOUT ROWID;";
+
 /// How long a deleted contact can be restored.
 const KEEP_DELETED: i64 = 30 * 24 * 3600;
 
@@ -100,6 +107,42 @@ impl Store {
             out.push(DeletedContact { id, book_id, full_name, emails, deleted_at });
         }
         Ok(out)
+    }
+
+    /// Says that these cards are different people, so they stop counting as
+    /// duplicates of each other; `apart: false` takes it back. Kept by UID, so
+    /// a sync that brings a card in again does not ask again.
+    pub fn set_contacts_apart(&self, ids: &[String], apart: bool) -> Result<()> {
+        let mut uids = Vec::new();
+        for id in ids {
+            uids.push(self.contact_uid(id)?);
+        }
+        let tx = self.db.unchecked_transaction()?;
+        for (i, x) in uids.iter().enumerate() {
+            for y in &uids[i + 1..] {
+                let (a, b) = if x <= y { (x, y) } else { (y, x) };
+                let sql = if apart { "INSERT OR IGNORE INTO contacts_apart (a, b) VALUES (?1, ?2)" } else { "DELETE FROM contacts_apart WHERE a = ?1 AND b = ?2" };
+                self.db.execute(sql, params![a, b])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn contact_uid(&self, id: &str) -> Result<String> {
+        self.db
+            .query_row("SELECT uid FROM contacts WHERE id = ?1 AND state != 'deleted'", [id], |r| r.get(0))
+            .optional()?
+            .ok_or_else(|| Error::NotFound("that contact was deleted".into()))
+    }
+
+    /// The pairs of contact ids said to be different people.
+    pub(crate) fn contacts_apart(&self) -> Result<std::collections::HashSet<(String, String)>> {
+        let mut st = self.db.prepare(
+            "SELECT x.id, y.id FROM contacts_apart p JOIN contacts x ON x.uid = p.a JOIN contacts y ON y.uid = p.b
+             UNION SELECT y.id, x.id FROM contacts_apart p JOIN contacts x ON x.uid = p.a JOIN contacts y ON y.uid = p.b",
+        )?;
+        Ok(st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Puts a deleted contact back, with its UID (so note links find it
@@ -228,6 +271,7 @@ impl Store {
             org: c.summary.org,
             title: c.title,
             note: None,
+            addresses: None,
             birthday: None,
             labels: None,
         };
@@ -370,6 +414,7 @@ mod tests {
             org: None,
             title: None,
             note: None,
+            addresses: None,
             birthday: None,
             labels: labels.map(|l| l.into_iter().map(String::from).collect()),
         }
@@ -389,6 +434,7 @@ mod tests {
             org: None,
             title: None,
             note: None,
+            addresses: None,
             birthday: None,
             labels: None,
             photo: photo.map(String::from),

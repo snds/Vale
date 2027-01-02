@@ -35,8 +35,8 @@ export interface MailPlace {
 /** Calendar: the calendar itself, in the range this device shows (`view-prefs.ts`); or one of its two tools. */
 export type CalendarPlace = "calendar" | "tasks" | "booking"
 
-/** Contacts: everyone, a label, a smart group, or one of the clean-up tools. */
-export type ContactsPlace = { kind: "all" } | { kind: "label"; name: string } | { kind: "group"; id: string } | { kind: "duplicates" } | { kind: "deleted" }
+/** Contacts: everyone, your favorites, a label, a smart group, or one of the clean-up tools. */
+export type ContactsPlace = { kind: "all" } | { kind: "favorites" } | { kind: "label"; name: string } | { kind: "group"; id: string } | { kind: "duplicates" } | { kind: "deleted" }
 
 /** Notes: a folder, narrowed by one tag. How they are drawn (list, cards, map) is the core's `NotesPrefs`. */
 export interface NotesPlace {
