@@ -2,6 +2,7 @@
 
 - **Status:** Accepted for the build. It builds on one recorded proposal for Sean, DC7 (sets join the calendars list; Tasks and Booking links are places), recorded in [ADR-0084](0084-places.md); the brief's pick stands until he answers (Q13).
 - **Date:** 2026-11-14
+- **Changed by:** [ADR-0137](0137-event-form-month-and-tasks.md): a task is planned with one press, its plan form is gone, and the menu-bar window lists today and tomorrow.
 - **Builds on:** [ADR-0021](0021-calendar-planning.md) (calendar sets), [ADR-0024](0024-interesting-calendars.md) (holidays and the moon, worked out on the device), [ADR-0028](0028-tasks-on-the-calendar.md) (tasks from notes), [ADR-0029](0029-travel-and-time-zones.md) (time to leave), [ADR-0039](0039-note-reminders.md) (a note's reminder), [ADR-0054](0054-menu-bar-calendar.md) (the menu-bar window), [ADR-0084](0084-places.md) (the calendars list, Tasks as a place, `openAddCalendars()`), [ADR-0086](0086-status.md) (toasts, `missed-reminders.ts`, `openMissed()`), [ADR-0087](0087-forms-and-questions.md) (the form layer, the leave guard), [ADR-0088](0088-date-parts.md) (the month grid, `DatePicker`, the swatches), [ADR-0098](0098-calendar-views.md) (`OccurrenceCard` in the views), [ADR-0099](0099-event.md) (the date field, quick add).
 - **Design:** briefs C5, X5, C6 and C8 of the undrawn-areas design. Figma draws none of these screens.
 

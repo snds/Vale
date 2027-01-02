@@ -2,7 +2,7 @@
 
 - **Status:** Accepted for the build. **Two choices are proposals for Sean,** cited from the undrawn-areas design: Q2 (an event opened from the Week or the Month on a desktop is a review dialog) and Q5 (quick add moves into the new event's title). Delete asks first, as DC10 says (recorded as a proposal in [ADR-0087](0087-forms-and-questions.md)).
 - **Date:** 2026-11-14
-- **Changed by:** [ADR-0125](0125-calendar.md): the review dialog and the detail column.
+- **Changed by:** [ADR-0125](0125-calendar.md): the review dialog and the detail column. [ADR-0137](0137-event-form-month-and-tasks.md): the form is one window of lines, and a phone's event is cards with Delete behind More.
 - **Builds on:** [ADR-0083](0083-shell.md) (the frame's columns, `usePushedChrome`), [ADR-0086](0086-status.md) (`lib/copy.ts`), [ADR-0087](0087-forms-and-questions.md) (the form layer, the leave guard, `useConfirm`), [ADR-0088](0088-date-parts.md) (`DatePicker`, `ZonePicker`, the swatches), [ADR-0089](0089-writing-parts.md) (the recipient field), [ADR-0098](0098-calendar-views.md) (the views and where an event opens).
 - **Design:** briefs C2, C3 and C4 of the undrawn-areas design, as Desktop / 07 (Calendar — Event), Mobile / 09 (Calendar — Event), Desktop / 08 and Mobile / 10 (Calendar — New event) draw them.
 

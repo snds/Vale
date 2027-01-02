@@ -34,7 +34,7 @@
   .mini-calendar {
     display: flex;
     flex-direction: column;
-    gap: calc(var(--spacing) * 6);
+    gap: calc(var(--spacing) * 4);
     box-sizing: border-box;
     width: 100%;
     max-width: var(--c-mini-calendar-width);
@@ -45,8 +45,23 @@
     color: var(--text-body);
     box-shadow: inset 0 0 0 var(--stroke-rule) var(--line-rule);
   }
-  .mini-calendar-day {
+  .mini-calendar-days {
+    display: flex;
     flex: 1 1 auto;
+    flex-direction: column;
+    gap: calc(var(--spacing) * 4);
+  }
+  /* New event and Open Vale stay in reach while a full day scrolls. */
+  .mini-calendar-foot {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--spacing) * 2);
+    margin-inline: calc(var(--spacing) * -2);
+    padding-block: calc(var(--spacing) * 2);
+    background: var(--surface-ground);
+    box-shadow: inset 0 var(--stroke-rule) 0 0 var(--line-rule);
   }
 }
 
@@ -306,47 +321,56 @@
   color: var(--text-label);
 }
 
-/* ── The desktop Month (features/calendar/month-grid.tsx; ADR-0098) ─────────
-   Six weeks of cells: the date at the top left (today on the accent), up to three compact events, then "+2 more". Days outside the month
-   are in secondary ink. */
+/* ── The desktop Month (features/calendar/month-grid.tsx; ADR-0137) ─────────
+   As many weeks as the month has, sharing the column's height: the date at the top left (today on the
+   accent), up to three events as a bar and a name, then "2 more". Weekends stand on the sunken ground;
+   the days around the month are in secondary ink. */
 @layer components {
   .month-cells {
-    display: grid;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
   }
   .month-cells-week {
     display: grid;
+    flex: 1;
     grid-template-columns: repeat(7, minmax(0, 1fr));
   }
+  .month-cells-head {
+    flex: none;
+  }
   .month-cells-head > * {
-    padding: calc(var(--spacing) * 2);
+    padding: calc(var(--spacing) * 2) calc(var(--spacing) * 2.5);
     color: var(--text-label);
     box-shadow: inset 0 calc(var(--stroke-rule) * -1) 0 0 var(--line-rule);
   }
   .month-cell {
     display: flex;
     flex-direction: column;
-    /* 4 apart, on the spacing scale: the date, then each compact event. */
-    gap: var(--spacing);
+    gap: calc(var(--spacing) * 0.5);
     min-width: 0;
     min-height: var(--c-month-cell-min);
-    padding: var(--spacing);
+    padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2);
     box-shadow:
       inset calc(var(--stroke-rule) * -1) 0 0 0 var(--line-rule),
       inset 0 calc(var(--stroke-rule) * -1) 0 0 var(--line-rule);
+    &[data-weekend] {
+      background: var(--surface-sunken);
+    }
+    &:last-child {
+      box-shadow: inset 0 calc(var(--stroke-rule) * -1) 0 0 var(--line-rule);
+    }
   }
   .month-cell-date {
+    display: grid;
     align-self: flex-start;
-    padding: 0 var(--spacing);
+    place-items: center;
+    min-width: calc(var(--spacing) * 6);
+    height: calc(var(--spacing) * 6);
+    margin-inline-start: calc(var(--spacing) * -1);
+    margin-bottom: calc(var(--spacing) * 0.5);
+    border-radius: var(--radius-round);
     font-variant-numeric: tabular-nums;
-  }
-  /* Beside an event panel the cells narrow: an event keeps its title and drops its time. */
-  .month-cells {
-    container-type: inline-size;
-  }
-  @container (max-width: 52rem) {
-    .month-cell [data-slot="calendar-event-time"] {
-      display: none;
-    }
   }
 }
 
@@ -361,10 +385,8 @@
   /* A day's height: 40 under a pointer, 48 under a finger. Its width is a seventh of the grid's. */
   --c-month-grid-cell: calc(var(--spacing) * 10);
   --c-month-grid-cell-touch: calc(var(--spacing) * 12);
-  /* The phone's Month: room for the swatch squares under the date. */
-  --c-month-grid-cell-month: calc(var(--spacing) * 12);
-  /* The menu-bar window. */
-  --c-month-grid-cell-compact: calc(var(--spacing) * 9);
+  /* The phone's Month: room for the dots under the date. */
+  --c-month-grid-cell-month: calc(var(--spacing) * 13.5);
   /* The "has events" square. */
   --c-month-grid-busy: var(--spacing);
 }
@@ -475,29 +497,52 @@
   .month-grid-day[data-block] .month-grid-busy {
     background: var(--primary-on-fill);
   }
-  .month-grid[data-variant="month"] .month-grid-day {
-    height: var(--c-month-grid-cell-month);
-    justify-content: flex-start;
-    padding-top: var(--spacing);
-  }
-  .month-grid[data-variant="month"] .month-grid-marks {
-    bottom: calc(var(--spacing) * 2);
-    align-items: center;
-    height: calc(var(--spacing) * 2);
-  }
-  .month-grid[data-variant="compact"] .month-grid-day {
-    height: var(--c-month-grid-cell-compact);
-  }
-  .month-grid[data-variant="compact"] .month-grid-marks {
-    bottom: calc(var(--spacing) * 0.5);
+  /* The phone's Month: today and the picked day are circles, with the dots under them. */
+  .month-grid[data-variant="month"] {
+    .month-grid-day,
+    .month-grid-day[data-block],
+    .month-grid-day[data-pick]:hover,
+    .month-grid-day[data-pick]:active {
+      height: var(--c-month-grid-cell-month);
+      justify-content: flex-start;
+      background: none;
+      box-shadow: none;
+      color: var(--text-body);
+    }
+    .month-grid-day[data-outside] {
+      color: var(--text-secondary);
+    }
+    .month-grid-date {
+      display: grid;
+      place-items: center;
+      width: calc(var(--spacing) * 9);
+      height: calc(var(--spacing) * 9);
+      border-radius: var(--radius-round);
+    }
+    .month-grid-day[data-block] .month-grid-date {
+      background: var(--surface-selected);
+      font-weight: 600;
+    }
+    .month-grid-day[data-today] .month-grid-date {
+      background: var(--primary-fill);
+      color: var(--primary-on-fill);
+      font-weight: 600;
+    }
+    .month-grid-marks {
+      bottom: auto;
+      top: calc(var(--spacing) * 9.75);
+      gap: calc(var(--spacing) * 0.75);
+    }
+    .month-grid-marks > * {
+      width: calc(var(--spacing) * 1.25);
+      height: calc(var(--spacing) * 1.25);
+      border-radius: var(--radius-round);
+    }
   }
   /* A finger gets a day of 48, whatever the variant: above the touch minimum, and on the 4 px grid. */
   @media (pointer: coarse) {
-    .month-grid .month-grid-day {
+    .month-grid:not([data-variant="month"]) .month-grid-day {
       height: var(--c-month-grid-cell-touch);
-    }
-    .month-grid[data-variant="compact"] .month-grid-marks {
-      bottom: var(--spacing);
     }
   }
 }
@@ -570,4 +615,236 @@
       }
     }
   }
+}
+
+/* ── The event form (features/calendar/event-editor.tsx; ADR-0137) ───────────
+   On a desktop the window is lines, as a new message is (mail.css): the name at the left, a rule under
+   each, 44 tall, edge to edge. Outside a layer, because Unicron's fields set these as utilities. */
+.event-lines {
+  --c-compose-label: calc(var(--spacing) * 19);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  & > .compose-line {
+    margin-bottom: 0;
+  }
+  & > .compose-line > :is([data-slot="text-field"], [data-slot="recipient-field"]) {
+    flex: 1;
+    min-width: 0;
+  }
+  & > :last-child {
+    box-shadow: none;
+  }
+}
+.event-notices {
+  padding-top: calc(var(--spacing) * 4);
+}
+.event-line,
+.event-find,
+.event-line-under {
+  margin-inline: calc(-1 * var(--c-dialog-padding));
+  padding-inline: var(--c-dialog-padding);
+  box-shadow: inset 0 -1px 0 var(--line-rule);
+}
+.event-line {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 2);
+  min-height: var(--c-compose-row);
+}
+.event-line-name {
+  flex: 0 0 var(--c-compose-label);
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-leading);
+  color: var(--muted-foreground);
+}
+.event-line-value {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: calc(var(--spacing) * 1.5);
+  min-width: 0;
+  /* A value that opens a menu starts where the other lines' words do. */
+  & > [data-variant="ghost"] {
+    min-width: 0;
+    margin-inline-start: calc(var(--spacing) * -2);
+    padding-inline: calc(var(--spacing) * 2);
+    font-weight: inherit;
+  }
+}
+.event-line-note {
+  min-width: 0;
+}
+.event-line-under {
+  padding-inline-start: calc(var(--c-dialog-padding) + var(--c-compose-label) + var(--spacing) * 2);
+  padding-block: calc(var(--spacing) * 2);
+}
+.compose-line:has(+ .event-line-under) {
+  box-shadow: none;
+}
+/* The title is the event's own heading. */
+.compose-line[data-line="title"] {
+  min-height: calc(var(--spacing) * 14);
+  & [data-slot="text-field"] {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  & [data-slot="text-field-label"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  & [data-slot="text-field-control"] {
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+    font-weight: 600;
+  }
+  &:has([aria-invalid="true"]):has([aria-invalid="true"]) {
+    box-shadow: inset 0 -2px 0 var(--line-invalid);
+  }
+}
+.compose-line[data-line="notes"] {
+  align-items: flex-start;
+  & [data-slot="text-field"] {
+    align-items: start;
+  }
+  & [data-slot="text-field-label"] {
+    padding-top: calc(var(--spacing) * 3);
+  }
+  & [data-slot="text-field-box"] {
+    padding-block: calc(var(--spacing) * 1);
+  }
+}
+/* A day and a time, as small boxes side by side. */
+.when-boxes {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 1.5);
+}
+.when-time {
+  & [data-slot="text-field-box"] {
+    min-height: calc(var(--spacing) * 8);
+    height: calc(var(--spacing) * 8);
+    padding-inline: calc(var(--spacing) * 3);
+    border-radius: 9999px;
+  }
+  & input {
+    width: auto;
+    font-size: var(--type-ui-size);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  /* The box is the time; you type it, or use the arrows. */
+  & input::-webkit-calendar-picker-indicator {
+    display: none;
+  }
+}
+@media (width < 600px) {
+  [data-slot="event-form"] .setting-pick {
+    max-width: 100%;
+  }
+  .when-boxes > [data-variant] {
+    height: calc(var(--spacing) * 10);
+    padding-inline: calc(var(--spacing) * 3.5);
+    font-size: 1rem;
+  }
+  .when-time {
+    & [data-slot="text-field-box"] {
+      height: calc(var(--spacing) * 10);
+      padding-inline: calc(var(--spacing) * 3.5);
+    }
+    & input {
+      font-size: 1rem;
+    }
+  }
+}
+
+/* ── Find a time (features/calendar/find-a-time.tsx; ADR-0137) ───────────────
+   A row a day: the day, then its free times as outlined pills; the picked one is on the accent. */
+.event-find {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 2.5);
+  padding-block: calc(var(--spacing) * 3);
+  padding-inline-start: calc(var(--c-dialog-padding) + var(--c-compose-label) + var(--spacing) * 2);
+}
+.free-times {
+  & [data-slot="filter-chip-list"] {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: calc(var(--spacing) * 2);
+  }
+  & .free-times-day {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: calc(var(--spacing) * 1.5);
+  }
+  & .free-times-name {
+    flex: 0 0 calc(var(--spacing) * 24);
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-leading);
+    color: var(--text-secondary);
+  }
+  & [data-slot="filter-chip"] {
+    height: calc(var(--spacing) * 7.5);
+    padding-inline: calc(var(--spacing) * 3);
+    border: var(--stroke-rule) solid var(--line-strong);
+    background: var(--surface-raised);
+    color: var(--text-body);
+    font-variant-numeric: tabular-nums;
+    &:hover {
+      background: var(--surface-hover);
+    }
+    &[aria-checked="true"] {
+      border-color: transparent;
+      background: var(--primary-fill);
+      color: var(--primary-on-fill);
+    }
+  }
+}
+@media (width < 600px) {
+  .free-times {
+    & [data-slot="filter-chip-list"] {
+      gap: calc(var(--spacing) * 4);
+    }
+    & .free-times-name {
+      flex-basis: 100%;
+    }
+    & [data-slot="filter-chip"] {
+      height: calc(var(--spacing) * 11);
+      padding-inline: calc(var(--spacing) * 4);
+      font-size: 0.9375rem;
+    }
+  }
+}
+.month-cell-more {
+  padding-inline-start: calc(var(--spacing) * 2.5);
+  line-height: 1rem;
+  & > [data-slot="button"] {
+    font-size: var(--type-meta-size);
+    text-decoration: none;
+  }
+}
+
+/* ── A task's block in the day beside Tasks (ADR-0137) ─────────────────────── */
+.time-grid-event[data-planned] > [data-slot="calendar-event"] {
+  border: var(--stroke-rule) dashed var(--primary-text);
+  background: var(--primary-soft);
+  box-shadow: none;
+}
+
+/* ── The phone sheet's views (ADR-0137): one full-width row. The library's toggle is as wide as its words. ── */
+.calendar-sheet-views > [data-slot="segmented-toggle"] {
+  display: flex;
+  width: 100%;
+  height: 2.75rem;
+}
+.calendar-sheet-views [data-slot="segmented-toggle-item"] {
+  flex: 1 1 auto;
+  height: 2.5rem;
 }

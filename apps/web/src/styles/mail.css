@@ -113,10 +113,10 @@
   }
 }
 
-/* ── New message on a desktop (ADR-0127) ─────────────────────────────────── */
+/* ── New message and New event on a desktop (ADR-0127, ADR-0137) ─────────────────────────────────── */
 /* From, To and Subject are lines of a letter, not boxes: the name at the left, a rule under each,
    44 tall, edge to edge. The line you are in shows the focus color in its rule. */
-[data-slot="dialog-content"][data-compose] {
+[data-slot="dialog-content"][data-lines] {
   --c-dialog-padding-top: 0px;
   --c-compose-label: calc(var(--spacing) * 13);
   --c-compose-row: calc(var(--spacing) * 11);

@@ -7,6 +7,7 @@ import { usePersonName } from "./person"
 import { useUpdateMark } from "./update-mark"
 import { useAccountStep } from "@/features/settings/account-step"
 import { initials } from "@/features/mail/format"
+import { openTaskForm } from "@/features/calendar/planning"
 import { openTeamLinkForm } from "@/features/team/link-form"
 import { useWaitingOnYou, waitingMark } from "@/features/mail/waiting-on-you"
 import type { Vertical, VerticalId } from "./verticals"
@@ -43,6 +44,7 @@ export function PhoneTopRow({ active, settingsOpen, searchOpen, onSettings, onCl
   const pushed = useScreen((s) => s.pushed)
   const accountStep = useAccountStep((s) => s.step.kind)
   const inTeam = useUi((s) => s.mailTab === "team") && active.id === "mail"
+  const inTasks = useUi((s) => s.calendarPlace === "tasks") && active.id === "calendar"
   if (frame.detailOpen || settingsOpen) {
     const back = frame.back?.onBack ?? (settingsOpen ? onCloseSettings : undefined)
     const words = settingsOpen ? (!frame.detailOpen ? active.label : accountStep === "list" ? "Settings" : "Accounts") : frame.detailOpen ? pushed?.back : undefined
@@ -76,6 +78,7 @@ export function PhoneTopRow({ active, settingsOpen, searchOpen, onSettings, onCl
       </AppFrameTopRow>
     )
   }
+  // In Tasks, what you add is a task (ADR-0137).
   return (
     <AppFrameTopRow
       headed
@@ -85,7 +88,7 @@ export function PhoneTopRow({ active, settingsOpen, searchOpen, onSettings, onCl
       actions={
         <>
           {/* Team starts from a link someone sent, so its button opens one (ADR-0136). */}
-          {inTeam ? <FloatButton label="Open a link" icon="link" onClick={openTeamLinkForm} /> : <QuickCreateButton section={active} onCreate={onCreate} handlers={handlers} />}
+          {inTeam ? <FloatButton label="Open a link" icon="link" onClick={openTeamLinkForm} /> : inTasks ? <FloatButton label="New task" icon="add" onClick={openTaskForm} /> : <QuickCreateButton section={active} onCreate={onCreate} handlers={handlers} />}
           <FloatButton label="Settings" avatar={{ initials: initials({ name, email: name }) }} mark={mark} onClick={onSettings} />
         </>
       }
