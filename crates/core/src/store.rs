@@ -36,7 +36,7 @@ pub const ARCHIVE: &str = "Archive";
 /// `sync_state` key for an account's JMAP state (account-wide, not per mailbox).
 const JMAP_STATE: &str = "*jmap";
 
-const SCHEMA_VERSION: i64 = 24;
+const SCHEMA_VERSION: i64 = 25;
 
 /// Version 1: the Phase 1 schema.
 const SCHEMA_V1: &str = r#"
@@ -276,6 +276,9 @@ impl Store {
         }
         if version < 24 {
             tx.execute_batch(crate::team_threads::MIGRATE_V24)?;
+        }
+        if version < 25 {
+            tx.execute_batch(crate::contacts_store::MIGRATE_V25)?;
         }
         tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         tx.commit()?;

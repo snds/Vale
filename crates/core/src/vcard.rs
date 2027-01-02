@@ -20,6 +20,8 @@ pub struct ContactMeta {
     pub family: Option<String>,
     pub emails: Vec<ContactField>,
     pub phones: Vec<ContactField>,
+    /// ADR, each as one line ("1 Lighthouse Rd, Porto, 4000, PT").
+    pub addresses: Vec<ContactField>,
     pub org: Option<String>,
     pub title: Option<String>,
     pub note: Option<String>,
@@ -58,6 +60,25 @@ fn fields(card: &VCard, prop: VCardProperty) -> Vec<ContactField> {
             Some(ContactField { label: label(e), value })
         })
         .collect()
+}
+
+/// A postal address on one line: its parts in the card's order, the empty ones left out.
+fn address_text(e: &VCardEntry) -> Option<String> {
+    let parts: Vec<String> = e
+        .values
+        .iter()
+        .flat_map(|v| match v {
+            VCardValue::Component(parts) => parts.clone(),
+            v => v.as_text().map(str::to_owned).into_iter().collect(),
+        })
+        .flat_map(|p| p.lines().map(|l| l.trim().trim_end_matches(',').to_string()).collect::<Vec<_>>())
+        .filter(|p| !p.is_empty())
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(", "))
+}
+
+fn addresses(card: &VCard) -> Vec<ContactField> {
+    card.properties(&VCardProperty::Adr).filter_map(|e| Some(ContactField { label: label(e), value: address_text(e)? })).collect()
 }
 
 fn text(card: &VCard, prop: VCardProperty) -> Option<String> {
@@ -157,6 +178,7 @@ pub fn read_contact(vcf: &str) -> Result<ContactMeta> {
         family,
         emails,
         phones: fields(&card, VCardProperty::Tel),
+        addresses: addresses(&card),
         org,
         title: text(&card, VCardProperty::Title),
         note: text(&card, VCardProperty::Note),
@@ -192,6 +214,16 @@ fn field_line(prop: &str, f: &ContactField) -> Option<String> {
         Some(l) => format!("{prop};TYPE={}:{}", l.to_ascii_uppercase(), esc(value)),
         None => format!("{prop}:{}", esc(value)),
     })
+}
+
+/// An address as typed, whole, in the street's place: nothing says which part is the city.
+fn address_line(f: &ContactField) -> Option<String> {
+    let value = f.value.trim();
+    let typed = match &f.label {
+        Some(l) if !l.trim().is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') => format!("ADR;TYPE={}", l.to_ascii_uppercase()),
+        _ => "ADR".to_string(),
+    };
+    (!value.is_empty()).then(|| format!("{typed}:;;{};;;;", esc(value)))
 }
 
 fn input_lines(input: &ContactInput) -> Result<Vec<String>> {
@@ -265,6 +297,7 @@ fn photo_line(version: &str, url: &str) -> Result<Option<String>> {
 pub fn new_contact(uid: &str, input: &ContactInput) -> Result<String> {
     let mut lines = vec![format!("UID:{uid}"), "PRODID:-//Vale//EN".to_string()];
     lines.extend(input_lines(input)?);
+    lines.extend(input.addresses.iter().flatten().filter_map(address_line));
     if let Some(l) = input.photo.as_deref().map(|p| photo_line("3.0", p)).transpose()?.flatten() {
         lines.push(l);
     }
@@ -287,16 +320,23 @@ pub fn edit_contact(vcf: &str, input: &ContactInput) -> Result<String> {
     let mut card = parse(vcf)?;
     let version = if vcf.contains("VERSION:4.0") { "4.0" } else { "3.0" };
     let mut lines = input_lines(input)?;
+    // An address that reads as it did keeps its own line, with its parts; only a changed one is written anew.
+    let wanted = input.addresses.as_ref().map(|list| list.iter().map(|a| a.value.trim().to_string()).collect::<Vec<_>>());
+    if let Some(list) = &input.addresses {
+        let have: Vec<String> = card.properties(&VCardProperty::Adr).filter_map(address_text).collect();
+        lines.extend(list.iter().filter(|a| !have.iter().any(|h| h == a.value.trim())).filter_map(address_line));
+    }
     if let Some(l) = input.photo.as_deref().map(|p| photo_line(version, p)).transpose()?.flatten() {
         lines.push(l);
     }
     let fresh = card_entries(version, &lines)?;
     // Labels and the photo are ours only when the edit sets them.
     let owned = |p: &VCardProperty| OWNED.contains(p) || (input.labels.is_some() && *p == VCardProperty::Categories) || (input.photo.is_some() && *p == VCardProperty::Photo);
-    card.entries.retain(|e| !owned(&e.name) && e.name != VCardProperty::Rev);
+    let gone = |e: &VCardEntry| e.name == VCardProperty::Adr && wanted.as_ref().is_some_and(|w| address_text(e).is_none_or(|t| !w.contains(&t)));
+    card.entries.retain(|e| !owned(&e.name) && e.name != VCardProperty::Rev && !gone(e));
     // Keep fields we own ahead of the rest, where clients expect them.
     let at = card.entries.iter().position(|e| !matches!(e.name, VCardProperty::Begin | VCardProperty::Version)).unwrap_or(card.entries.len());
-    for (i, e) in fresh.into_iter().filter(|e| owned(&e.name)).enumerate() {
+    for (i, e) in fresh.into_iter().filter(|e| owned(&e.name) || e.name == VCardProperty::Adr).enumerate() {
         card.entries.insert(at + i, e);
     }
     Ok(crlf(card.to_string()))
@@ -380,6 +420,7 @@ mod tests {
             org: Some("Ferry Line, Inc.".into()),
             title: None,
             note: Some("Board games\nGood coffee".into()),
+            addresses: None,
             birthday: Some("1990-04-02".into()),
             labels: None,
         }
@@ -436,6 +477,24 @@ mod tests {
         assert_eq!(c.uid, "ana-1", "same contact");
         assert_eq!(c.full_name, "Marcus Lee");
         assert_eq!(c.emails.len(), 1, "old email replaced");
+    }
+
+    #[test]
+    fn addresses_read_as_one_line_and_keep_their_parts_until_changed() {
+        let m = read_contact(ANA).unwrap();
+        assert_eq!(m.addresses, vec![ContactField { label: Some("home".into()), value: "1 Lighthouse Rd, Porto, 4000, PT".into() }]);
+        let untouched = edit_contact(ANA, &input()).unwrap();
+        assert!(untouched.contains(";;1 Lighthouse Rd;Porto;;4000;PT"), "an edit that says nothing of addresses leaves them: {untouched}");
+        let mut i = input();
+        i.addresses = Some(vec![m.addresses[0].clone(), ContactField { label: None, value: "2 Main St, Lisbon".into() }]);
+        let added = edit_contact(ANA, &i).unwrap();
+        assert!(added.contains(";;1 Lighthouse Rd;Porto;;4000;PT"), "the same address keeps its parts: {added}");
+        let read = read_contact(&added).unwrap().addresses;
+        assert!(read.iter().any(|a| a.value == "2 Main St, Lisbon") && read.len() == 2, "{read:?}");
+        i.addresses = Some(vec![]);
+        assert!(read_contact(&edit_contact(ANA, &i).unwrap()).unwrap().addresses.is_empty(), "an emptied address goes");
+        i.addresses = Some(vec![ContactField { label: None, value: "2 Main St, Lisbon".into() }]);
+        assert_eq!(read_contact(&new_contact("n", &i).unwrap()).unwrap().addresses[0].value, "2 Main St, Lisbon");
     }
 
     #[test]

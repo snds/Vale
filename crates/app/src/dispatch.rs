@@ -135,6 +135,7 @@ pub const COMMANDS: &[&str] = &[
     "delete_contact",
     "duplicate_contacts",
     "merge_contacts",
+    "set_contacts_apart",
     "suggest_recipients",
     "sync_pim_now",
     "respond_to_invite",
@@ -556,6 +557,10 @@ pub async fn dispatch(app: &AppHandle, state: &Shared, name: &str, args: Value) 
             Output::json(pim_commands::delete_contact(app.clone(), state, id)?)
         }
         "duplicate_contacts" => Output::json(pim_commands::duplicate_contacts(state)?),
+        "set_contacts_apart" => {
+            args!(args, ids: Vec<String>, apart: bool);
+            Output::json(pim_commands::set_contacts_apart(app.clone(), state, ids, apart)?)
+        }
         "merge_contacts" => {
             args!(args, primary: String, others: Vec<String>);
             Output::json(pim_commands::merge_contacts(app.clone(), state, primary, others)?)

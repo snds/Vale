@@ -621,7 +621,7 @@ impl Store {
             .ok_or_else(|| Error::NotFound("that contact was deleted".into()))?;
         let meta = vcard::read_contact(&vcf)?;
         let writable = self.collection(&summary.book_id)?.writable;
-        Ok(ContactDetail { summary, title: meta.title, note: meta.note, birthday: meta.birthday, writable })
+        Ok(ContactDetail { summary, title: meta.title, note: meta.note, birthday: meta.birthday, addresses: meta.addresses, writable })
     }
 
     fn index_contact(vcf: &str) -> vcard::ContactMeta {
@@ -695,7 +695,8 @@ impl Store {
             p[i] = r;
             r
         }
-        let mut seen: HashMap<String, usize> = HashMap::new();
+        let apart = self.contacts_apart()?;
+        let mut seen: HashMap<String, Vec<usize>> = HashMap::new();
         for (i, c) in all.iter().enumerate() {
             let mut keys: Vec<String> = c.emails.iter().map(|e| format!("e:{}", vcard::normalize_email(&e.value))).collect();
             keys.extend(c.phones.iter().map(|p| vcard::normalize_phone(&p.value)).filter(|p| p.len() >= 7).map(|p| format!("p:{p}")));
@@ -705,15 +706,12 @@ impl Store {
                 keys.push(format!("n:{name}"));
             }
             for k in keys {
-                match seen.get(&k) {
-                    Some(&j) => {
-                        let (a, b) = (find(&mut parent, i), find(&mut parent, j));
-                        parent[a] = b;
-                    }
-                    None => {
-                        seen.insert(k, i);
-                    }
+                let same = seen.entry(k).or_default();
+                for &j in same.iter().filter(|&&j| !apart.contains(&(c.id.clone(), all[j].id.clone()))) {
+                    let (a, b) = (find(&mut parent, i), find(&mut parent, j));
+                    parent[a] = b;
                 }
+                same.push(i);
             }
         }
         let mut groups: HashMap<usize, Vec<ContactSummary>> = HashMap::new();
@@ -909,6 +907,7 @@ mod tests {
             org: None,
             title: None,
             note: None,
+            addresses: None,
             birthday: None,
             labels: None,
         }
@@ -1194,6 +1193,15 @@ mod tests {
         let groups = s.duplicate_contacts().unwrap();
         assert_eq!(groups.len(), 1, "one-word names don't count");
         assert_eq!(groups[0].len(), 3);
+        // Told apart, they stop counting; taken back, they count again. A third card still joins the other two.
+        let two = [a.summary.id.clone(), b.summary.id.clone()];
+        s.set_contacts_apart(&two, true).unwrap();
+        assert_eq!(s.duplicate_contacts().unwrap()[0].len(), 2, "Ana Duarte and Ana Duarte");
+        let all = [a.summary.id.clone(), b.summary.id.clone(), c.summary.id.clone()];
+        s.set_contacts_apart(&all, true).unwrap();
+        assert!(s.duplicate_contacts().unwrap().is_empty());
+        s.set_contacts_apart(&all, false).unwrap();
+        assert_eq!(s.duplicate_contacts().unwrap()[0].len(), 3);
         let merged = s.merge_contacts(&a.summary.id, &[b.summary.id.clone(), c.summary.id.clone()]).unwrap();
         assert_eq!(merged.summary.phones.len(), 1);
         assert_eq!(s.contacts(None).unwrap().len(), 3);

@@ -64,6 +64,17 @@ export const notes: DemoScenarios = {
       return list(query)
     })
   },
+  /** The gift list links to no one, so the map has a note with no links. */
+  "notes-loose": ({ client, wrap }) => {
+    const seeded = (async () => {
+      const gifts = (await client.listNotes({ search: null, tag: null, archived: false, folder: null })).find((n) => n.title.startsWith("Gift ideas"))
+      if (gifts) await client.setNoteMeta(gifts.id, { links: [] })
+    })()
+    wrap("noteGraph", (graph) => async (query) => {
+      await seeded
+      return graph(query)
+    })
+  },
   /** Nobody has written a note yet: every list of notes comes back empty. */
   "notes-empty": ({ wrap }) => {
     wrap("listNotes", () => async () => [])

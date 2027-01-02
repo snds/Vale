@@ -1,6 +1,6 @@
 import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from "react"
 
-import { EmptyState, FilterChip, FilterChipGroup, Icon, Toolbar, ToolbarButton, ToolbarSeparator, ToolbarToggle, toast } from "@unicron/ui"
+import { EmptyState, FilterChip, FilterChipGroup, FloatButton, Icon, Toolbar, ToolbarButton, toast, useAppFrame } from "@unicron/ui"
 import { useNoteGraph } from "@/core/queries"
 import type { NoteGraph, NoteLinkKind, NoteQuery, NoteSummary } from "@/core/types"
 import { noteSwatch, swatchId } from "@/lib/swatches"
@@ -9,9 +9,9 @@ import { bounds, layout, nearestInDirection, type Pt } from "./graph-layout"
 import { NOTE_COLOR_LABEL } from "./note-color"
 import { LINK_ICON, useOpenLink } from "./use-open-link"
 
-/** The map of notes (ADR-0053, ADR-0105): notes as small squares, the
- * `[[links]]` between them as hairlines, and the events, people, and
- * conversations they link to as outlined squares with their glyph. It shows the notes the
+/** The map of notes (ADR-0053; canvas 102, 127): notes, and the events and
+ * conversations they link to, as rounded tiles with their glyph, a person as
+ * a round one with an initial, and the links between them as hairlines. It shows the notes the
  * list would (search, tag, and folder apply), lays them out once, and holds
  * still. Pan, zoom, and drag to rearrange; a tap opens what it lands on. */
 
@@ -25,7 +25,7 @@ interface GNode {
   target?: string | null
 }
 
-/** The map's inks, all roles (ADR-0105): squares on the raised surface, hairline links, the primary only for the selection. */
+/** The map's inks, all roles (ADR-0105): tiles on the raised surface, hairline links, the primary only for the selection. */
 const INK = {
   body: "var(--text-body)",
   label: "var(--text-label)",
@@ -46,12 +46,15 @@ const MIN_ZOOM = 0.2
 /** The map's least height, in px (`min-h-80`): below it, the column scrolls. */
 const MIN_HEIGHT = 320
 const MAX_ZOOM = 3
+/** The chip for notes that link to nothing, among the kinds of linked item. */
+const LOOSE = "loose"
 
 const short = (s: string) => (s.length > 28 ? `${s.slice(0, 27).trimEnd()}…` : s)
 
 export function NoteGraphView({ query, selectedId, onOpenNote }: { query: NoteQuery; selectedId: string | null; onOpenNote: (id: string) => void }) {
   const { data, isPending } = useNoteGraph(query, true)
   const openLink = useOpenLink()
+  const phone = useAppFrame().phone
   const [hidden, setHidden] = useState<Set<NoteLinkKind>>(new Set())
   const [unlinked, setUnlinked] = useState(true)
   const { nodes, edges, counts } = useMemo(() => build(data, hidden, unlinked), [data, hidden, unlinked])
@@ -119,12 +122,17 @@ export function NoteGraphView({ query, selectedId, onOpenNote }: { query: NoteQu
   }, [])
   const fit = () => {
     if (!size.w || !size.h) return
-    const b = bounds(pos.values(), 60)
-    const k = Math.min(Math.max(Math.min(size.w / (b.x1 - b.x0), size.h / (b.y1 - b.y0)), MIN_ZOOM), 1.4)
+    // Room at the edges for what does not scale: half a name at the sides, the chips above, a name below; on a
+    // phone the zoom buttons too.
+    const room = { left: 72, right: phone ? 88 : 72, top: 72, bottom: 64 }
+    const b = bounds(pos.values(), 1)
+    const w = Math.max(size.w - room.left - room.right, 1)
+    const tall = Math.max(size.h - room.top - room.bottom, 1)
+    const k = Math.min(Math.max(Math.min(w / (b.x1 - b.x0), tall / (b.y1 - b.y0)), MIN_ZOOM), 1.4)
     setView({
       k,
-      x: size.w / 2 - ((b.x0 + b.x1) / 2) * k,
-      y: size.h / 2 - ((b.y0 + b.y1) / 2) * k,
+      x: room.left + w / 2 - ((b.x0 + b.x1) / 2) * k,
+      y: room.top + tall / 2 - ((b.y0 + b.y1) / 2) * k,
     })
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- refit on new data or size, unless steered
@@ -278,8 +286,9 @@ export function NoteGraphView({ query, selectedId, onOpenNote }: { query: NoteQu
     const p = pos.get(id) ?? { x: 0, y: 0 }
     return { x: p.x * view.k + view.x, y: p.y * view.k + view.y }
   }
-  // Half a square's side: notes grow a little with their links; linked items are one size, to hold their glyph.
-  const half = (n: GNode) => (n.kind === "note" ? 6 + 1.5 * Math.sqrt(neighbors.get(n.id)?.size ?? 0) : 11) * scale
+  // Half a tile's side, and its corner: every tile is one size, and a person's is round.
+  const h = 18 * scale
+  const corner = (n: GNode, out = 0) => (n.kind === "contact" ? h + out : 9 * scale + out)
 
   const noteCount = nodes.filter((n) => n.kind === "note").length
   const summary = `${noteCount} ${noteCount === 1 ? "note" : "notes"} and ${nodes.length - noteCount} linked ${nodes.length - noteCount === 1 ? "item" : "items"}, with ${edges.length} ${edges.length === 1 ? "connection" : "connections"}.`
@@ -287,21 +296,29 @@ export function NoteGraphView({ query, selectedId, onOpenNote }: { query: NoteQu
 
   return (
     <div ref={box} data-slot="note-graph" className="relative min-h-80 touch-none overflow-hidden select-none" style={room ? { height: room } : undefined}>
-      {kinds.length > 0 && (
+      {(kinds.length > 0 || counts.unlinked > 0) && (
         // The map's legend, and what it shows: each kind of linked item, on or off.
         <div className="absolute top-0 left-0 z-10 max-w-full px-4 pb-2">
           <FilterChipGroup
             type="multiple"
             scroll
             label="Show on the map"
-            value={kinds.filter((k) => !hidden.has(k))}
-            onValueChange={(on) => setHidden(new Set(kinds.filter((k) => !on.includes(k))))}
+            value={[...kinds.filter((k) => !hidden.has(k)), ...(unlinked && counts.unlinked ? [LOOSE] : [])]}
+            onValueChange={(on) => {
+              setHidden(new Set(kinds.filter((k) => !on.includes(k))))
+              if (counts.unlinked) setUnlinked(on.includes(LOOSE))
+            }}
           >
             {kinds.map((k) => (
               <FilterChip key={k} value={k} count={counts[k]}>
                 {KIND_NAME[k][1]}
               </FilterChip>
             ))}
+            {counts.unlinked > 0 && (
+              <FilterChip value={LOOSE} count={counts.unlinked}>
+                Notes with no links
+              </FilterChip>
+            )}
           </FilterChipGroup>
         </div>
       )}
@@ -309,9 +326,9 @@ export function NoteGraphView({ query, selectedId, onOpenNote }: { query: NoteQu
       {!isPending && nodes.length === 0 ? (
         <div className="absolute inset-x-0 top-1/4">
           {data?.notes.length ? (
-            <EmptyState size="sm" title="Nothing to show." body="Turn on unlinked notes." />
+            <EmptyState size="sm" title="Nothing to show" body="Turn on Notes with no links." />
           ) : (
-            <EmptyState size="sm" overline="Map" title="No notes to map." />
+            <EmptyState size="sm" title="No notes to map" />
           )}
         </div>
       ) : (
@@ -336,7 +353,6 @@ export function NoteGraphView({ query, selectedId, onOpenNote }: { query: NoteQu
           </g>
           {nodes.map((n) => {
             const p = at(n.id)
-            const h = half(n)
             const dim = litSet && !litSet.has(n.id)
             const selected = n.id === selectedId
             const label = n.kind === "note" ? n.label || "New note" : n.label
@@ -366,46 +382,35 @@ export function NoteGraphView({ query, selectedId, onOpenNote }: { query: NoteQu
                 onBlur={() => setFocusVisible(false)}
                 onKeyDown={(e) => keyDown(e, n.id)}
               >
-                {/* Selected: a 2 px outline in the primary fill around the square, which turns primary-soft. Never solid. */}
-                {selected && <rect data-role="selection" x={p.x - h - 3} y={p.y - h - 3} width={2 * h + 6} height={2 * h + 6} fill="none" stroke={INK.primary} strokeWidth={2} />}
-                {focusVisible && active === n.id && <rect x={p.x - h - 6} y={p.y - h - 6} width={2 * h + 12} height={2 * h + 12} fill="none" stroke={INK.ring} strokeWidth={2} />}
-                {n.kind === "note" ? (
-                  // A note: a small square; its color is the square's edge.
-                  <rect
-                    data-role="square"
-                    x={p.x - h}
-                    y={p.y - h}
-                    width={2 * h}
-                    height={2 * h}
-                    fill={selected ? INK.soft : INK.raised}
-                    stroke={swatch ? `var(--swatch-${swatchId(swatch)})` : INK.label}
-                    strokeWidth={swatch ? 2 : 1}
-                  />
+                {focusVisible && active === n.id && <rect x={p.x - h - 5} y={p.y - h - 5} width={2 * h + 10} height={2 * h + 10} rx={corner(n, 5)} fill="none" stroke={INK.ring} strokeWidth={2} />}
+                {/* Selected: the tile's own edge turns into a 2 px one in the primary fill. A note's color is its edge; an item that is not on this device is dashed. */}
+                <rect
+                  data-role={selected ? "selection" : "square"}
+                  x={p.x - h}
+                  y={p.y - h}
+                  width={2 * h}
+                  height={2 * h}
+                  rx={corner(n)}
+                  fill={selected ? INK.soft : INK.raised}
+                  stroke={selected ? INK.primary : swatch ? `var(--swatch-${swatchId(swatch)})` : INK.link}
+                  strokeWidth={selected || swatch ? 2 : 1}
+                  strokeDasharray={n.kind === "note" || n.target ? undefined : "2 2"}
+                />
+                {n.kind === "contact" ? (
+                  <text x={p.x} y={p.y} dy="0.35em" textAnchor="middle" className="type-ui-emphasis" fill={INK.label} aria-hidden>
+                    {[...label.trim()][0]?.toUpperCase() ?? ""}
+                  </text>
                 ) : (
-                  <>
-                    {/* A linked item: an outlined square with its glyph; dashed when it is not on this device. */}
-                    <rect
-                      data-role="square"
-                      x={p.x - h}
-                      y={p.y - h}
-                      width={2 * h}
-                      height={2 * h}
-                      fill={selected ? INK.soft : INK.ground}
-                      stroke={INK.label}
-                      strokeWidth={1}
-                      strokeDasharray={n.target ? undefined : "2 2"}
-                    />
-                    <g color={INK.label}>
-                      <Icon name={LINK_ICON[n.kind]} x={p.x - h * 0.65} y={p.y - h * 0.65} width={h * 1.3} height={h * 1.3} />
-                    </g>
-                  </>
+                  <g color={INK.label}>
+                    <Icon name={n.kind === "note" ? (n.note?.locked ? "locked" : "notebook") : LINK_ICON[n.kind]} x={p.x - h / 2} y={p.y - h / 2} width={h} height={h} />
+                  </g>
                 )}
                 {/* A bigger, unseen hit area, so small squares are easy to tap. */}
                 <rect x={p.x - Math.max(h, 16)} y={p.y - Math.max(h, 16)} width={2 * Math.max(h, 16)} height={2 * Math.max(h, 16)} fill="transparent" />
                 {showLabel && (
                   <text
                     x={p.x}
-                    y={p.y + h + 14}
+                    y={p.y + h + 16}
                     textAnchor="middle"
                     className={selected || lit === n.id ? "type-meta font-semibold" : "type-meta"}
                     fill={INK.body}
@@ -427,16 +432,22 @@ export function NoteGraphView({ query, selectedId, onOpenNote }: { query: NoteQu
       <p id="note-graph-summary" className="sr-only">
         {summary} Use the arrow keys to move between them, Enter to open one, and plus or minus to zoom.
       </p>
-      {/* The map's tools, bottom right, on the raised surface so they hold over the squares. */}
-      <div className="absolute right-4 bottom-4 z-10 bg-surface-raised rule-box">
-        <Toolbar aria-label="Map">
-          <ToolbarButton label="Zoom in" icon="zoom--in" shortcut="+" onClick={() => zoomBy(1.25)} />
-          <ToolbarButton label="Zoom out" icon="zoom--out" shortcut="−" onClick={() => zoomBy(0.8)} />
-          <ToolbarButton label="Fit" icon="fit-to-screen" shortcut="0" onClick={refit} />
-          <ToolbarSeparator />
-          <ToolbarToggle label="Unlinked notes" pressed={unlinked} onPressedChange={setUnlinked} />
-        </Toolbar>
-      </div>
+      {/* The map's tools, bottom right: three round buttons on a phone, one small bar on a desktop. */}
+      {phone ? (
+        <div role="toolbar" aria-label="Map" aria-orientation="vertical" className="absolute right-4 bottom-4 z-10 flex flex-col gap-2">
+          <FloatButton label="Zoom in" icon="add" onClick={() => zoomBy(1.25)} />
+          <FloatButton label="Zoom out" icon="subtract" onClick={() => zoomBy(0.8)} />
+          <FloatButton label="Show everything" icon="fit-to-screen" onClick={refit} />
+        </div>
+      ) : (
+        <div className="absolute right-4 bottom-4 z-10 rounded-lg bg-surface-raised rule-box">
+          <Toolbar aria-label="Map" size="sm">
+            <ToolbarButton label="Zoom in" icon="add" shortcut="+" onClick={() => zoomBy(1.25)} />
+            <ToolbarButton label="Zoom out" icon="subtract" shortcut="−" onClick={() => zoomBy(0.8)} />
+            <ToolbarButton label="Show everything" icon="fit-to-screen" shortcut="0" onClick={refit} />
+          </Toolbar>
+        </div>
+      )}
     </div>
   )
 }

@@ -81,7 +81,8 @@
 .setting-action {
   font-size: var(--type-ui-size);
   line-height: var(--type-ui-leading);
-  & [data-slot="button"]:not(:hover) {
+  /* A button that opens a layer is that layer's trigger, and no longer says it is a button. */
+  & button:not(:hover) {
     text-decoration: none;
   }
 }

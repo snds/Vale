@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type Ref } from "react"
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type Ref } from "react"
 
 import { ColumnHead } from "@/components/column-head"
 import { useUi, type ContactEditorState } from "@/app/ui-store"
@@ -24,11 +24,12 @@ import {
 import { getCoreClient } from "@/core/client"
 import { useAccounts, useCollections, useContactLabels, usePimAction } from "@/core/queries"
 import type { Account, Collection, ContactField, ContactInput } from "@/core/types"
-import { NOT_EMAIL, focusFirstProblem, isEmail, useFieldCheck } from "@/lib/field-check"
+import { emailProblem, focusFirstProblem, useFieldCheck } from "@/lib/field-check"
 import { leaveThen, useLeaveGuard } from "@/lib/leave-guard"
 
 import { birthdayLabel, contactInitials, fieldLabel } from "./contact-format"
 import { useContactPane } from "./contact-pane"
+import { isFavorite, plainLabels, withFavorite } from "./favorite"
 
 const EMAIL_LABELS = ["home", "work", "other"]
 const PHONE_LABELS = ["cell", "home", "work", "other"]
@@ -110,7 +111,10 @@ function useContactForm(state: ContactEditorState, onSaved: (id: string) => void
   const yearOk = !birthdayYear.trim() || /^\d{4}$/.test(birthdayYear.trim())
   const birthday = birthdayDay ? (birthdayYear.trim() && yearOk ? `${birthdayYear.trim()}-${birthdayDay}` : `--${birthdayDay}`) : ""
   const [note, setNote] = useState(initial.note ?? "")
-  const [labels, setLabels] = useState<string[]>(initial.labels ?? [])
+  // Favorites is a label, kept apart from the ones the form shows (ADR-0139).
+  const favorite = isFavorite({ labels: initial.labels ?? [] })
+  const [labels, setLabels] = useState<string[]>(() => plainLabels(initial.labels ?? []))
+  const [addresses, setAddresses] = useState<ContactField[]>(initial.addresses?.length ? initial.addresses : [{ label: null, value: "" }])
   const [photo, setPhoto] = useState<string | null>(initial.photo ?? null)
   const photoChanged = photo !== (initial.photo ?? null)
   const [pasted, setPasted] = useState("")
@@ -122,10 +126,10 @@ function useContactForm(state: ContactEditorState, onSaved: (id: string) => void
   const [checked, setChecked] = useState<Set<number>>(() => new Set())
   const nobody = !fullName.trim() && !org.trim() && !emails.some((e) => e.value.trim())
   const knownEmails = new Set((initial.emails ?? []).map((e) => e.value))
-  const wrongEmail = (e: ContactField) => !!e.value.trim() && !knownEmails.has(e.value) && !isEmail(e.value)
+  const wrongEmail = (e: ContactField) => !!e.value.trim() && !knownEmails.has(e.value) && !!emailProblem(e.value)
   const fields = useFieldCheck({
     name: nobody && "Add a name, an email or a company.",
-    emails: emails.some(wrongEmail) && NOT_EMAIL,
+    emails: emails.some(wrongEmail) && "An email address is wrong.",
     year: !yearOk && "Four digits, such as 1990.",
   })
   const known = new Set((initial.phones ?? []).map((p) => p.value))
@@ -140,7 +144,7 @@ function useContactForm(state: ContactEditorState, onSaved: (id: string) => void
   })
 
   // Asks before dropping changes once a value differs from when it opened (ADR-0087). Text pasted to fill it in counts.
-  const values = JSON.stringify([fullName, org, title, emails.filter((e) => e.value.trim()), phones.filter((p) => p.value.trim()), birthday, note, labels, photo, chosen, pasted])
+  const values = JSON.stringify([fullName, org, title, emails.filter((e) => e.value.trim()), phones.filter((p) => p.value.trim()), addresses.filter((a) => a.value.trim()), birthday, note, labels, photo, chosen, pasted])
   const [opened] = useState(values)
   const dirty = values !== opened
 
@@ -206,7 +210,9 @@ function useContactForm(state: ContactEditorState, onSaved: (id: string) => void
       birthday: birthday || null,
       note: note.trim() || null,
       // An editor opened without the card's labels leaves them alone.
-      labels: initial.labels !== undefined || labels.length ? labels : null,
+      labels: initial.labels !== undefined || labels.length ? withFavorite(labels, favorite) : null,
+      // Nor its addresses, when it was opened without them.
+      addresses: initial.addresses !== undefined || addresses.some((a) => a.value.trim()) ? addresses.filter((a) => a.value.trim()) : null,
       // Only a changed photo is sent; "" removes it.
       ...(photoChanged ? { photo: photo ?? "" } : {}),
     }
@@ -233,6 +239,8 @@ function useContactForm(state: ContactEditorState, onSaved: (id: string) => void
     setEmails,
     phones,
     setPhones,
+    addresses,
+    setAddresses,
     phoneError,
     checkPhone: (i: number) => setChecked((s) => new Set(s).add(i)),
     wrongPhone,
@@ -241,7 +249,7 @@ function useContactForm(state: ContactEditorState, onSaved: (id: string) => void
     birthdayYear,
     setBirthdayYear,
     nameError: fields.error("name"),
-    emailError: (i: number) => (wrongEmail(emails[i]!) ? fields.error("emails") : undefined),
+    emailError: (i: number) => (wrongEmail(emails[i]!) && fields.error("emails") ? emailProblem(emails[i]!.value) : undefined),
     yearError: fields.error("year"),
     note,
     setNote,
@@ -280,9 +288,6 @@ function LayerForm({ state, onDone }: { state: ContactEditorState; onDone: () =>
       error={form.error}
       onSubmit={() => void form.submit()}
     >
-      <div className="flex justify-end">
-        <PasteSignature form={form} />
-      </div>
       <Fields form={form} />
     </FormLayerForm>
   )
@@ -299,6 +304,7 @@ function PaneForm({ state, onSaved }: { state: ContactEditorState; onSaved: (id:
   useEffect(() => {
     useContactPane.setState({ dirty: form.dirty })
   }, [form.dirty])
+  const id = useId()
   const name = useRef<HTMLInputElement>(null)
   useEffect(() => name.current?.focus(), [])
   const what = form.isNew ? "New contact" : "Edit contact"
@@ -322,29 +328,32 @@ function PaneForm({ state, onSaved }: { state: ContactEditorState; onSaved: (id:
   }
   return (
     <>
-    <ColumnHead at="detail" sub={what} actions={<PasteSignature form={form} />} />
-    <div className="mx-auto flex w-full max-w-160 flex-col gap-6 px-8 pt-3 pb-8">
-      <h2 className="type-lead font-semibold break-words" data-slot="contact-form-title">{form.fullName.trim() || what}</h2>
-      <form noValidate className="flex flex-col gap-8" aria-label={what} onSubmit={submit} onKeyDown={keys} data-slot="contact-form">
-        <Fields form={form} nameRef={name} />
+      <ColumnHead
+        at="detail"
+        actions={
+          <>
+            <PasteSignature form={form} />
+            <Button type="button" variant="secondary" size="sm" onClick={() => leaveThen(close)}>
+              Cancel
+            </Button>
+            <Button type="submit" form={id} size="sm" loading={form.saving} aria-keyshortcuts="Control+Enter Meta+Enter">
+              Save
+            </Button>
+          </>
+        }
+      />
+      <form id={id} noValidate className="mx-auto flex w-full max-w-132 flex-col gap-6 px-4 pt-3 pb-8" aria-label={what} onSubmit={submit} onKeyDown={keys} data-slot="contact-form">
         {form.error && <Banner size="compact" tone="critical" body={form.error} />}
-        <div className="flex flex-wrap items-center gap-4" role="group" aria-label="Form actions">
-          <Button type="button" variant="secondary" onClick={() => leaveThen(close)}>
-            Cancel
-          </Button>
-          <Button type="submit" loading={form.saving} aria-keyshortcuts="Control+Enter Meta+Enter">
-            <Icon name="checkmark" data-icon="inline-start" /> Save
-          </Button>
-        </div>
+        <Fields form={form} nameRef={name} />
       </form>
-    </div>
     </>
   )
 }
 
-/** PASTE A SIGNATURE: a popover (a sheet on a phone) with the text and FILL IN. What it can't read stays as the field's error. */
+/** FILL IN FROM A SIGNATURE: a popover (a sheet on a phone) with the text and FILL IN. What it can't read stays as the field's error. */
 function PasteSignature({ form }: { form: Form }) {
   const [open, setOpen] = useState(false)
+  const phone = useAppFrame().phone
   const [miss, setMiss] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const body = useRef<HTMLDivElement>(null)
@@ -369,11 +378,11 @@ function PasteSignature({ form }: { form: Form }) {
     <AdaptivePopover
       open={open}
       onOpenChange={(o) => (setOpen(o), setMiss(null))}
-      title="Paste a signature"
-      align="end"
+      title="Fill in from a signature"
+      align={phone ? "start" : "end"}
       trigger={
-        <Button type="button" variant="ghost" size="sm">
-          <Icon name="paste" data-icon="inline-start" /> Paste a signature
+        <Button type="button" variant={phone ? "link" : "ghost"} size={phone ? "inline" : "sm"}>
+          Fill in from a signature
         </Button>
       }
     >
@@ -417,7 +426,7 @@ function Fields({ form, nameRef }: { form: Form; nameRef?: Ref<HTMLInputElement>
     const f = files?.[0]
     if (f) void toPhoto(f).then(form.setPhoto, (e: Error) => toast.error(e.message))
   }
-  const suggestions = known.map((k) => k.name).filter((n) => !form.labels.some((l) => l.toLowerCase() === n.toLowerCase()))
+  const suggestions = plainLabels(known.map((k) => k.name)).filter((n) => !form.labels.some((l) => l.toLowerCase() === n.toLowerCase()))
   return (
     <div className="flex flex-col gap-6">
       {form.filled && (
@@ -432,18 +441,24 @@ function Fields({ form, nameRef }: { form: Form; nameRef?: Ref<HTMLInputElement>
           }
         />
       )}
-      <div className="flex items-center gap-4" role="group" aria-label="Photo">
+      <div className={phone ? "flex items-center gap-4 pt-2" : "flex items-center gap-4"} role="group" aria-label="Photo">
         <InitialTile size="l" initials={contactInitials(form.fullName || "?")} src={form.photo ?? undefined} />
-        <div className="flex flex-wrap gap-2">
+        <div className={phone ? "setting-action flex flex-col items-start gap-2.5" : "flex flex-wrap gap-2"}>
           {/* One control, one Tab stop: the button opens the file picker; the input stays out of the tab order and of assistive tech. */}
-          <Button type="button" variant="ghost" size="sm" onClick={() => photoInput.current?.click()}>
-            <Icon name="camera" data-icon="inline-start" /> {form.photo ? "Change photo" : "Add photo"}
+          <Button type="button" variant={phone ? "link" : "secondary"} size={phone ? "inline" : "sm"} onClick={() => photoInput.current?.click()}>
+            {!phone && <Icon name="camera" data-icon="inline-start" />} {form.photo ? "Change photo" : "Add photo"}
           </Button>
           <input ref={photoInput} type="file" accept="image/*" tabIndex={-1} aria-hidden="true" hidden onChange={(e) => (pick(e.target.files), (e.target.value = ""))} />
           {form.photo && (
-            <Button type="button" variant="ghost" size="sm" onClick={() => form.setPhoto(null)}>
+            <Button type="button" variant={phone ? "link" : "ghost"} size={phone ? "inline" : "sm"} onClick={() => form.setPhoto(null)}>
               Remove photo
             </Button>
+          )}
+          {/* In the pane its header holds it. */}
+          {!nameRef && (
+            <span className="setting-action">
+              <PasteSignature form={form} />
+            </span>
           )}
         </div>
       </div>
@@ -454,6 +469,16 @@ function Fields({ form, nameRef }: { form: Form; nameRef?: Ref<HTMLInputElement>
       </div>
       <FieldList kind="email" form={form} />
       <FieldList kind="phone" form={form} />
+      {form.addresses.map((a, i) => (
+        <TextField
+          key={i}
+          label={i === 0 ? "Address" : undefined}
+          aria-label={i === 0 ? undefined : `Address ${i + 1}`}
+          autoComplete="street-address"
+          value={a.value}
+          onChange={(e) => form.setAddresses(form.addresses.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))}
+        />
+      ))}
       <BirthdayField form={form} />
       <ChipField
         label="Labels"
@@ -472,7 +497,7 @@ function Fields({ form, nameRef }: { form: Form; nameRef?: Ref<HTMLInputElement>
           <option key={n} value={n} />
         ))}
       </datalist>
-      <TextField label="Note" multiline minRows={4} value={form.note} onChange={(e) => form.setNote(e.target.value)} />
+      <TextField label="Notes" multiline minRows={4} value={form.note} onChange={(e) => form.setNote(e.target.value)} />
       {form.isNew && form.writable.length > 0 && (
         <FieldRow
           size={phone ? "stacked" : "default"}
@@ -565,11 +590,11 @@ function FieldList({ kind, form }: { kind: "email" | "phone"; form: Form }) {
   const noun = email ? "Email" : "Phone"
   const set = (i: number, patch: Partial<ContactField>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
   return (
-    <div className="flex flex-col gap-4" role="group" aria-label={email ? "Emails" : "Phone numbers"}>
+    <div className="flex flex-col gap-3" role="group" aria-label={email ? "Emails" : "Phone numbers"}>
       {rows.map((f, i) => (
         <TextField
           key={i}
-          label={i === 0 ? (email ? "Emails" : "Phone numbers") : undefined}
+          label={i === 0 ? noun : undefined}
           aria-label={`${noun} ${i + 1}`}
           type={email ? "email" : "tel"}
           inputMode={email ? "email" : "tel"}
@@ -607,9 +632,11 @@ function FieldList({ kind, form }: { kind: "email" | "phone"; form: Form }) {
         />
       ))}
       <div>
-        <Button type="button" variant="ghost" size="sm" onClick={() => onChange([...rows, { label: labels[0]!, value: "" }])}>
-          <Icon name="add" data-icon="inline-start" /> {email ? "Add email" : "Add phone"}
-        </Button>
+        <span className="setting-action">
+          <Button type="button" variant="link" size="inline" onClick={() => onChange([...rows, { label: labels[0]!, value: "" }])}>
+            {email ? "Add email" : "Add phone"}
+          </Button>
+        </span>
       </div>
     </div>
   )

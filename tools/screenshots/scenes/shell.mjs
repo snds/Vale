@@ -323,7 +323,7 @@ export const scenes = [
       // Every section's head is its switcher here.
       await page.keyboard.press("Escape")
       await app.settle()
-      for (const [name, title] of [["Calendar", "Calendars"], ["Contacts", "Groups"], ["Notes", "Folders"]]) {
+      for (const [name, title] of [["Calendar", "Calendars"], ["Contacts", "Contacts"], ["Notes", "Notes"]]) {
         await area(app, name)
         await groups(app)
         ensure(await page.getByRole("dialog", { name: title, exact: true }).isVisible(), `${name}'s page head did not open its ${title.toLowerCase()}`)

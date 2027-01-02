@@ -1,5 +1,117 @@
 /*
  * Contacts: what only the contacts area adds to Vale's layer (see shell.css
- * for the rules). Nothing yet: the area is drawn with core roles and the
- * shared list-row knobs. Its knobs and rules go here when it gets some.
+ * for the rules).
  */
+
+/* ── Pages of cards: Duplicates and Recently deleted (ADR-0139) ──────────── */
+.contact-page {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 5);
+  width: 100%;
+  max-width: calc(var(--spacing) * 156);
+  margin-inline: auto;
+  padding: calc(var(--spacing) * 5) 0 calc(var(--spacing) * 10);
+  & > .contact-card + p {
+    margin-top: calc(var(--spacing) * -3);
+  }
+}
+.contact-card {
+  overflow: clip;
+  border: var(--stroke-rule) solid var(--line-rule);
+  border-radius: calc(var(--spacing) * 3);
+  background: var(--surface-raised);
+  & > [data-slot="radio-group"] {
+    gap: 0;
+  }
+  & > :not(:first-child),
+  & > [data-slot="radio-group"] > :not(:first-child) {
+    box-shadow: inset 0 var(--stroke-rule) 0 var(--line-rule);
+  }
+}
+.contact-row {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 3);
+  min-height: calc(var(--spacing) * 13);
+  padding: calc(var(--spacing) * 2) calc(var(--spacing) * 4);
+}
+label.contact-row:hover {
+  background: var(--surface-hover);
+}
+/* A row that is one press. */
+.contact-card > li:not(.contact-row) > [data-slot="button"] {
+  width: 100%;
+  min-height: calc(var(--spacing) * 14);
+  padding-inline: calc(var(--spacing) * 4);
+  border-radius: 0;
+}
+.contact-row-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.contact-row-name {
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-leading);
+  color: var(--text-body);
+}
+.contact-row-hint {
+  font-size: var(--type-meta-size);
+  line-height: var(--type-meta-leading);
+  color: var(--text-secondary);
+}
+.contact-row-foot > .contact-row-hint {
+  flex: 1;
+}
+
+/* ── One person on a phone (ADR-0139) ─────────────────────────────────────── */
+/* The four ways to start something: a mark over its word, in equal shares. */
+.person-acts {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: calc(var(--spacing) * 2);
+  & > :is(button, a) {
+    flex-direction: column;
+    gap: calc(var(--spacing) * 1);
+    height: calc(var(--spacing) * 16);
+    padding-inline: calc(var(--spacing) * 1);
+    border-radius: calc(var(--spacing) * 4);
+    font-size: 0.8125rem;
+  }
+}
+.person-photo {
+  width: calc(var(--spacing) * 22);
+  height: calc(var(--spacing) * 22);
+  & [data-slot="initial-tile"] {
+    font-size: 2.5rem;
+  }
+}
+
+@media (width < 600px) {
+  .contact-page {
+    gap: calc(var(--spacing) * 6);
+    padding: calc(var(--spacing) * 1) calc(var(--spacing) * 3) 0;
+  }
+  .contact-card {
+    border-radius: calc(var(--spacing) * 4);
+  }
+  .contact-row {
+    min-height: calc(var(--spacing) * 14.5);
+  }
+  .contact-row-name {
+    font-size: 1rem;
+    line-height: 1.375rem;
+  }
+  .contact-row-hint {
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+  }
+}
+/* A name with nothing under it stands in the middle of its row, beside the initials (a unicron gap, ADR-0139). */
+[role="group"][aria-label="People"] [data-slot="list-row-body"]:not(:has([data-slot="list-row-meta"])) {
+  justify-content: center;
+}

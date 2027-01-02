@@ -562,6 +562,8 @@ export interface ContactInput {
   fullName: string
   emails: ContactField[]
   phones: ContactField[]
+  /** Postal addresses, each on one line. Leave out to keep the card's as they are. */
+  addresses?: ContactField[] | null
   org?: string | null
   title?: string | null
   note?: string | null
@@ -596,6 +598,8 @@ export interface ContactDetail extends ContactSummary {
   title: string | null
   note: string | null
   birthday: string | null
+  /** Postal addresses, each on one line. */
+  addresses: ContactField[]
   writable: boolean
 }
 

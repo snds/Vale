@@ -279,6 +279,13 @@ pub fn duplicate_contacts(state: &Shared) -> Res<Vec<Vec<ContactSummary>>> {
     with_store(state, |s| s.duplicate_contacts())
 }
 
+/// These cards are different people (or, with `apart: false`, may be one after all).
+pub fn set_contacts_apart(app: AppHandle, state: &Shared, ids: Vec<String>, apart: bool) -> Res<()> {
+    with_store(state, |s| s.set_contacts_apart(&ids, apart))?;
+    edited(&app, state);
+    Ok(())
+}
+
 pub fn merge_contacts(app: AppHandle, state: &Shared, primary: String, others: Vec<String>) -> Res<ContactDetail> {
     let c = with_store(state, |s| s.merge_contacts(&primary, &others))?;
     edited(&app, state);

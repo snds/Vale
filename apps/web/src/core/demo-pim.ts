@@ -227,11 +227,11 @@ export function createDemoPim(emit: (event: CoreEvent, payload?: unknown) => voi
   let c = 0
   const field = (value: string, label: string | null = null): ContactField => ({ label, value })
   const person = (bookId: string, fullName: string, extra: Partial<DemoContact> = {}): DemoContact => ({
-    id: `ct-${++c}`, bookId, fullName, org: null, emails: [], phones: [], photo: null, title: null, note: null, birthday: null,
+    id: `ct-${++c}`, bookId, fullName, org: null, emails: [], phones: [], photo: null, title: null, note: null, birthday: null, addresses: [],
     labels: [], writable: true, ...extra,
   })
   const contacts: DemoContact[] = [
-    person("book-work", "Priya Raman", { labels: ["Work"], org: "Studio", title: "Design systems lead", emails: [field("priya@studio.example", "work")], phones: [field("+1 555 010 4410", "cell")] }),
+    person("book-work", "Priya Raman", { labels: ["Work"], org: "Studio", title: "Design systems lead", emails: [field("priya@studio.example", "work")], phones: [field("+1 555 010 4410", "cell")], addresses: [field("18 Harbour Street, Lisbon", "work")] }),
     person("book-personal", "Marcus Lee", { emails: [field("marcus@example.com", "home")], phones: [field("+1 555 010 7781", "cell")], birthday: "1990-" + String(new Date(at(5, 0) * 1000).getMonth() + 1).padStart(2, "0") + "-" + String(new Date(at(5, 0) * 1000).getDate()).padStart(2, "0"), note: "Board games, good coffee." }),
     person("book-personal", "Ana Duarte", { emails: [field("ana@example.com", "home")], org: "Lighthouse Studio", labels: ["Clay club", "Family"] }),
     person("book-work", "Ana D.", { emails: [field("ANA@example.com")], phones: [field("+351 912 345 678", "cell")] }),
@@ -451,12 +451,15 @@ export function createDemoPim(emit: (event: CoreEvent, payload?: unknown) => voi
     }
     return e
   }
-  const summary = ({ title: _t, note: _n, birthday: _b, writable: _w, ...s }: DemoContact): ContactSummary => s
+  const summary = ({ title: _t, note: _n, birthday: _b, addresses: _a, writable: _w, ...s }: DemoContact): ContactSummary => s
   const cleanLabels = (list: string[]) => {
     const out: string[] = []
     for (const l of list.map((x) => x.trim().replace(/,/g, " ")).filter(Boolean)) if (!out.some((o) => o.toLowerCase() === l.toLowerCase())) out.push(l)
     return out
   }
+  // Cards said to be different people, in pairs.
+  const apart = new Set<string>()
+  const pair = (a: string, b: string) => [a, b].sort().join(" ")
   // Recently deleted: a copy of each card for 30 days, like the core's.
   const trash: (DeletedContact & { card: DemoContact })[] = []
   const toTrash = (x: DemoContact) =>
@@ -536,6 +539,7 @@ export function createDemoPim(emit: (event: CoreEvent, payload?: unknown) => voi
       title: input.title?.trim() || null, note: input.note?.trim() || null, birthday: input.birthday?.trim() || null,
       writable: calendar(input.bookId).writable,
     })
+    if (input.addresses) x.addresses = clean(input.addresses)
     if (input.labels) x.labels = cleanLabels(input.labels)
     // Like the core: JPEG, PNG, or WebP data URLs; "" removes the photo.
     if (input.photo === "") x.photo = null
@@ -1060,7 +1064,7 @@ export function createDemoPim(emit: (event: CoreEvent, payload?: unknown) => voi
       const list = contacts.filter((x) => visible(x.bookId))
       const parent = list.map((_, i) => i)
       const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)))
-      const seen = new Map<string, number>()
+      const seen = new Map<string, number[]>()
       list.forEach((x, i) => {
         const name = x.fullName.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "").trim().replace(/\s+/g, " ")
         const keys = [
@@ -1069,14 +1073,18 @@ export function createDemoPim(emit: (event: CoreEvent, payload?: unknown) => voi
           ...(name.includes(" ") ? [`n:${name}`] : []),
         ]
         for (const k of keys) {
-          const j = seen.get(k)
-          if (j === undefined) seen.set(k, i)
-          else parent[find(i)] = find(j)
+          const same = seen.get(k) ?? []
+          for (const j of same) if (!apart.has(pair(x.id, list[j]!.id))) parent[find(i)] = find(j)
+          seen.set(k, [...same, i])
         }
       })
       const groups = new Map<number, ContactSummary[]>()
       list.forEach((x, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), summary(x)]))
       return later([...groups.values()].filter((g) => g.length > 1))
+    },
+    setContactsApart: async (ids: string[], yes: boolean) => {
+      for (const a of ids) for (const b of ids) if (a < b) apart[yes ? "add" : "delete"](pair(a, b))
+      changed()
     },
     mergeContacts: async (primary: string, others: string[]) => {
       const p = contact(primary)
@@ -1091,6 +1099,7 @@ export function createDemoPim(emit: (event: CoreEvent, payload?: unknown) => voi
         p.title ??= o.title
         p.note ??= o.note
         p.birthday ??= o.birthday
+        for (const a of o.addresses) if (!p.addresses.some((x) => x.value === a.value)) p.addresses.push(a)
         p.photo ??= o.photo
         p.labels = cleanLabels([...p.labels, ...o.labels])
         toTrash(o)

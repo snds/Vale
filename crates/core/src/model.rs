@@ -784,6 +784,9 @@ pub struct ContactInput {
     pub title: Option<String>,
     #[serde(default)]
     pub note: Option<String>,
+    /// Postal addresses, each on one line. None leaves the card's as they are.
+    #[serde(default)]
+    pub addresses: Option<Vec<ContactField>>,
     /// "YYYY-MM-DD", or "--MM-DD" without a year.
     #[serde(default)]
     pub birthday: Option<String>,
@@ -994,6 +997,9 @@ pub struct ContactDetail {
     pub title: Option<String>,
     pub note: Option<String>,
     pub birthday: Option<String>,
+    /// Postal addresses, each on one line.
+    #[serde(default)]
+    pub addresses: Vec<ContactField>,
     pub writable: bool,
 }
 

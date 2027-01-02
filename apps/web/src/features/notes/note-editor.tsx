@@ -262,7 +262,7 @@ const ChecklistItem = TaskItem.extend({
 const editorExtensions = noteExtensions.map((e) => (e.name === "taskItem" ? ChecklistItem : e))
 
 /**
- * The phone's add button (Mobile / 15): continues the note with a line of the
+ * The phone's Write (canvas 95): continues the note with a line of the
  * kind it ends with (a checklist item, a list item, or a paragraph) and puts
  * the cursor there. An empty line already at the end is used as it is.
  */
@@ -299,8 +299,11 @@ function addLine(editor: Editor) {
 }
 
 export interface NoteEditorHandle {
-  /** The phone's add button. */
-  addLine: () => void
+  /** The phone's row of tools under a note being read (canvas 95): each starts writing. */
+  addCheck: () => void
+  addImage: () => void
+  sketch: () => void
+  write: () => void
 }
 
 /**
@@ -457,8 +460,20 @@ export function NoteEditor({
   useEffect(() => {
     if (known && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(MISSING, known))
   }, [known, editor])
-  useImperativeHandle(handle, () => ({ addLine: () => addLine(editor) }), [editor])
   const picker = useRef<HTMLInputElement>(null)
+  useImperativeHandle(
+    handle,
+    () => ({
+      addCheck: () => {
+        addLine(editor)
+        if (!editor.isActive("taskList")) editor.chain().focus().toggleTaskList().run()
+      },
+      addImage: () => picker.current?.click(),
+      sketch: () => useSketchSheet.getState().show(null, null),
+      write: () => addLine(editor),
+    }),
+    [editor],
+  )
   const [scanning, setScanning] = useState(false)
   const phone = useAppFrame().phone
 
