@@ -25,6 +25,7 @@ import {
   type PageHeadSwipe,
 } from "@unicron/ui"
 import { LoadState } from "@/components/load-state"
+import { useConfirm } from "@/lib/confirm"
 import { leaveThen } from "@/lib/leave-guard"
 import { ColumnHead } from "@/components/column-head"
 import { MasterDetail } from "@/components/master-detail"
@@ -37,13 +38,14 @@ import type { Category, Lane, MessageSummary } from "@/core/types"
 import { useTriage } from "./actions"
 import { useMarkRead } from "./use-mark-read"
 import { useNowSecs } from "@/hooks/use-now"
+import { useOnline } from "@/hooks/use-online"
 import { startFirstRun } from "@/features/onboarding/start-add-account"
 
 import { ConversationView } from "./conversation-view"
 import { CATEGORIES, FILTERS, LANES, type MailTab } from "./lanes"
 import { MailNav } from "./mail-nav"
 import { useSenderActions } from "./sender-actions"
-import { editFailed, markFailedSeen, useFailedSends, useOutboxItems } from "./outbox"
+import { editFailed, markFailedSeen, useFailedSends } from "./outbox"
 import { OutboxList, OutboxMessage } from "./scheduled-list"
 import { SenderPanelSlot } from "./sender-profile"
 import { TeamHeadAction, TeamList, TeamPanelSlot, TeamThreadView } from "../team/team-view"
@@ -51,8 +53,8 @@ import { InboxChips, NewsletterBundle, ScreenerPointer } from "./splits"
 import { useMailChoices } from "./choices"
 import { useWaitingOnYou } from "./waiting-on-you"
 import { LaneConversation, LoadingRows, SnoozedBeside } from "./lane-list"
-import { rowTime } from "./row-time"
 import { useSnoozed } from "./use-snoozed"
+import { ScreenerCards, ScreenerEmpty } from "./screener"
 import { useMailVerbs } from "./vocabulary"
 import { useMailPlace } from "./use-mail-place"
 import { useMailShortcuts } from "./use-shortcuts"
@@ -103,7 +105,6 @@ export function MailView() {
   // The Outbox's open message (ADR-0095): an outbox item, not a conversation.
   const [outboxOpen, setOutboxOpen] = useState<string | null>(null)
   if (placeSeen !== placeKey && outboxOpen) setOutboxOpen(null)
-  const outbox = useOutboxItems(accountId)
   const { failed, unseen } = useFailedSends()
   // Opening the Outbox counts as seeing what failed: the banner, its toast and the critical tone go (brief M7).
   const failedIds = failed.map((i) => i.id).join(" ")
@@ -154,9 +155,7 @@ export function MailView() {
   // conversation for the phone's scrolled strip, and when mail last arrived.
   // The Screener says how many senders wait, a real count (brief M3): `SCREENER · 03 WAITING`.
   const facts = [
-    tab === "screener" ? `${formatListCount(waiting)} waiting` : null,
-    // `OUTBOX · 03`: what waits to go (brief M7).
-    tab === "scheduled" && outbox.items.length > 0 ? formatListCount(outbox.items.length) : null,
+    tab === "screener" && waiting > 0 && !phone ? `${formatListCount(waiting)} waiting` : null,
     // Team is not per account: what is shared is listed whichever account it came to.
     tab === "team" ? null : account ? account.displayName : multiAccount && tab !== "screener" ? "All accounts" : null,
   ].filter((part): part is string => !!part)
@@ -227,8 +226,23 @@ export function MailView() {
     if (notSentCount > 1) return { title: `${formatListCount(notSentCount)} messages not sent`, action: { label: "Open Outbox", onClick: () => useUi.getState().showMailTab("scheduled") } }
     return { title: `Not sent: ${notSent.draft.subject.trim() || "message"}`, body: notSent.error ?? undefined, action: { label: "Edit", onClick: () => editFailed(notSent) } }
   }, [notSent, notSentCount])
-  // One banner per section: an account that stopped syncing first.
-  useSectionBanner("mail", syncBanner ?? failBanner)
+  // One banner per section.
+  // No network comes before both: it may be why, and it passes by itself (ADR-0138).
+  const online = useOnline()
+  const offBanner = useMemo<SectionBanner | null>(
+    () => (online ? null : { tone: "warning", body: phone ? "You’re offline. Mail you write waits in the Outbox." : "You’re offline. Mail you write waits in the Outbox and goes when you’re back." }),
+    [online, phone],
+  )
+  useSectionBanner("mail", offBanner ?? syncBanner ?? failBanner)
+  const confirm = useConfirm()
+  const keepAllOut = () =>
+    void confirm.ask({
+      title: account ? `Keep out everyone waiting in ${account.displayName}?` : waiting === 1 ? "Keep this sender out?" : `Keep all ${waiting} senders out?`,
+      description: "Their mail goes to Archive, and so does anything they send later.",
+      confirmLabel: "Keep all out",
+      tone: "default",
+      run: () => senderActions.keepAllOut(accountId),
+    })
 
   useMailShortcuts({
     list,
@@ -241,172 +255,198 @@ export function MailView() {
   })
 
   const switcherLayer = (
-    <SectionSwitcher state={switching} overline={["Mail", accountName].filter(Boolean).join(" · ")} title="Folders">
-      <MailNav layer more={switching.sheet} />
+    <SectionSwitcher state={switching} title="Mail">
+      <MailNav more={switching.sheet} />
     </SectionSwitcher>
   )
   // The Inbox's filters (brief M2): All, the categories and the splits, one choice at a time.
   const chips = tab === "inbox" && accounts.length > 0 && <InboxChips accountId={accountId} onPick={() => setSelected(null)} />
+  // The Screener and the Outbox are pages of cards, over the whole width until one opens (ADR-0138).
+  const page = tab === "screener" || tab === "scheduled"
+  const empty = list.length === 0
   return (
-    <MasterDetail
-      section="Mail"
-      onBack={() => (tab === "team" ? setTeamOpen(null) : tab === "scheduled" ? setOutboxOpen(null) : leaveThen(() => setSelected(null)))}
-      onRoot={() => {
-        useUi.getState().showMailTab("inbox")
-        setTeamOpen(null)
-        setSelected(null)
-      }}
-      header={
-        <ScreenHead
-          // All accounts is the rule, so only what narrows the list is said (the canvas draws none).
-          overline={subline === "All accounts" ? undefined : (subline ?? undefined)}
-          title={laneInfo.label}
-          switcher={switching.switcher}
-          actions={
-            tab === "team" ? (
-              <TeamHeadAction />
-            ) : core?.kind === "native" && (
-              <Button variant="ghost" size="icon" aria-label="Check for new mail" onClick={() => void checkMail()} disabled={checking}>
-                <Icon name="renew" className={checking ? "animate-spin" : undefined} />
-              </Button>
-            )
-          }
-          below={
-            <div className="flex flex-col gap-3">
-              {switcherLayer}
-              {chips}
-            </div>
-          }
-        />
-      }
-      listHead={
-        <>
-          <ColumnHead at="list" title={laneInfo.label} sub={subline} switcher={switching.switcher} actions={tab === "team" ? <TeamHeadAction /> : <ListActions tab={tab} />} />
-          {switcherLayer}
-          {chips && <div className="px-4 pb-2.5">{chips}</div>}
-        </>
-      }
-      list={
-        tab === "scheduled" ? (
-          <OutboxList accountId={accountId} selectedId={outboxOpen} onOpen={setOutboxOpen} />
-        ) : tab === "team" ? (
-          <TeamList />
-        ) : accounts.length === 0 && !isPending ? (
-          <EmptyState
-            icon="email"
-            title="No account yet"
-            body="Add one to read and send mail here."
-            actionLabel="Add account"
-            onAction={startFirstRun}
-          />
-        ) : isPending ? (
-          <LoadingRows count={5} label={`Loading ${laneInfo.label}`} />
-        ) : (
-          <LoadState place={laneInfo.label} overline={laneInfo.label} error={readError} hasData={list.length > 0} onRetry={() => void refetch()} retrying={isRefetching}>
-            {/* What waits on you and can wait, as the block on Mail's home screen (cross-app settlement): conversations a
-                reminder brought back with no reply yet. Hidden while one is open beside the list, which has its own block. */}
-            {choices.noReply && tab === "inbox" && !category && !split && !selected && waitingOnYou.length > 0 && (
-              <div className={phone ? "px-4 pt-1 pb-2.5" : "px-2 pb-2.5"} data-role="waiting-on-you">
-                <NeedsYou
-                  look="card"
-                  title="No reply yet"
-                  more={waitingOnYou.length > 1 ? waitingOnYou.length - 1 : undefined}
-                  body={broughtBack(waitingOnYou)}
-                  announce={false}
-                  action={
-                    <Button onClick={() => leaveThen(() => setSelected(waitingOnYou[0]!))}>
-                      Open
-                    </Button>
-                  }
-                />
+    <>
+      <MasterDetail
+        section="Mail"
+        listFills={page}
+        onBack={() => (tab === "team" ? setTeamOpen(null) : tab === "scheduled" ? setOutboxOpen(null) : leaveThen(() => setSelected(null)))}
+        onRoot={() => {
+          useUi.getState().showMailTab("inbox")
+          setTeamOpen(null)
+          setSelected(null)
+        }}
+        header={
+          <ScreenHead
+            // All accounts is the rule, so only what narrows the list is said (the canvas draws none).
+            overline={subline === "All accounts" ? undefined : (subline ?? undefined)}
+            title={laneInfo.label}
+            switcher={switching.switcher}
+            actions={
+              tab === "team" ? (
+                <TeamHeadAction />
+              ) : core?.kind === "native" && (
+                <Button variant="ghost" size="icon" aria-label="Check for new mail" onClick={() => void checkMail()} disabled={checking}>
+                  <Icon name="renew" className={checking ? "animate-spin" : undefined} />
+                </Button>
+              )
+            }
+            below={
+              <div className="flex flex-col gap-3">
+                {switcherLayer}
+                {chips}
               </div>
-            )}
-            {/* Above the first conversation, at most two compact rows (brief M1): the Screener where the sidebar can't say it, and the newsletters. */}
-            {tab === "inbox" && !category && !split && waiting > 0 && switching.switcher && (
-              <ScreenerPointer waiting={waiting} onOpen={() => useUi.getState().setMailTab("screener")} />
-            )}
-            {bundling && <NewsletterBundle accountId={accountId} now={now} onOpen={() => (setCategory("newsletters"), setSelected(null))} />}
-            {list.length === 0 && !(bundling && overview?.bundle) ? (
-              inboxZero ? (
-                <EmptyState
-                  overline={`Inbox zero · ${rowTime(now, new Date(now * 1000))}`}
-                  title="Nothing left today."
-                  body={snoozed[0]?.snoozedUntil ? `Snoozed mail comes back ${comesBack(snoozed[0].snoozedUntil, now)}.` : undefined}
-                  actionLabel="Open archive"
-                  onAction={() => useUi.getState().setMailTab("archive")}
+            }
+          />
+        }
+        listHead={
+          <>
+            <ColumnHead at="list" title={laneInfo.label} sub={subline} switcher={switching.switcher} alone={tab === "screener"} actions={
+              tab === "team" ? (
+                <TeamHeadAction />
+              ) : tab === "screener" ? (
+                waiting > 0 && (
+                  <Button variant="ghost" size="sm" onClick={keepAllOut}>
+                    Keep all out
+                  </Button>
+                )
+              ) : tab === "scheduled" ? null : (
+                <ListActions tab={tab} />
+              )
+            } />
+            {switcherLayer}
+            {chips && <div className="px-4 pb-2.5">{chips}</div>}
+          </>
+        }
+        list={
+          tab === "scheduled" ? (
+            <OutboxList accountId={accountId} selectedId={outboxOpen} onOpen={setOutboxOpen} />
+          ) : tab === "team" ? (
+            <TeamList />
+          ) : accounts.length === 0 && !isPending ? (
+            <EmptyState
+              icon="email"
+              title="No account yet"
+              body="Add one to read and send mail here."
+              actionLabel="Add account"
+              onAction={startFirstRun}
+            />
+          ) : isPending ? (
+            <LoadingRows count={8} label={`Loading ${laneInfo.label}`} />
+          ) : (
+            <LoadState place={laneInfo.label} overline={laneInfo.label} error={readError} hasData={list.length > 0} onRetry={() => void refetch()} retrying={isRefetching}>
+              {/* What waits on you and can wait, as the block on Mail's home screen (cross-app settlement): conversations a
+                  reminder brought back with no reply yet. Hidden while one is open beside the list, which has its own block. */}
+              {choices.noReply && tab === "inbox" && !category && !split && !selected && waitingOnYou.length > 0 && (
+                <div className={phone ? "px-4 pt-1 pb-2.5" : "px-2 pb-2.5"} data-role="waiting-on-you">
+                  <NeedsYou
+                    look="card"
+                    title="No reply yet"
+                    more={waitingOnYou.length > 1 ? waitingOnYou.length - 1 : undefined}
+                    body={broughtBack(waitingOnYou)}
+                    announce={false}
+                    action={
+                      <Button onClick={() => leaveThen(() => setSelected(waitingOnYou[0]!))}>
+                        Open
+                      </Button>
+                    }
+                  />
+                </div>
+              )}
+              {/* Above the first conversation, at most two compact rows (brief M1): the Screener where the sidebar can't say it, and the newsletters. */}
+              {tab === "inbox" && !category && !split && waiting > 0 && switching.switcher && (
+                <ScreenerPointer waiting={waiting} onOpen={() => useUi.getState().setMailTab("screener")} />
+              )}
+              {bundling && <NewsletterBundle accountId={accountId} now={now} onOpen={() => (setCategory("newsletters"), setSelected(null))} />}
+              {list.length === 0 && !(bundling && overview?.bundle) ? (
+                tab === "screener" ? (
+                  <ScreenerEmpty />
+                ) : inboxZero ? (
+                  <EmptyState title="All done" body={snoozed[0]?.snoozedUntil ? `Snoozed mail comes back ${comesBack(snoozed[0].snoozedUntil, now)}.` : "New mail shows up here."} />
+                ) : (
+                  <EmptyState {...emptyCopy(tab === "inbox" ? category : null, tab, tab === "inbox" ? splits.find((s) => s.id === split)?.name : undefined)} />
+                )
+              ) : tab === "screener" ? (
+                <ScreenerCards
+                  rows={list}
+                  now={now}
+                  selectedId={selectedId}
+                  onOpen={(m) => leaveThen(() => setSelected(m))}
+                  senders={senderActions}
+                  onMore={hasNextPage && !isFetchingNextPage ? () => void fetchNextPage() : undefined}
+                  onKeepAllOut={keepAllOut}
                 />
               ) : (
-                <EmptyState {...emptyCopy(tab === "inbox" ? category : null, laneInfo.label, tab, tab === "inbox" ? splits.find((s) => s.id === split)?.name : undefined)} />
-              )
-            ) : (
-              <VirtualList
-                items={list}
-                itemKey={(m) => m.threadId}
-                // The rows' own heights (brief M1): 120 with a two-line preview, 100 with one or none.
-                estimate={(m) => (m.preview.length > 48 ? 120 : 100)}
-                onEnd={loadMore}
-                label={laneInfo.label}
-                render={(m) => (
-                  <>
-                    {dayHeads.has(m.threadId) && (
-                      <div className="px-3">
-                        <SectionHeader title={dayHeads.get(m.threadId)} />
-                      </div>
-                    )}
-                    <LaneConversation
-                      message={m}
-                      lane={lane}
-                      now={now}
-                      selected={m.threadId === selectedId}
-                      onOpen={() => leaveThen(() => setSelected(m))}
-                      swipes={swipes}
-                      screening={tab === "screener"}
-                      triage={triage}
-                      senders={senderActions}
-                      verb={verb}
-                    />
-                  </>
-                )}
-              />
-            )}
-            {isFetchingNextPage && <LoadingRows count={3} label={`Loading more of ${laneInfo.label}`} />}
-          </LoadState>
-        )
-      }
-      pick={
-        failing && stops
-          ? `${failing.displayName} mail stops at ${stops}. Pick a conversation to see it here.`
-          : tab === "scheduled"
-            ? "Pick a message to see it here."
-            : vertical("mail").pick
-      }
-      idle={
-        inboxZero && list.length === 0 && !isPending && accounts.length > 0 ? (
-          <SnoozedBeside accountId={accountId} now={now} selectedId={selectedId} onOpen={setSelected} />
-        ) : undefined
-      }
-      side={tab === "team" ? teamOpen && <TeamPanelSlot key={teamOpen} id={teamOpen} /> : <SenderPanelSlot />}
-      detail={
-        tab === "team" ? (
-          teamOpen && <TeamThreadView key={teamOpen} id={teamOpen} />
-        ) : tab === "scheduled" ? (
-          outboxOpen && <OutboxMessage key={outboxOpen} id={outboxOpen} onGone={() => setOutboxOpen(null)} />
-        ) : selectedId && (
-          <ConversationView
-            key={selectedId}
-            row={row}
-            thread={thread}
-            account={accounts.find((a) => a.id === row?.accountId)}
-            showAccount={multiAccount}
-            triage={triage}
-            screening={tab === "screener"}
-            onLeave={() => setSelected(null)}
-            onOpenThread={setSelected}
-            backTo={laneInfo.label}
-          />
-        )
-      }
-    />
+                <VirtualList
+                  items={list}
+                  itemKey={(m) => m.threadId}
+                  // The rows' own heights (brief M1): 120 with a two-line preview, 100 with one or none.
+                  estimate={(m) => (m.preview.length > 48 ? 120 : 100)}
+                  onEnd={loadMore}
+                  label={laneInfo.label}
+                  render={(m) => (
+                    <>
+                      {dayHeads.has(m.threadId) && (
+                        <div className="px-3">
+                          <SectionHeader title={dayHeads.get(m.threadId)} />
+                        </div>
+                      )}
+                      <LaneConversation
+                        message={m}
+                        lane={lane}
+                        now={now}
+                        selected={m.threadId === selectedId}
+                        onOpen={() => leaveThen(() => setSelected(m))}
+                        swipes={swipes}
+                        triage={triage}
+                        verb={verb}
+                      />
+                    </>
+                  )}
+                />
+              )}
+              {isFetchingNextPage && <LoadingRows count={3} label={`Loading more of ${laneInfo.label}`} />}
+            </LoadState>
+          )
+        }
+        pick={
+          failing && stops
+            ? `${failing.displayName} mail stops at ${stops}. Pick a conversation to see it here.`
+            : tab === "scheduled"
+              ? "Pick a message to see it here."
+              : vertical("mail").pick
+        }
+        idle={
+          inboxZero && list.length === 0 && !isPending && accounts.length > 0 ? (
+            snoozed.length > 0 ? <SnoozedBeside accountId={accountId} now={now} selectedId={selectedId} onOpen={setSelected} /> : <></>
+          ) : tab !== "team" && empty ? (
+            // Nothing to pick from: the column says nothing.
+            <></>
+          ) : undefined
+        }
+        side={tab === "team" ? teamOpen && <TeamPanelSlot key={teamOpen} id={teamOpen} /> : <SenderPanelSlot />}
+        detail={
+          tab === "team" ? (
+            teamOpen && <TeamThreadView key={teamOpen} id={teamOpen} />
+          ) : tab === "scheduled" ? (
+            outboxOpen && <OutboxMessage key={outboxOpen} id={outboxOpen} onGone={() => setOutboxOpen(null)} />
+          ) : selectedId && (
+            <ConversationView
+              key={selectedId}
+              row={row}
+              thread={thread}
+              account={accounts.find((a) => a.id === row?.accountId)}
+              showAccount={multiAccount}
+              triage={triage}
+              screening={tab === "screener"}
+              onLeave={() => setSelected(null)}
+              onOpenThread={setSelected}
+              backTo={laneInfo.label}
+            />
+          )
+        }
+      />
+      {confirm.question()}
+    </>
   )
 }
 
@@ -428,24 +468,20 @@ function comesBack(at: number, now: number) {
   return `at ${time} on ${d.toLocaleDateString(undefined, days < 7 ? { weekday: "long" } : { weekday: "long", month: "long", day: "numeric" })}`
 }
 
-/** A lane's empty state, in brief 5.2's words: `{NAME} · 00`, a title, a line at most. */
-function emptyCopy(category: Category | null, label: string, tab: string, split?: string): { overline: string; title: string; body?: string } {
-  if (split) return { overline: split, title: "Nothing in this split.", body: "Mail that matches it shows up here." }
-  if (category) {
-    const c = CATEGORIES.find((x) => x.id === category)!
-    return { overline: c.label, title: c.empty }
-  }
+/** A lane's empty state: what there is none of, and a line on how mail gets here where that isn't plain. */
+function emptyCopy(category: Category | null, tab: string, split?: string): { title: string; body?: string } {
+  if (split) return { title: `Nothing in ${split}`, body: "Mail that matches it shows up here." }
+  if (category) return { title: CATEGORIES.find((x) => x.id === category)!.empty }
   const copy: Record<string, { title: string; body?: string }> = {
-    inbox: { title: "Nothing here." },
-    unread: { title: "Nothing unread." },
-    starred: { title: "Nothing starred.", body: "Star mail to keep it close." },
-    snoozed: { title: "Nothing snoozed.", body: "Snoozed mail waits here until it's time." },
-    waiting: { title: "Not waiting on anyone.", body: "Set a reminder when you send." },
-    archive: { title: "Nothing archived." },
-    screener: { title: "No new senders.", body: "First-time senders wait here." },
-    mine: { title: "Nothing is yours.", body: "Conversations you take show up here." },
+    unread: { title: "Nothing unread" },
+    starred: { title: "Nothing starred", body: "Star mail to keep it close." },
+    snoozed: { title: "Nothing snoozed", body: "Snoozed mail waits here until it’s time." },
+    waiting: { title: "Not waiting on anyone", body: "Set a reminder when you send." },
+    sent: { title: "Nothing sent yet", body: "Mail you send shows up here." },
+    archive: { title: "Nothing archived" },
+    mine: { title: "Nothing is yours", body: "Conversations you take show up here." },
   }
-  return { overline: label, ...(copy[tab] ?? { title: "Nothing here." }) }
+  return copy[tab] ?? { title: "Nothing here" }
 }
 
 /** The list header's two controls (ADR-0123): Filter, and More with what the whole list can do. */

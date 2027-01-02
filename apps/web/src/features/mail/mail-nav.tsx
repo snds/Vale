@@ -14,13 +14,14 @@ import { useFailedSends } from "./outbox"
 import { useMailPlace } from "./use-mail-place"
 
 const ICONS: Record<MailTab, IconName> = {
-  inbox: "email",
+  inbox: "vale--inbox",
   screener: "user--admin",
   unread: "email--new",
   starred: "star",
   snoozed: "time",
   waiting: "notification",
-  scheduled: "send--alt",
+  scheduled: "vale--outbox",
+  sent: "send--alt",
   archive: "archive",
   mine: "user",
   team: "user--multiple",
@@ -28,12 +29,12 @@ const ICONS: Record<MailTab, IconName> = {
 const lane = (id: MailTab) => LANES.find((l) => l.id === id)!
 
 /**
- * Mail's second level (ADR-0084; brief X1): the folders, the team's two
- * lists, and the accounts as a filter. In the sidebar on a desktop; in the
- * page head's sheet or popover elsewhere (`layer`), where `more` adds the
- * phone's own last group.
+ * Mail's second level (ADR-0084; brief X1): the folders with the team's
+ * two lists, and the accounts as a filter. In the sidebar on a desktop; in the
+ * page head's sheet or popover elsewhere, where `more` adds the phone's own
+ * last groups.
  */
-export function MailNav({ layer = false, more = false }: { layer?: boolean; more?: boolean }) {
+export function MailNav({ more = false }: { more?: boolean }) {
   const { tab, account, accounts, folders, team, waiting } = useMailPlace()
   // Settings or Search stands in the section's place: then none of its rows is the current one.
   const settings = useUi((s) => !!s.settings || !!s.search)
@@ -59,8 +60,10 @@ export function MailNav({ layer = false, more = false }: { layer?: boolean; more
   )
   return (
     <>
-      <FirstGroup title="Folders">
-        {(layer ? folders : folders.filter((id) => !FILTERS.includes(id) || id === tab)).map(row)}
+      <FirstGroup title="Mail">
+        {/* A filter is one of the list header's (ADR-0123), so it is listed only while it is open. A phone has no such header: its sheet has a group for them. */}
+        {folders.filter((id) => !FILTERS.includes(id) || (id === tab && !more)).map(row)}
+        {team.map(row)}
       </FirstGroup>
       {accounts.length > 1 && (
         <div data-slot="mail-accounts" className="flex flex-col gap-1">
@@ -119,8 +122,7 @@ export function MailNav({ layer = false, more = false }: { layer?: boolean; more
           />}
         </div>
       )}
-      {/* The team's lists after the accounts (Desktop / 05): an account that stopped syncing stays in sight. */}
-      {team.length > 0 && <NavSection title="Team">{team.map(row)}</NavSection>}
+      {more && <NavSection title="Filters">{FILTERS.map(row)}</NavSection>}
       {more && <MailMore />}
     </>
   )

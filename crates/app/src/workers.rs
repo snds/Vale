@@ -252,9 +252,27 @@ fn announce_follow_ups(app: &AppHandle, state: &Shared, after: i64) -> i64 {
     until
 }
 
+/// How long between tries while there is no connection, and how long a message
+/// waits for one before it counts as not sent (ADR-0138).
+const OFFLINE_RETRY: i64 = 15;
+const OFFLINE_LIMIT: i64 = 24 * 3600;
+static LAST_TRY: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
 async fn send_due(app: &AppHandle, state: &Shared) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let t = now();
+    let again = t - LAST_TRY.load(Relaxed) >= OFFLINE_RETRY;
+    if again {
+        LAST_TRY.store(t, Relaxed);
+    }
     let due = match state.store.lock() {
-        Ok(s) => s.claim_due(now()).unwrap_or_default(),
+        Ok(s) => {
+            let mut due = s.claim_due(t).unwrap_or_default();
+            if again {
+                due.extend(s.claim_waiting(t).unwrap_or_default());
+            }
+            due
+        }
         Err(_) => return,
     };
     if due.is_empty() {
@@ -262,11 +280,11 @@ async fn send_due(app: &AppHandle, state: &Shared) {
     }
     for item in due {
         let account = state.store.lock().ok().and_then(|s| s.account(&item.draft.account_id).ok());
-        let result = match account {
+        let result = match &account {
             None => Err("the sending account was removed".to_string()),
-            Some(account) => match secret(state, &account).await {
+            Some(account) => match secret(state, account).await {
                 Err(e) => Err(e),
-                Ok(password) => match (remote_of(&account), &account.config.jmap) {
+                Ok(password) => match (remote_of(account), &account.config.jmap) {
                     (Some(Remote::Gmail), _) => net::gmail::send(&account.config, &password, &item.draft).await,
                     (Some(Remote::Graph), _) => net::graph::send(&account.config, &password, &item.draft).await,
                     (_, Some(_)) => net::jmap::send(&account.config, &password, &item.draft).await,
@@ -275,6 +293,17 @@ async fn send_due(app: &AppHandle, state: &Shared) {
                 .map_err(|e| e.to_string()),
             },
         };
+        // No network: nothing left the device, so the message waits and goes once there is one.
+        if let (Err(e), Some(account)) = (&result, &account)
+            && now() - item.send_at < OFFLINE_LIMIT
+            && net::offline(&account.config).await
+        {
+            if let Ok(s) = state.store.lock() {
+                let _ = s.wait_for_connection(&item.id, e);
+            }
+            let _ = app.emit(events::OUTBOX_CHANGED, &item.id);
+            continue;
+        }
         if let Ok(s) = state.store.lock() {
             let _ = s.finish_send(&item.id, result.as_ref().err().map(String::as_str));
             // Keep a local copy so the reply shows up inside its conversation.

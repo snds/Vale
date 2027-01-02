@@ -306,6 +306,7 @@ export function createDemoClient(): CoreClient {
       case "starred": return m.flagged
       case "snoozed": return r && m.snoozedUntil !== null && m.snoozedUntil > t
       case "archive": return r && m.archived
+      case "sent": return !r
     }
   }
   const summary = ({ to: _t, cc: _c, messageId: _m, bodyText: _b, bodyHtml: _h, attachments: _a, references: _r, files: _f, inviteSeed: _i, invite: _v, unsubscribe: _u, ...s }: DemoMessage): MessageSummary => s
@@ -329,7 +330,7 @@ export function createDemoClient(): CoreClient {
       }
     }
     for (const item of outbox.values()) {
-      if (item.state === "queued" && item.sendAt <= t) {
+      if (item.state === "queued" && !item.error && item.sendAt <= t) {
         item.state = "sent"
         // File a Sent copy in its conversation, as the native shell does.
         const parent = state.messages.find((m) => item.draft.inReplyTo && m.messageId === item.draft.inReplyTo)
@@ -890,9 +891,10 @@ export function createDemoClient(): CoreClient {
     listOutbox: () => later([...outbox.values()].filter((i) => i.state === "queued" || i.state === "failed")),
     rescheduleSend: async (id, sendAt) => {
       const item = outbox.get(id)
-      if (!item || item.state !== "queued") throw new Error("it has already been sent")
+      if (!item || (item.state !== "queued" && item.state !== "failed")) throw new Error("it has already been sent")
       if (sendAt != null && sendAt <= now() + 60) throw new Error("pick a time at least a minute from now")
-      item.sendAt = sendAt ?? now()
+      // One that failed goes again, as if it was just queued (ADR-0138).
+      Object.assign(item, { sendAt: sendAt ?? now(), state: "queued", error: null })
       emit("outbox:changed")
       return structuredClone(item)
     },

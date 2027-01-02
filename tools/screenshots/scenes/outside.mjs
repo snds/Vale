@@ -213,7 +213,7 @@ export const scenes = [
       await app.settle()
     },
     assert: async ({ page }) => {
-      ensure(await page.getByText(/First sync · Robin Ash/i).first().isVisible(), "the status does not say FIRST SYNC · Robin Ash")
+      ensure(await page.getByText(/Getting mail/i).first().isVisible(), "the status does not say Getting mail")
     },
   },
   {

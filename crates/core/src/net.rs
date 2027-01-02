@@ -533,6 +533,27 @@ fn html_document(fragment: &str) -> String {
     )
 }
 
+/// Whether this device can't find the server the account sends through: no
+/// network, as a name that doesn't resolve says. Then nothing was sent, and
+/// the message can wait (ADR-0138). A server that is found and refuses is not
+/// this.
+pub async fn offline(config: &AccountConfig) -> bool {
+    let api = config.oauth.as_ref().map(|o| match (&o.api_base, o.issuer) {
+        (Some(base), _) => base.clone(),
+        (None, crate::OAuthIssuer::Google) => "https://gmail.googleapis.com".to_owned(),
+        (None, crate::OAuthIssuer::Microsoft) => "https://graph.microsoft.com".to_owned(),
+    });
+    let host = match api.or_else(|| config.jmap.as_ref().map(|j| j.session_url.clone())) {
+        Some(url) => match reqwest::Url::parse(&url).ok().and_then(|u| u.host_str().map(str::to_owned)) {
+            Some(host) => host,
+            None => return false,
+        },
+        None => config.smtp.host.clone(),
+    };
+    let found = tokio::time::timeout(Duration::from_secs(5), tokio::net::lookup_host((host.trim_matches(['[', ']']), 443))).await;
+    !matches!(found, Ok(Ok(_)))
+}
+
 /// Send a draft, then file a copy in the server's Sent mailbox.
 ///
 /// Gmail and Microsoft file sent mail themselves, so we skip the copy there
@@ -581,6 +602,15 @@ mod tests {
             dav: None,
             oauth: None,
         }
+    }
+
+    #[tokio::test]
+    async fn only_a_server_that_cannot_be_found_is_offline() {
+        let mut here = config();
+        here.smtp.host = "127.0.0.1".into();
+        assert!(!offline(&here).await);
+        here.smtp.host = "nowhere.invalid".into();
+        assert!(offline(&here).await);
     }
 
     #[test]

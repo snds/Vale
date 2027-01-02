@@ -89,7 +89,6 @@ function Root() {
         settingsOpen={!!settings}
         searchOpen={search && !settings}
         onSearch={() => openSearch()}
-        onLeaveSearch={leaveSearch}
         onSettings={() => openSettings()}
         onCloseSettings={closeSettings}
         onCreate={() => {

@@ -4,6 +4,7 @@ _Numbered 0091 in its lane; renumbered at the merge, because the gateway work on
 
 - **Status:** Accepted for the build. It records no change to a decision on record: categories, splits and the bundle stay as [ADR-0022](0022-inbox-your-way.md) made them, and the Screener as [ADR-0018](0018-calm-inbox.md) made it. Deleting a split gains an Undo (brief X6).
 - **Date:** 2026-11-14
+- **Changed by:** [ADR-0138](0138-mail-pages-sent-and-offline.md): the Screener as a page of cards, and "Keep out".
 - **Builds on:** [ADR-0084](0084-places.md) (Mail's places and the page head's switcher), [ADR-0087](0087-forms-and-questions.md) (the form layer and the leave guard), [ADR-0113](0113-mail-lists.md) (message rows and `SwipeRow`).
 - **Design:** briefs M2 and M3 of the undrawn-areas design, with M1's order of the rows above the first conversation; brief 5.2 (empty states) and X6 (undo); cross-app decisions §10, §12 and §13. No frame draws these screens.
 

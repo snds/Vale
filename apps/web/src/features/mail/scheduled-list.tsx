@@ -1,22 +1,21 @@
-import { useState, type ReactNode } from "react"
+import { useState } from "react"
 
 import {
-  AppFrameInset,
+  AdaptiveMenu,
+  AdaptiveMenuItem,
   Badge,
   Button,
-  DropdownMenuItem,
   EmptyState,
   Icon,
-  ListRow,
+  IconButton,
   MetaItem,
   MetaList,
+  Progress,
   SectionHeader,
-  SwipeRow,
-  TruncatedText,
   formatListCount,
   useAppFrame,
-  type SwipeRowAction,
 } from "@unicron/ui"
+import { ColumnHead } from "@/components/column-head"
 import { useAccounts, useOutbox } from "@/core/queries"
 import type { OutboxItem } from "@/core/types"
 import { useNowSecs } from "@/hooks/use-now"
@@ -27,40 +26,33 @@ import { rowTime } from "./row-time"
 import { SendLaterMenu } from "./send-later"
 import { useSending } from "./sending"
 
-/** The Outbox's empty state, in brief 5.2's words. */
+/** Nothing waits to go. */
 export function OutboxEmpty() {
-  return <EmptyState overline="Outbox" title="Nothing waiting to go." body="Use the arrow beside Send to send later." />
+  return <EmptyState icon="vale--outbox" title="Nothing waiting to go" body="Mail you send later waits here until its time." />
 }
 
 /**
- * The Outbox (ADR-0095; brief M7; today's Scheduled lane, renamed: Q3, DC9):
- * SENDING, NOT SENT and SCHEDULED, each shown only when it has rows. A row
- * opens the message beside the list (pushed on a phone); its actions are in
- * its menu, and a scheduled row swipes: EDIT inner, DELETE outer.
+ * The Outbox (ADR-0095, ADR-0138): Sending, Not sent, and Scheduled, each
+ * shown only when it has cards. A card opens the message, and has what can
+ * be done with it: Undo; Edit and Try again; or, behind More, the rest.
  */
 export function OutboxList({ accountId, selectedId, onOpen }: { accountId: string | null; selectedId: string | null; onOpen: (id: string) => void }) {
   const outbox = useOutboxItems(accountId)
-  // While a send waits out its window, its seconds count down in its row.
-  useSending()
-  if (outbox.isPending) return <LoadingRows count={5} label="Loading Outbox" />
+  if (outbox.isPending) return <LoadingRows count={4} label="Loading Outbox" />
   if (outbox.error && !outbox.items.length)
-    return <EmptyState tone="critical" overline="Outbox" title="Couldn't load Outbox." body={outbox.error.message} actionLabel="Try again" onAction={() => void outbox.refetch()} />
+    return <EmptyState tone="critical" title="Can’t load Outbox" body={outbox.error.message} actionLabel="Try again" onAction={() => void outbox.refetch()} />
   if (!outbox.items.length) return <OutboxEmpty />
   return (
-    <div className="flex flex-col">
+    <div className="mail-page">
       {SECTIONS.map(({ id, title }) => {
         const rows = outbox[id]
         if (!rows.length) return null
         return (
-          <section key={id} aria-label={title} className="flex flex-col">
-            <AppFrameInset>
-              <SectionHeader title={title} count={rows.length} />
-            </AppFrameInset>
-            <ul aria-label={title} className="flex flex-col">
+          <section key={id} aria-label={title} className="flex flex-col gap-1">
+            <SectionHeader title={title} />
+            <ul aria-label={title} className="mail-cards">
               {rows.map((item) => (
-                <li key={item.id}>
-                  <OutboxRow item={item} section={id} selected={item.id === selectedId} onOpen={() => onOpen(item.id)} />
-                </li>
+                <OutboxCard key={item.id} item={item} section={id} selected={item.id === selectedId} onOpen={() => onOpen(item.id)} />
               ))}
             </ul>
           </section>
@@ -70,94 +62,95 @@ export function OutboxList({ accountId, selectedId, onOpen }: { accountId: strin
   )
 }
 
-/** "8s": the seconds a send has left in its window (decisions §13). */
-const secondsLeft = (item: OutboxItem) => `${Math.max(1, Math.ceil(item.sendAt - Date.now() / 1000))}s`
+const secondsLeft = (item: OutboxItem) => Math.max(1, Math.ceil(item.sendAt - Date.now() / 1000))
 
-function OutboxRow({ item, section, selected, onOpen }: { item: OutboxItem; section: OutboxSection; selected: boolean; onOpen: () => void }) {
+function OutboxCard({ item, section, selected, onOpen }: { item: OutboxItem; section: OutboxSection; selected: boolean; onOpen: () => void }) {
   const [moving, setMoving] = useState(false)
-  const { draft } = item
-  const preview = section === "failed" ? (item.error ?? undefined) : draft.body.trim().replace(/\s+/g, " ") || undefined
-  const row = (menu: ReactNode, action?: ReactNode) => (
-    <ListRow
-      layout="message"
-      selected={selected}
-      onClick={onOpen}
-      sender={`To ${toNames(draft)}`}
-      tag={section === "failed" ? <Badge tone="critical">Not sent</Badge> : undefined}
-      time={
-        section === "sending" ? (
-          secondsLeft(item)
-        ) : section === "scheduled" ? (
-          <span className="inline-flex items-center gap-1 align-bottom">
-            <Icon name="send--alt" size="sm" label="Sends" />
-            {rowTime(item.sendAt)}
-          </span>
-        ) : undefined
-      }
-      subject={<TruncatedText>{subjectOf(draft)}</TruncatedText>}
-      preview={preview}
-      action={action}
-      menu={menu}
-    />
-  )
-  if (section === "sending")
-    return row(
-      <DropdownMenuItem onClick={() => outboxActions.undo(item)}>
-        <Icon name="undo" />
-        Undo send
-      </DropdownMenuItem>,
-      <Button variant="secondary" size="sm" onClick={() => outboxActions.undo(item)}>
-        Undo
-      </Button>,
-    )
-  // A failed send: EDIT opens a copy, DELETE clears it with UNDO (W9, Vale 35). DELETE also runs on a full
-  // swipe, since its toast's UNDO puts it back.
-  if (section === "failed") {
-    const failedActions: SwipeRowAction[] = [
-      { icon: "edit", label: "Edit", tone: "neutral", onAction: () => outboxActions.editFailed(item) },
-      { icon: "trash-can", label: "Delete", tone: "primary", reversible: true, onAction: () => void outboxActions.removeFailed(item) },
-    ]
-    return (
-      <SwipeRow trailing={failedActions}>
-        {row(
-          <>
-            <DropdownMenuItem onClick={() => outboxActions.editFailed(item)}>
-              <Icon name="edit" />
-              Edit
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => void outboxActions.removeFailed(item)}>
-              <Icon name="trash-can" />
-              Delete
-            </DropdownMenuItem>
-          </>,
-        )}
-      </SwipeRow>
-    )
-  }
-  // Scheduled: EDIT inner, DELETE outer. Only DELETE runs on a full swipe, because its toast's UNDO queues it again.
-  const trailing: SwipeRowAction[] = [
-    { icon: "edit", label: "Edit", tone: "neutral", onAction: () => void outboxActions.edit(item) },
-    { icon: "trash-can", label: "Delete", tone: "primary", reversible: true, onAction: () => void outboxActions.remove(item) },
-  ]
+  const phone = useAppFrame().phone
+  const subject = subjectOf(item.draft)
+  const quiet = phone ? "ghost" : "secondary"
   return (
-    <div className="relative">
-      <SwipeRow trailing={trailing}>
-        {row(
-          <>
-            <DropdownMenuItem onClick={() => void outboxActions.sendNow(item)}>
-              <Icon name="send--alt" />
-              Send now
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setMoving(true)}>
-              <Icon name="time" />
-              Change time…
-            </DropdownMenuItem>
-          </>,
-        )}
-      </SwipeRow>
-      {/* The row's menu is gone once a row in it is picked, so the times stand at the row's top right. */}
-      <SendLaterMenu open={moving} onOpenChange={setMoving} value={item.sendAt} onPick={(at) => void outboxActions.changeTime(item, at)} />
-    </div>
+    <li className="mail-card" data-selected={selected || undefined}>
+      <div className="outbox-head">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="card-open">
+            <Button variant="link" size="inline" onClick={onOpen}>
+              {subject}
+            </Button>
+          </span>
+          <span className="fade-truncate type-caption text-muted-foreground">To {toNames(item.draft)}</span>
+        </div>
+        <div className="card-actions">
+          {section === "sending" && (
+            <>
+              <SendingTime item={item} />
+              <Button variant={quiet} size="sm" aria-label={`Undo ${subject}`} onClick={() => outboxActions.undo(item)}>
+                Undo
+              </Button>
+            </>
+          )}
+          {section === "scheduled" && (
+            <span data-slot="outbox-time" className="type-caption text-muted-foreground">
+              {rowTime(item.sendAt)}
+            </span>
+          )}
+          {section !== "sending" && (
+            <AdaptiveMenu title={subject} align="end" trigger={<IconButton icon="overflow-menu--horizontal" label={`More for ${subject}`} size="icon-sm" />}>
+              {section === "scheduled" && (
+                <>
+                  <AdaptiveMenuItem icon="send--alt" onSelect={() => void outboxActions.sendNow(item)}>
+                    Send now
+                  </AdaptiveMenuItem>
+                  <AdaptiveMenuItem icon="time" onSelect={() => setMoving(true)}>
+                    Change time…
+                  </AdaptiveMenuItem>
+                  <AdaptiveMenuItem icon="edit" onSelect={() => void outboxActions.edit(item)}>
+                    Edit
+                  </AdaptiveMenuItem>
+                </>
+              )}
+              <AdaptiveMenuItem icon="trash-can" onSelect={() => void (section === "failed" ? outboxActions.removeFailed(item) : outboxActions.remove(item))}>
+                Delete
+              </AdaptiveMenuItem>
+            </AdaptiveMenu>
+          )}
+        </div>
+      </div>
+      {section === "failed" && (
+        <div className="outbox-why">
+          <p className="flex items-start gap-2.5 type-caption text-muted-foreground">
+            <Icon name="misuse--outline" size="sm" tone="destructive" />
+            {item.error ?? "The server didn’t say why."}
+          </p>
+          <div className="card-actions">
+            <Button variant={quiet} size="sm" aria-label={`Edit ${subject}`} onClick={() => outboxActions.editFailed(item)}>
+              Edit
+            </Button>
+            <Button size="sm" aria-label={`Try again: ${subject}`} onClick={() => void outboxActions.retry(item)}>
+              Try again
+            </Button>
+          </div>
+        </div>
+      )}
+      {/* The menu is gone once a row in it is picked, so the times stand at the card's own corner. */}
+      {section === "scheduled" && <SendLaterMenu open={moving} onOpenChange={setMoving} value={item.sendAt} onPick={(at) => void outboxActions.changeTime(item, at)} />}
+    </li>
+  )
+}
+
+/** The seconds a send has left in its undo window, with the bar, or that it waits for a connection (ADR-0138). */
+function SendingTime({ item }: { item: OutboxItem }) {
+  // Ticks while a send is in its window.
+  const sending = useSending()
+  if (item.error) return <span className="type-caption text-muted-foreground">Waiting for a connection</span>
+  const left = secondsLeft(item)
+  return (
+    <>
+      <span aria-hidden className="outbox-bar">
+        <Progress value={left} max={Math.max(sending?.total ?? left, left)} aria-label="Seconds left" />
+      </span>
+      <span className="type-caption text-muted-foreground">{left} s</span>
+    </>
   )
 }
 
@@ -171,14 +164,20 @@ export function OutboxMessage({ id, onGone }: { id: string; onGone: () => void }
   const { data: accounts = [] } = useAccounts()
   const phone = useAppFrame().phone
   const now = useNowSecs()
-  useSending()
   const [moving, setMoving] = useState(false)
+  // Ticks while a send is in its window.
+  useSending()
   const item = outbox?.find((i) => i.id === id)
   const section = item ? sectionOf(item) : null
   if (!item || !section) {
     if (isPending) return null
     // Sent, taken back or deleted while open: the list has moved on.
-    return <EmptyState size="sm" overline="Outbox" title="That message has left the Outbox." actionLabel="Close" onAction={onGone} />
+    return (
+      <>
+        <ColumnHead at="detail" />
+        <EmptyState title="This message has left the Outbox" actionLabel="Close" onAction={onGone} />
+      </>
+    )
   }
   const { draft } = item
   const account = accounts.find((a) => a.id === draft.accountId)
@@ -187,70 +186,76 @@ export function OutboxMessage({ id, onGone }: { id: string; onGone: () => void }
     void run()
   }
   return (
-    <div className={phone ? "flex flex-col gap-6 px-4" : "flex flex-col gap-6"}>
-      <article aria-label={subjectOf(draft)} className="flex flex-col gap-6">
-        <MetaList>
-          <MetaItem label="To">{toNames(draft)}</MetaItem>
-          <MetaItem label="From">{account ? `${account.displayName} · ${account.address}` : "—"}</MetaItem>
-          {section === "failed" ? (
-            <MetaItem label="Failed">{rowTime(item.sendAt, new Date(now * 1000))}</MetaItem>
-          ) : (
-            <MetaItem label="Sends">{section === "sending" ? secondsLeft(item) : rowTime(item.sendAt, new Date(now * 1000))}</MetaItem>
+    <>
+      <ColumnHead at="detail" />
+      <div className={phone ? "flex flex-col gap-6 px-4" : "flex flex-col gap-6 px-5 pt-4 pb-6"}>
+        <article aria-label={subjectOf(draft)} className="flex flex-col gap-6">
+          <MetaList>
+            <MetaItem label="To">{toNames(draft)}</MetaItem>
+            <MetaItem label="From">{account ? `${account.displayName} · ${account.address}` : "—"}</MetaItem>
+            {section === "failed" ? (
+              <MetaItem label="Failed">{rowTime(item.sendAt, new Date(now * 1000))}</MetaItem>
+            ) : (
+              <MetaItem label="Sends">{section === "sending" ? (item.error ? "When there’s a connection" : `In ${secondsLeft(item)} s`) : rowTime(item.sendAt, new Date(now * 1000))}</MetaItem>
+            )}
+            {(draft.attachments?.length ?? 0) > 0 && <MetaItem label="Attached">{formatListCount(draft.attachments!.length)}</MetaItem>}
+          </MetaList>
+          <div className="flex flex-col gap-2">
+            {section === "failed" && (
+              <div>
+                <Badge tone="critical">Not sent</Badge>
+              </div>
+            )}
+            <h2 className="type-title break-words text-foreground">{subjectOf(draft)}</h2>
+            {section === "failed" && item.error && <p className="type-body text-critical-text">{item.error}</p>}
+          </div>
+          <p className="type-body whitespace-pre-wrap break-words text-foreground">{draft.body.trim() || "(no text)"}</p>
+        </article>
+        <div className="relative flex flex-wrap gap-2">
+          {section === "sending" && (
+            <Button variant="secondary" onClick={then(() => outboxActions.undo(item))}>
+              <Icon name="undo" data-icon="inline-start" /> Undo
+            </Button>
           )}
-          {(draft.attachments?.length ?? 0) > 0 && <MetaItem label="Attached">{formatListCount(draft.attachments!.length)}</MetaItem>}
-        </MetaList>
-        <div className="flex flex-col gap-2">
           {section === "failed" && (
-            <div>
-              <Badge tone="critical">Not sent</Badge>
-            </div>
+            <>
+              <Button onClick={then(() => outboxActions.retry(item))}>
+                <Icon name="renew" data-icon="inline-start" /> Try again
+              </Button>
+              <Button variant="secondary" onClick={then(() => outboxActions.editFailed(item))}>
+                <Icon name="edit" data-icon="inline-start" /> Edit
+              </Button>
+              <Button variant="secondary" onClick={then(() => outboxActions.removeFailed(item))}>
+                <Icon name="trash-can" data-icon="inline-start" /> Delete
+              </Button>
+            </>
           )}
-          <h2 className="type-title break-words text-foreground">{subjectOf(draft)}</h2>
-          {section === "failed" && item.error && <p className="type-body text-critical-text">{item.error}</p>}
+          {section === "scheduled" && (
+            <>
+              <Button variant="secondary" onClick={then(() => outboxActions.sendNow(item))}>
+                <Icon name="send--alt" data-icon="inline-start" /> Send now
+              </Button>
+              <SendLaterMenu
+                open={moving}
+                onOpenChange={setMoving}
+                value={item.sendAt}
+                onPick={(at) => void outboxActions.changeTime(item, at)}
+                trigger={
+                  <Button variant="secondary">
+                    <Icon name="time" data-icon="inline-start" /> Change time
+                  </Button>
+                }
+              />
+              <Button variant="secondary" onClick={then(() => outboxActions.edit(item))}>
+                <Icon name="edit" data-icon="inline-start" /> Edit
+              </Button>
+              <Button variant="secondary" onClick={then(() => outboxActions.remove(item))}>
+                <Icon name="trash-can" data-icon="inline-start" /> Delete
+              </Button>
+            </>
+          )}
         </div>
-        <p className="type-body whitespace-pre-wrap break-words text-foreground">{draft.body.trim() || "(no text)"}</p>
-      </article>
-      <div className="relative flex flex-wrap gap-2">
-        {section === "sending" && (
-          <Button variant="secondary" onClick={then(() => outboxActions.undo(item))}>
-            <Icon name="undo" data-icon="inline-start" /> Undo
-          </Button>
-        )}
-        {section === "failed" && (
-          <>
-            <Button variant="secondary" onClick={then(() => outboxActions.editFailed(item))}>
-              <Icon name="edit" data-icon="inline-start" /> Edit
-            </Button>
-            <Button variant="secondary" onClick={then(() => outboxActions.removeFailed(item))}>
-              <Icon name="trash-can" data-icon="inline-start" /> Delete
-            </Button>
-          </>
-        )}
-        {section === "scheduled" && (
-          <>
-            <Button variant="secondary" onClick={then(() => outboxActions.sendNow(item))}>
-              <Icon name="send--alt" data-icon="inline-start" /> Send now
-            </Button>
-            <SendLaterMenu
-              open={moving}
-              onOpenChange={setMoving}
-              value={item.sendAt}
-              onPick={(at) => void outboxActions.changeTime(item, at)}
-              trigger={
-                <Button variant="secondary">
-                  <Icon name="time" data-icon="inline-start" /> Change time
-                </Button>
-              }
-            />
-            <Button variant="secondary" onClick={then(() => outboxActions.edit(item))}>
-              <Icon name="edit" data-icon="inline-start" /> Edit
-            </Button>
-            <Button variant="secondary" onClick={then(() => outboxActions.remove(item))}>
-              <Icon name="trash-can" data-icon="inline-start" /> Delete
-            </Button>
-          </>
-        )}
       </div>
-    </div>
+    </>
   )
 }

@@ -9,8 +9,10 @@ import type { VerticalId } from "./verticals"
  * critical, with the one way to fix it.
  */
 export interface SectionBanner {
-  /** What happened, in a few words: "Work account stopped syncing". */
-  title: string
+  /** `warning` for something that will pass by itself: no network. Else something broke. */
+  tone?: "critical" | "warning"
+  /** What happened, in a few words: "Work account stopped syncing". A notice of one sentence has only a body. */
+  title?: string
   /** What it means, in the server's words where it has some. */
   body?: string
   /** The way to fix it: "Sign in", "Open Accounts", "Try again". */

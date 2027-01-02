@@ -65,7 +65,7 @@ export function useLaneResults(tab: MailTab | null, accountId: string | null, me
 }
 
 /** The lanes that between them hold every conversation. Unread is part of the Inbox; the Screener counts only while it is on. */
-const EVERY_LANE = ["inbox", "snoozed", "archive", "waiting", "starred", "screener"] as const satisfies readonly Lane[]
+const EVERY_LANE = ["inbox", "snoozed", "archive", "waiting", "starred", "sent", "screener"] as const satisfies readonly Lane[]
 
 /**
  * Search in all mail (brief X2): the same read in each lane, joined newest
@@ -78,16 +78,17 @@ const EVERY_LANE = ["inbox", "snoozed", "archive", "waiting", "starred", "screen
 export function useMailResults(accountId: string | null, query: string, on: boolean): Results<MessageSummary> {
   const { data: screener } = useScreener()
   const screening = !!screener?.enabled
-  // One read per lane, always the same six hooks; the Screener's reads only while it is on.
+  // One read per lane, always the same seven hooks; the Screener's reads only while it is on.
   const all: LanePages[] = [
     useLanePages(EVERY_LANE[0], accountId, query, on),
     useLanePages(EVERY_LANE[1], accountId, query, on),
     useLanePages(EVERY_LANE[2], accountId, query, on),
     useLanePages(EVERY_LANE[3], accountId, query, on),
     useLanePages(EVERY_LANE[4], accountId, query, on),
-    useLanePages(EVERY_LANE[5], accountId, query, on && screening),
+    useLanePages(EVERY_LANE[5], accountId, query, on),
+    useLanePages(EVERY_LANE[6], accountId, query, on && screening),
   ]
-  const reads = screening ? all : all.slice(0, 5)
+  const reads = screening ? all : all.slice(0, 6)
   const pages = all.map((r) => r.data)
   const rows = useMemo(() => {
     const read = screening ? pages : pages.slice(0, 5)

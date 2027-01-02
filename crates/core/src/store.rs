@@ -451,6 +451,7 @@ impl Store {
                 args.push(t.into());
             }
             Lane::Archive => clauses.push(format!("{received} AND m.archived = 1")),
+            Lane::Sent => clauses.push(format!("m.mailbox = '{SENT}'")),
             Lane::Waiting => {
                 clauses.push(format!("{FOLLOW_UP_AT} > ?"));
                 args.push(t.into());
@@ -1147,7 +1148,8 @@ impl Store {
         self.outbox_item(id)
     }
 
-    /// Move a waiting message to another time, or `None` to send it now.
+    /// Move a waiting message to another time, or `None` to send it now. One
+    /// that failed goes again too (ADR-0138), as if it was just queued.
     pub fn reschedule_send(&self, id: &str, send_at: Option<i64>) -> Result<OutboxItem> {
         let at = match send_at {
             None => now(),
@@ -1155,7 +1157,12 @@ impl Store {
             Some(at) if at > now() + MAX_SCHEDULE => return Err(Error::Invalid("mail can be scheduled up to a year ahead".into())),
             Some(at) => at,
         };
-        let n = self.db.execute("UPDATE outbox SET send_at = ?2 WHERE id = ?1 AND state = 'queued'", params![id, at])?;
+        let n = self.db.execute(
+            "UPDATE outbox SET send_at = ?2, error = NULL, state = 'queued',
+               created_at = CASE state WHEN 'failed' THEN ?3 ELSE created_at END
+             WHERE id = ?1 AND state IN ('queued', 'failed')",
+            params![id, at, now()],
+        )?;
         if n == 0 {
             return Err(Error::Invalid("it has already been sent".into()));
         }
@@ -1163,12 +1170,29 @@ impl Store {
     }
 
     /// Claim every item whose undo window has closed. Claiming flips the state
-    /// to `sending` first, so an undo can't race a send.
+    /// to `sending` first, so an undo can't race a send. One that waits for a
+    /// connection is left to [`Store::claim_waiting`].
     pub fn claim_due(&self, at: i64) -> Result<Vec<OutboxItem>> {
+        self.claim(at, "error IS NULL")
+    }
+
+    /// The due items [`Store::wait_for_connection`] put back, to try again.
+    pub fn claim_waiting(&self, at: i64) -> Result<Vec<OutboxItem>> {
+        self.claim(at, "error IS NOT NULL")
+    }
+
+    /// A claimed item couldn't reach its server and nothing left the device:
+    /// back in the queue, with the connection's words, to go later.
+    pub fn wait_for_connection(&self, id: &str, error: &str) -> Result<()> {
+        self.db.execute("UPDATE outbox SET state = 'queued', error = ?2 WHERE id = ?1 AND state = 'sending'", params![id, error])?;
+        Ok(())
+    }
+
+    fn claim(&self, at: i64, which: &str) -> Result<Vec<OutboxItem>> {
         let tx = self.db.unchecked_transaction()?;
         let ids: Vec<String> = {
             let mut stmt =
-                tx.prepare("SELECT id FROM outbox WHERE state = 'queued' AND send_at <= ?1 ORDER BY send_at")?;
+                tx.prepare(&format!("SELECT id FROM outbox WHERE state = 'queued' AND send_at <= ?1 AND {which} ORDER BY send_at"))?;
             stmt.query_map([at], |r| r.get(0))?
                 .collect::<rusqlite::Result<_>>()?
         };
@@ -1735,6 +1759,25 @@ mod tests {
         assert!(s.cancel_send(&item.id).is_err(), "can't undo once sending started");
         s.finish_send(&item.id, None).unwrap();
         assert!(s.outbox().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_send_without_a_connection_waits_and_a_failed_one_goes_again() {
+        let (s, acct) = store_with_account();
+        let item = s.queue_send(&draft(&acct), 0, None).unwrap();
+        assert_eq!(s.claim_due(now() + 1).unwrap().len(), 1);
+        s.wait_for_connection(&item.id, "no connection").unwrap();
+        let waiting = s.outbox().unwrap().remove(0);
+        assert_eq!((waiting.state, waiting.error.as_deref()), (OutboxState::Queued, Some("no connection")));
+        assert!(s.claim_due(now() + 1).unwrap().is_empty(), "not on every tick");
+        assert_eq!(s.claim_waiting(now() + 1).unwrap().len(), 1);
+
+        s.finish_send(&item.id, Some("550 mailbox unavailable")).unwrap();
+        let again = s.reschedule_send(&item.id, None).unwrap();
+        assert_eq!((again.state, again.error, again.scheduled), (OutboxState::Queued, None, false));
+        assert_eq!(s.claim_due(now() + 1).unwrap().len(), 1);
+        s.finish_send(&item.id, None).unwrap();
+        assert!(s.reschedule_send(&item.id, None).is_err(), "sent once");
     }
 
     #[test]

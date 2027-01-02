@@ -30,6 +30,17 @@ export const status: DemoScenarios = {
   syncing: ({ wrap }) => {
     wrap("syncNow", () => () => never<void>())
   },
+  /** A reply written with no network: it waits in the Outbox for one (ADR-0138). */
+  "outbox-waiting": ({ state }) => {
+    state.outbox.set("outbox-waiting-ferry", {
+      id: "outbox-waiting-ferry",
+      draft: { accountId: "personal", to: [{ name: "Marcus Lee", email: "marcus@example.com" }], cc: [], subject: "Re: Saturday ferry", body: "Booked the 08:15 crossing for both of us. Meet at the pier at 7:45?", bodyHtml: null, inReplyTo: null, references: [], attachments: [], followUpAfter: null, requestReceipt: false },
+      sendAt: nowSecs() - 5 * 60,
+      state: "queued",
+      error: "connection failed: no route to the server",
+      scheduled: false,
+    })
+  },
   /** A message that could not be sent waits in the outbox, with the server's words. */
   "send-fails": ({ state }) => {
     const item: OutboxItem = {

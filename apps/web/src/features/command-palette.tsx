@@ -21,13 +21,14 @@ import { withUpdates } from "@/features/updates/update-client"
 import { keyLabel, searchKey } from "@/lib/keys"
 
 const LANE_ICONS: Record<string, IconName> = {
-  inbox: "email",
+  inbox: "vale--inbox",
   screener: "user--admin",
   unread: "email--new",
   starred: "star",
   snoozed: "time",
   waiting: "notification",
-  scheduled: "send--alt",
+  scheduled: "vale--outbox",
+  sent: "send--alt",
   archive: "archive",
 }
 

@@ -39,6 +39,8 @@ import { ColumnHead } from "@/components/column-head"
 import { getCoreClient, isMember } from "@/core/client"
 import { useAiReady, useContactPhotos, useMailAction, useMailPrefs, useSharedInbox, useSignatures, useThread, useThreadShare } from "@/core/queries"
 import type { Account, Address, Category, Draft, Invite, MessageDetail, MessageSummary } from "@/core/types"
+import { ReportProblem } from "@/features/updates/report-problem"
+import { useOnline } from "@/hooks/use-online"
 import { useConfirm } from "@/lib/confirm"
 import { useLeaveGuard } from "@/lib/leave-guard"
 import { longTime } from "@/lib/time"
@@ -115,7 +117,7 @@ export function ConversationView({
   // The thread's own read, for whether it failed: a conversation deleted elsewhere is gone.
   const read = useThread(row?.threadId ?? null)
   if (!thread || !row) {
-    if (read.isError) return <Gone />
+    if (read.isError) return <DidNotOpen error={read.error} retrying={read.isRefetching} onRetry={() => void read.refetch()} />
     return <Loading />
   }
   return <Conversation row={row} thread={thread} account={account} showAccount={showAccount} triage={triage} screening={screening} onLeave={onLeave} onOpenThread={onOpenThread} backTo={backTo} />
@@ -139,11 +141,37 @@ function Loading() {
   )
 }
 
-function Gone() {
+/** A conversation that isn't there any more, or one whose read failed: then it can be tried again, and reported (ADR-0138). */
+function DidNotOpen({ error, retrying, onRetry }: { error: unknown; retrying: boolean; onRetry: () => void }) {
+  const online = useOnline()
+  const [reporting, setReporting] = useState(false)
+  const words = error instanceof Error ? error.message : String(error)
+  const gone = /no longer here/.test(words)
   return (
-    <AppFrameInset>
-      <EmptyState size="sm" overline="Mail" title="That conversation is gone." />
-    </AppFrameInset>
+    <>
+      <ColumnHead at="detail" />
+      <AppFrameInset>
+        {gone ? (
+          <EmptyState title="This conversation is gone" body="It was deleted or moved on another device." />
+        ) : (
+          <EmptyState
+            title="This message didn’t open"
+            body={online ? words : "It opens once you’re online."}
+            action={
+              <>
+                <Button loading={retrying} onClick={onRetry}>
+                  Try again
+                </Button>
+                <Button variant="secondary" onClick={() => setReporting(true)}>
+                  Report a problem
+                </Button>
+              </>
+            }
+          />
+        )}
+      </AppFrameInset>
+      <ReportProblem open={reporting} onClose={() => setReporting(false)} />
+    </>
   )
 }
 
@@ -358,7 +386,7 @@ function Conversation({
               New split for {senderDomain(fromOther)}
             </AdaptiveMenuItem>
             <AdaptiveMenuItem icon="user--minus" onSelect={() => decide(fromOther, "screened_out")}>
-              Screen out sender
+              Keep out sender
             </AdaptiveMenuItem>
             <AdaptiveMenuItem icon="error" variant="destructive" onSelect={() => void block(fromOther)}>
               Block sender
@@ -492,7 +520,7 @@ function Conversation({
             Screener's question, then a reminder that came due, then an invitation to answer); a second waiting thing is
             a row under WAITING ON YOU, and the block's title ends // +1. */}
         <NoticeSlot
-          screener={screening && fromOther ? <ScreenerNotice name={displayName(fromOther)} onLetIn={() => decide(fromOther, "allowed")} onScreenOut={() => decide(fromOther, "screened_out")} /> : null}
+          screener={screening && fromOther ? <ScreenerNotice name={displayName(fromOther)} onLetIn={() => decide(fromOther, "allowed")} onKeepOut={() => decide(fromOther, "screened_out")} /> : null}
           followUp={due ? { when: longTime(reminder!), done: () => triage.toggleArchive(row), again: () => setReminding(true) } : null}
           invitation={invitation}
         />
@@ -734,18 +762,16 @@ function SharedLinks({ text }: { text: string }) {
 }
 
 /** The Screener's question in the notice slot (brief M3): a calm notice, not a needs-you. */
-function ScreenerNotice({ name, onLetIn, onScreenOut }: { name: string; onLetIn: () => void; onScreenOut: () => void }) {
+function ScreenerNotice({ name, onLetIn, onKeepOut }: { name: string; onLetIn: () => void; onKeepOut: () => void }) {
   return (
     <section aria-label="New sender" className="flex flex-col gap-4">
       <SectionHeader title="New sender" level={3} />
       <p className="type-body text-foreground">Let {name}’s mail into your inbox?</p>
       <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" onClick={onLetIn}>
-          Let in
+        <Button variant="secondary" onClick={onKeepOut}>
+          Keep out
         </Button>
-        <Button variant="secondary" onClick={onScreenOut}>
-          Screen out
-        </Button>
+        <Button onClick={onLetIn}>Let in</Button>
       </div>
     </section>
   )

@@ -3,7 +3,7 @@ import { useDeferredValue, useEffect, useRef, useState, type KeyboardEvent as Re
 import type { SearchScope } from "@/app/places"
 import { useScreenFact, useScreenPlace } from "@/app/screen"
 import { useUi } from "@/app/ui-store"
-import { AppFrameInset, Button, EmptyState, FilterChip, FilterChipGroup, SearchField, SectionHeader, Skeleton, formatNavCount } from "@unicron/ui"
+import { AppFrameInset, Button, EmptyState, FilterChip, FilterChipGroup, FloatButton, Highlight, Icon, ListRow, SearchField, SectionHeader, Skeleton, formatNavCount, useAppFrame, type IconName } from "@unicron/ui"
 import { LoadState } from "@/components/load-state"
 import { MasterDetail } from "@/components/master-detail"
 import { isMember } from "@/core/client"
@@ -19,6 +19,7 @@ import { useNowSecs } from "@/hooks/use-now"
 import { useSettled } from "@/hooks/use-settled"
 
 import { setSearchField } from "./field"
+import { FOUND_KINDS, LINE } from "./found"
 import { leaveSearch } from "./open"
 import { FoundDetail, FoundSide } from "./found-detail"
 import { openedKey, type Opened } from "./opened"
@@ -31,8 +32,8 @@ export const OTHER_KINDS_AFTER_MS = 250
 
 /** Each kind as its chip, its section header and its empty line name it. */
 const KINDS: { id: Kind; chip: string; header: string; none: (q: string) => string }[] = [
-  { id: "mail", chip: "Mail", header: "Mail · newest first", none: (q) => `No mail has “${q}”.` },
-  { id: "calendar", chip: "Calendar", header: `Events · ${EVENT_DAYS.back} days back, ${EVENT_DAYS.ahead} ahead`, none: (q) => `No event from ${EVENT_DAYS.back} days back to ${EVENT_DAYS.ahead} ahead has “${q}”.` },
+  { id: "mail", chip: "Mail", header: "Mail", none: (q) => `No mail has “${q}”.` },
+  { id: "calendar", chip: "Calendar", header: "Events", none: (q) => `No event from ${EVENT_DAYS.back} days back to ${EVENT_DAYS.ahead} ahead has “${q}”.` },
   { id: "contacts", chip: "Contacts", header: "People", none: (q) => `No one matches “${q}”.` },
   { id: "notes", chip: "Notes", header: "Notes", none: (q) => `No note has “${q}”.` },
 ]
@@ -52,6 +53,7 @@ const RESULT = '[data-slot="list-row-main"], button:has(> [data-slot="calendar-e
  * field, then leaves for where you came from.
  */
 export function SearchView() {
+  const phone = useAppFrame().phone
   const place = useUi((s) => s.search)
   const setQuery = useUi((s) => s.setSearchQuery)
   const setScope = useUi((s) => s.setSearchScope)
@@ -124,6 +126,18 @@ export function SearchView() {
         return <NoteRow key={n.id} note={n} query={query} selected={openKey === openedKey(o)} onOpen={() => open(o)} />
       }),
   }
+  /** Over every kind at once a phone lists each result as its icon and two lines, as the dialog does (ADR-0138). */
+  const line = (key: string, icon: IconName, { title, detail }: { title: string; detail: string }, o: Opened) => (
+    <ListRow key={key} leading={<Icon name={icon} tone="muted" />} title={<Highlight text={title} query={query} />} meta={detail} selected={openKey === openedKey(o)} onClick={() => open(o)} />
+  )
+  const ICON = Object.fromEntries(FOUND_KINDS.map((k) => [k.id, k.icon])) as Record<Kind, IconName>
+  const lines: { [K in Kind]: () => ReactNode } = {
+    mail: () => mail.rows.slice(0, PEEK).map((m) => line(m.threadId, ICON.mail, LINE.mail(m, now), { kind: "thread", row: m })),
+    calendar: () =>
+      events.rows.slice(0, PEEK).map((e) => line(`${e.eventId}/${e.start}`, ICON.calendar, LINE.calendar(e), e.contactId ? { kind: "contact", id: e.contactId } : { kind: "event", id: e.eventId, start: e.start })),
+    contacts: () => people.rows.slice(0, PEEK).map((c) => line(c.id, ICON.contacts, LINE.contacts(c), { kind: "contact", id: c.id })),
+    notes: () => notes.rows.slice(0, PEEK).map((n) => line(n.id, ICON.notes, LINE.notes(n), { kind: "note", id: n.id })),
+  }
   // Each kind's own results, as its chip counts them; in a lane, Mail's rows are the lane's.
   const byKind = { mail, calendar: events, contacts: people, notes }
   const found: { [K in Kind]: Results<MessageSummary | Occurrence | ContactSummary | NoteSummary> } = { mail: scope === "lane" ? inLane : mail, calendar: events, contacts: people, notes }
@@ -190,24 +204,32 @@ export function SearchView() {
       side={<FoundSide />}
       header={
         <AppFrameInset>
-          <div className="flex flex-col gap-3 pb-4">
-            <SearchField
-              ref={(el) => {
-                setSearchField(el)
-                fieldRef.current = el
-              }}
-              autoFocus
-              label={`Search ${name}`}
-              value={typed}
-              onValueChange={setQuery}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowDown") return step(e, null)
-                // With words in it, Esc clears them (the field's own rule); with none, it leaves Search.
-                if (e.key !== "Escape" || typed) return
-                e.preventDefault()
-                leaveSearch()
-              }}
-            />
+          {/* On a phone the field is the top of the screen, clear of the notch. */}
+          <div className={phone ? "flex flex-col gap-3 pt-[max(--spacing(4),env(safe-area-inset-top))] pb-4" : "flex flex-col gap-3 pb-4"}>
+            <div className="flex items-center gap-2">
+              <SearchField
+                ref={(el) => {
+                  setSearchField(el)
+                  fieldRef.current = el
+                }}
+                autoFocus
+                // A phone's field says what it looks through in its chips (ADR-0138).
+                label={phone ? undefined : `Search ${name}`}
+                aria-label={`Search ${name}`}
+                shape={phone ? "composer" : "box"}
+                placeholder={phone ? "Search" : undefined}
+                value={typed}
+                onValueChange={setQuery}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowDown") return step(e, null)
+                  // With words in it, Esc clears them (the field's own rule); with none, it leaves Search.
+                  if (e.key !== "Escape" || typed) return
+                  e.preventDefault()
+                  leaveSearch()
+                }}
+              />
+              {phone && <FloatButton label="Close search" icon="close" size="l" tooltip={false} onClick={leaveSearch} />}
+            </div>
             {!member && (
               <FilterChipGroup label="Search in" scroll value={scope} onValueChange={(v) => setScope(v as SearchScope)}>
                 {laneName && (
@@ -242,8 +264,8 @@ export function SearchView() {
                 </AppFrameInset>
               ) : total === 0 ? (
                 <EmptyState
-                  overline="Search"
-                  title="Nothing matches."
+                  icon="search"
+                  title="Nothing matches"
                   body={none}
                   // The way wider, where there is one: not in All, and not for a team member, who has mail alone.
                   actionLabel={scope === "all" || member ? undefined : "Search everything"}
@@ -267,14 +289,14 @@ export function SearchView() {
                           }
                         />
                       </AppFrameInset>
-                      <Rows kind={k.id}>{rows[k.id](PEEK)}</Rows>
+                      {phone ? lines[k.id]() : <Rows kind={k.id}>{rows[k.id](PEEK)}</Rows>}
                     </section>
                   )
                 })
               ) : (
                 <section aria-label={name} className="flex flex-col">
                   <AppFrameInset>
-                    <SectionHeader title={shown[0] === "mail" ? "Results · newest first" : shown[0] === "calendar" ? KINDS[1]!.header : "Results"} count={complete ? total : undefined} />
+                    <SectionHeader title={scope === "lane" ? laneName : KINDS.find((k) => k.id === scope)!.header} count={complete ? total : undefined} />
                   </AppFrameInset>
                   <Rows kind={shown[0]!}>{rows[shown[0]!]()}</Rows>
                   {found[shown[0]!].more && <MoreOnView more={found[shown[0]!].more!} />}

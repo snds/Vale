@@ -1,9 +1,11 @@
-import type { ReactNode } from "react"
+import { use, type ReactNode } from "react"
 
 import { Button, Icon, IconButton, useAppFrame, type PageHeadSwitcher } from "@unicron/ui"
 import { useScreen } from "@/app/screen"
 import { LineStatus } from "@/app/status"
 import { useUi } from "@/app/ui-store"
+
+import { DetailBack } from "./detail-back"
 
 interface ColumnHeadProps {
   at: "list" | "detail" | "side" | "page"
@@ -31,6 +33,7 @@ export function ColumnHead({ at, title, lead, sub, switcher, alone = false, acti
   const fact = useScreen((s) => s.fact)
   const collapsed = useUi((s) => s.sidebarCollapsed)
   const settings = useUi((s) => s.settings !== null)
+  const close = use(DetailBack)
   if (frame.phone) return null
   // The full sidebar's foot already says what is live at rest. In Settings its place holds the sections, with no foot.
   const full = !settings && frame.layout === "expanded" && !collapsed && !frame.sidebarRail
@@ -41,6 +44,7 @@ export function ColumnHead({ at, title, lead, sub, switcher, alone = false, acti
   return (
     <header data-slot="column-head" data-at={at} className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 ps-5 pe-3">
       {at === "detail" && frame.back && <IconButton icon="arrow--left" label={frame.back.label} size="icon-sm" onClick={frame.back.onBack} />}
+      {at === "detail" && !frame.back && close && <IconButton icon="arrow--left" label="Back" size="icon-sm" onClick={close} />}
       {lead}
       {title && (
         <Heading data-slot="column-head-title" className={at === "side" ? "min-w-0 fade-truncate type-ui-emphasis text-foreground" : "min-w-0 fade-truncate type-subtitle text-foreground"}>

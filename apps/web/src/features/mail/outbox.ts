@@ -73,7 +73,7 @@ export function useFailedSends() {
   return { failed, unseen: failed.filter((i) => !seen.includes(i.id)) }
 }
 
-/** Where an Outbox item is (brief M7): in its undo window, failed, or sent later on purpose. */
+/** Where an Outbox item is (brief M7): in its undo window or waiting for a connection, failed, or sent later on purpose. */
 export type OutboxSection = "sending" | "failed" | "scheduled"
 
 export const sectionOf = (item: OutboxItem): OutboxSection | null =>
@@ -117,6 +117,17 @@ export const outboxActions = {
   sendNow: async (item: OutboxItem) => {
     try {
       await (await getCoreClient()).rescheduleSend(item.id, null)
+    } catch (e) {
+      fail(e)
+    }
+  },
+  /** Try again on a failed send (ADR-0138): it goes at once. What was said of it is forgotten, so failing again is said again. */
+  retry: async (item: OutboxItem) => {
+    try {
+      await (await getCoreClient()).rescheduleSend(item.id, null)
+      toast.dismiss(toastId(item.id))
+      const { toasted, seen } = useShown.getState()
+      remember({ toasted: toasted.filter((id) => id !== item.id), seen: seen.filter((id) => id !== item.id) })
     } catch (e) {
       fail(e)
     }

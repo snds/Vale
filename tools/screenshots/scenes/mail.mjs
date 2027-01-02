@@ -10,9 +10,11 @@ export const conversation = async (app, subject) => {
 }
 /** Opens a lane (Unread, Starred, Snoozed…) from Mail's folders: the sidebar, or the page head's sheet or popover. */
 export const lane = async (app, name) => {
-  // On a desktop the lanes that narrow all mail are in the list header's Filter (ADR-0123); the folders are in the sidebar.
-  if (/^(Unread|Starred|Waiting)$/.test(name) && (await sidebar(app.page).count()) && !(await switcher(app.page).count())) {
-    await press(app, app.page.getByRole("button", { name: "Filter", exact: true }))
+  // Wider than a phone, the lanes that narrow mail are in the list header's Filter (ADR-0123, ADR-0138), which the Screener and the Outbox have not.
+  if (/^(Unread|Starred|Waiting)$/.test(name) && !app.phone) {
+    const filter = app.page.getByRole("button", { name: "Filter", exact: true })
+    if (!(await filter.count())) await pick(app, "Inbox")
+    await press(app, filter)
     await press(app, app.page.getByRole("menuitemradio", { name, exact: true }))
   } else await pick(app, name)
   // The press lands where a row now stands: the pointer leaves it, so no hover is in the picture by chance.
@@ -201,30 +203,25 @@ const pressOutside = async (app) => {
 }
 
 /**
- * One of the message's tools (ADR-0094; brief M6): a button of the footer's Toolbar on a desktop; on a
- * phone, a row of More at the foot (a sheet). Returns what it opened, when it opened something.
+ * One of the message's tools (ADR-0094, ADR-0138): a button of the footer's Toolbar on a desktop, of the
+ * pill at the foot on a phone. Returns what it opened, when it opened something.
  */
 const messageTool = async (app, form, name) => {
   const { page } = app
-  if (!app.phone) {
-    await press(app, form.getByRole("toolbar", { name: "Message tools" }).getByRole("button", { name, exact: true }))
-    return page.getByRole("menu", { name })
-  }
-  await press(app, form.getByRole("button", { name: "More", exact: true }))
-  const sheet = page.getByRole("dialog", { name: "More" })
-  const words = { Templates: "Templates…", "Remind me if no reply": "Remind me if no reply…", "Send later": "Send later…" }
-  if (name === "Formatting" || name === "Ask for a read receipt") {
-    await press(app, sheet.getByRole("checkbox", { name, exact: true }))
+  const tools = app.phone ? form.getByRole("group", { name: "Message tools" }) : form.getByRole("toolbar", { name: "Message tools" })
+  if (app.phone && name === "Ask for a read receipt") {
+    await press(app, tools.getByRole("button", { name: "More", exact: true }))
+    await press(app, page.getByRole("dialog", { name: "More" }).getByRole("checkbox", { name, exact: true }))
     await page.keyboard.press("Escape")
     await app.settle()
     return null
   }
-  await press(app, sheet.getByRole("button", { name: words[name] ?? name, exact: true }))
-  return page.getByRole("dialog", { name })
+  await press(app, tools.getByRole("button", { name, exact: true }))
+  return page.getByRole(app.phone ? "dialog" : "menu", { name })
 }
-/** Turns Formatting on: the toolbar's toggle on a desktop, More's row on a phone. */
+/** Turns Formatting on, by its toggle. */
 const formatting = (app, form) => messageTool(app, form, "Formatting")
-/** Opens Send later: the chevron beside Send on a desktop; More's Send later… on a phone (or a long press on Send). */
+/** Opens Send later: its button beside Send on a desktop, in the pill on a phone (or a long press on Send). */
 export const sendLater = async (app, form) => {
   if (app.phone) return messageTool(app, form, "Send later")
   await press(app, form.getByRole("button", { name: "Send later", exact: true }))
@@ -392,7 +389,7 @@ export const scenes = [
     name: "mail-conversation-gone",
     scenario: "thread-gone",
     run: (app) => conversation(app, /Token audit/),
-    assert: async ({ page }) => ensure(await reader(page).getByText("That conversation is gone.").isVisible(), "a conversation that is gone does not say so"),
+    assert: async ({ page }) => ensure(await reader(page).getByText("This conversation is gone").isVisible(), "a conversation that is gone does not say so"),
   },
   {
     // An invitation to answer (ADR-0093; brief M5): the needs-you block in the notice slot, and the invitation's rows in its message.
@@ -1026,7 +1023,7 @@ export const scenes = [
     },
     assert: async (app) => {
       const menu = app.page.getByRole(app.phone ? "dialog" : "menu", { name: "More" })
-      const rows = ["Reply in full", "Forward", "Remind me if no reply…", "Share with teammates…", "Quick note about this", "Screen out sender", "Block sender", "New split for studio.example"]
+      const rows = ["Reply in full", "Forward", "Remind me if no reply…", "Share with teammates…", "Quick note about this", "Keep out sender", "Block sender", "New split for studio.example"]
       // The token audit is starred, so More offers Unstar.
       for (const name of ["Unstar", "Mark unread", ...rows])
         ensure(await row(app, menu, name).count(), `More has no ${name}`)
@@ -1106,10 +1103,10 @@ export const scenes = [
       // Screening out and blocking archive the sender's mail, and Undo leaves it archived: each on a sender of its own.
       if (app.phone) await press(app, backButton(page))
       await conversation(app, /Photos from the trip/)
-      await moreItem(app, "Screen out sender")
-      await toast("Screened out Ana Duarte").waitFor()
-      ensure(!(await reader(page).getByRole("heading", { name: "Photos from the trip" }).count()), "Screen out sender left the conversation open")
-      await press(app, toast("Screened out Ana Duarte").getByRole("button", { name: "Undo", exact: true }))
+      await moreItem(app, "Keep out sender")
+      await toast("Kept out Ana Duarte").waitFor()
+      ensure(!(await reader(page).getByRole("heading", { name: "Photos from the trip" }).count()), "Keep out sender left the conversation open")
+      await press(app, toast("Kept out Ana Duarte").getByRole("button", { name: "Undo", exact: true }))
       await toastsGone(app)
       // Block asks first; BLOCK blocks, closes the conversation, and its toast can take it back.
       await conversation(app, /Cabin weekend/)
@@ -1144,7 +1141,7 @@ export const scenes = [
   },
   {
     // The Screener's notice in the conversation's notice slot (brief M3): NEW SENDER, the question, LET IN and
-    // SCREEN OUT. LET IN keeps the conversation open; SCREEN OUT closes it. Both toast with UNDO.
+    // KEEP OUT. LET IN keeps the conversation open; KEEP OUT closes it. Both toast with UNDO.
     name: "mail-screener-notice",
     sizes: ["desktop", "phone", "medium"],
     path: "/?screener",
@@ -1154,7 +1151,7 @@ export const scenes = [
       const toast = (text) => page.locator("[data-sonner-toast]").filter({ hasText: text }).first()
       const open = async () => {
         await lane(app, "Screener")
-        await press(app, page.getByRole("list", { name: "Screener", exact: true }).getByRole("button", { name: /Quick question about your studio/ }).first())
+        await press(app, page.getByRole("list", { name: "Screener", exact: true }).getByRole("button", { name: /^Riley Growth, Quick question about your studio/ }).first())
       }
       const notice = () => reader(page).getByRole("region", { name: "New sender" })
       await open()
@@ -1167,10 +1164,10 @@ export const scenes = [
       // A pushed conversation (a phone, medium width) goes back to the list before the lane is picked again.
       if (app.phone || app.size === "medium") await press(app, backButton(page).first())
       await open()
-      await press(app, notice().getByRole("button", { name: "Screen out", exact: true }))
-      await toast("Screened out Riley Growth").waitFor()
-      ensure(!(await reader(page).getByRole("region", { name: "New sender" }).count()), "Screen out left the conversation open")
-      await press(app, toast("Screened out Riley Growth").getByRole("button", { name: "Undo", exact: true }))
+      await press(app, notice().getByRole("button", { name: "Keep out", exact: true }))
+      await toast("Kept out Riley Growth").waitFor()
+      ensure(!(await reader(page).getByRole("region", { name: "New sender" }).count()), "Keep out left the conversation open")
+      await press(app, toast("Kept out Riley Growth").getByRole("button", { name: "Undo", exact: true }))
       await toastsGone(app)
       // The picture: the notice, as the conversation opens.
       await page.reload()
@@ -1183,7 +1180,7 @@ export const scenes = [
     // Desktop / 02 and Mobile / 03 (ADR-0094; brief M6): the compose dialog over the scrim, NEW MESSAGE // PERSONAL, the
     // subject as its title, FROM with CHANGE (two accounts), TO, SUBJECT, the message of six lines at least, and the
     // footer: the tools at the left, Send later and SEND at the right. No Cancel and no Save draft (W2).
-    // A phone: close, the title and Send in the top row; FROM stacked; the body with no box; Attach and More at the foot.
+    // A phone: close, the title and Send in the top row; To, From and Subject as lines; the body with no box; a pill of tools at the foot.
     name: "mail-compose",
     sizes: ["desktop", "phone", "medium"],
     sean: { kind: "drawn", area: "mail", screen: "compose" },
@@ -1215,7 +1212,7 @@ export const scenes = [
         await page.mouse.move(0, 0)
       }
       ensure(await form.getByRole("group", { name: "From", exact: true }).isVisible(), "the message has no FROM row")
-      ensure(await form.getByRole("group", { name: "From", exact: true }).getByRole("button", { name: app.phone ? /^Change/ : /, change$/ }).isVisible(), "FROM has no Change with two accounts")
+      ensure(await form.getByRole("group", { name: "From", exact: true }).getByRole("button", { name: /, change$/ }).isVisible(), "FROM has no Change with two accounts")
       ensure(!(await form.getByRole("button", { name: "Cancel", exact: true }).count()), "the message has a Cancel besides its close button")
       ensure(!(await form.getByRole("button", { name: /save draft/i }).count()), "the message offers Save draft, which has no store (W2)")
       ensure(!(await form.getByRole("textbox", { name: /^Bcc/ }).count()), "the message has a Bcc field (W2)")
@@ -1412,8 +1409,9 @@ export const scenes = [
       const box = await field.locator('[data-slot="chip-field-box"]').boundingBox()
       const under = await list.boundingBox()
       // On a desktop the field is a line of the letter, name and all (ADR-0127), and the list hangs from that line.
-      const line = app.phone ? box : await field.boundingBox()
-      ensure(under.y >= box.y + box.height - 1 && Math.abs(under.x - line.x) < 24, `the list does not hang under the field: ${JSON.stringify({ under, line, box })}`)
+      // A phone's line is the same (ADR-0138); the list is wider than its box there, so it starts left of it.
+      const line = await field.boundingBox()
+      ensure(under.y >= box.y + box.height - 1 && (app.phone ? under.x >= 8 && under.x <= box.x : Math.abs(under.x - line.x) < 24), `the list does not hang under the field: ${JSON.stringify({ under, line, box })}`)
       // Esc closes the list, not the message.
       await page.keyboard.press("Escape")
       await app.settle()
@@ -2011,54 +2009,46 @@ export const scenes = [
     },
   },
   {
-    // The Screener lane (brief M3): `SCREENER // 003 WAITING`, the rows as every lane. LET IN runs on a full swipe on a
-    // phone (from the row's menu on a desktop) and its toast's UNDO puts the sender back; SCREEN OUT opens and stops,
-    // its tile runs it, and its toast says what stays archived, with an UNDO that puts the sender back too.
+    // The Screener (ADR-0138): one page with a card per sender. Let in and Keep out are on the card, each with an UNDO
+    // that brings the sender back; Keep all out asks first. Pressing a card opens its conversation.
     name: "mail-screener",
-    sean: { kind: "undrawn", area: "mail", screen: "screener" },
+    sizes: ["desktop", "phone", "medium"],
+    sean: { kind: "drawn", area: "mail", screen: "screener" },
     path: "/?screener",
     scenario: "screener-waiting",
     run: async (app) => {
       const { page } = app
       await lane(app, "Screener")
       const head = (await headSays(page)).trim()
-      ensure(/^SCREENER\s*·\s*3 WAITING/i.test(head), `the Screener's overline reads ${head}`)
+      ensure((app.phone ? /^SCREENER$/i : /^SCREENER\s*·\s*3 WAITING/i).test(head), `the Screener's head reads ${head}`)
       const list = page.getByRole("list", { name: "Screener", exact: true })
       const toast = (text) => page.locator("[data-sonner-toast]").filter({ hasText: text })
-      const row = rowOf(page, /Wholesale order for spring/, "Screener")
-      if (app.phone) await drag(app, row, 330)
-      else {
-        await row.hover()
-        await press(app, moreOf(row))
-        await press(app, menu(page).getByRole("menuitem", { name: "Let in", exact: true }))
-      }
+      ensure((await list.getByRole("listitem").count()) === 3, "the Screener does not have a card per sender")
+      await press(app, list.getByRole("button", { name: "Let in Jonas Weber", exact: true }))
       await toast("Jonas Weber can reach your inbox").waitFor()
-      ensure(!(await list.getByRole("button", { name: /Wholesale order/ }).count()), "Let in left the sender in the Screener")
+      ensure(!(await list.getByText("Wholesale order for spring").count()), "Let in left the sender in the Screener")
       await press(app, toast("Jonas Weber can reach your inbox").getByRole("button", { name: "Undo", exact: true }))
-      await list.getByRole("button", { name: /Wholesale order/ }).first().waitFor()
-      // SCREEN OUT: on a phone its tile, once the swipe has opened the row; the row's menu on a desktop.
-      const out = rowOf(page, /Risograph proofs/, "Screener")
-      if (app.phone) {
-        await drag(app, out, -330)
-        await press(app, out.locator('[data-slot="swipe-action"]').filter({ hasText: /screen out/i }))
-      } else {
-        await out.hover()
-        await press(app, moreOf(out))
-        await press(app, menu(page).getByRole("menuitem", { name: "Screen out", exact: true }))
-      }
-      await toast("Screened out Lena Ortiz").waitFor()
-      ensure(await toast("Screened out Lena Ortiz").getByText("Mail already archived stays in Archive").isVisible(), "the Screen out toast does not say what stays archived")
-      ensure(!(await list.getByRole("button", { name: /Risograph proofs/ }).count()), "Screen out left the sender in the Screener")
-      await press(app, toast("Screened out Lena Ortiz").getByRole("button", { name: "Undo", exact: true }))
-      for (const t of await page.locator("[data-sonner-toast]").all()) await t.waitFor({ state: "detached", timeout: 15_000 }).catch(() => {})
-      // Undo forgets the decision; her mail, archived by screening out, stays in Archive as the toast said.
-      await settings(app, "Mail")
-      ensure(!(await page.getByText(/lena@printhaus\.example|Lena Ortiz/).count()), "Undo did not forget the Screen out decision")
-      // The picture: the lane as it starts.
+      await list.getByText("Wholesale order for spring").waitFor()
+      await press(app, list.getByRole("button", { name: "Keep out Lena Ortiz", exact: true }))
+      await toast("Kept out Lena Ortiz").waitFor()
+      ensure(await toast("Kept out Lena Ortiz").getByText("Mail already archived stays in Archive").isVisible(), "the Keep out toast does not say what stays archived")
+      ensure(!(await list.getByText("Risograph proofs for the zine").count()), "Keep out left the sender in the Screener")
+      await press(app, toast("Kept out Lena Ortiz").getByRole("button", { name: "Undo", exact: true }))
+      await toastsGone(app)
+      // Keep all out asks, and keeping them leaves nobody waiting.
+      await press(app, page.getByRole("button", { name: "Keep all out", exact: true }))
+      const question = page.getByRole("dialog", { name: /Keep all/ })
+      ensure(/Keep all 2 senders out\?/.test(await question.innerText()), "Keep all out does not ask, or does not say how many")
+      await press(app, question.getByRole("button", { name: "Keep all out", exact: true }))
+      await toast("Kept out 2 senders").waitFor()
+      ensure(await page.getByText("Nobody waiting", { exact: true }).isVisible(), "the Screener is not empty after Keep all out")
+      await toastsGone(app)
+      // The picture: the page as it starts.
       await page.reload()
       await app.settle()
       await area(app, "Mail")
       await lane(app, "Screener")
+      await page.mouse.move(0, 0)
     },
   },
   {
@@ -2079,7 +2069,7 @@ export const scenes = [
     },
   },
   {
-    // The Screener off and empty is not listed; on and empty, brief 5.2's words (ADR-0018 turns it on in Settings).
+    // The Screener off and empty is not listed; on and empty, it says nobody waits (ADR-0018 turns it on in Settings).
     name: "mail-screener-empty",
     run: async (app) => {
       const { page } = app
@@ -2093,7 +2083,7 @@ export const scenes = [
       await area(app, "Mail")
       await lane(app, "Screener")
       const empty = page.getByRole("region", { name: "Mail", exact: true }).locator('[data-slot="empty"]')
-      ensure(/SCREENER/i.test(await empty.innerText()) && /No new senders\./.test(await empty.innerText()), "the empty Screener does not use brief 5.2's words")
+      ensure(/Nobody waiting/.test(await empty.innerText()) && /you decide here if they get in/.test(await empty.innerText()), "the empty Screener does not say Nobody waiting")
     },
   },
   { name: "mail-unread", sean: { kind: "undrawn", area: "mail", screen: "lane-unread" }, run: (app) => lane(app, "Unread") },
@@ -2117,8 +2107,8 @@ export const scenes = [
     run: (app) => lane(app, "Outbox"),
     assert: async ({ page }) => {
       ensure((await headTitle(page)) === "Outbox", "the lane is not called Outbox")
-      ensure(await page.getByText("Nothing waiting to go.", { exact: true }).isVisible(), "the empty Outbox does not say so")
-      ensure(await page.getByText("Use the arrow beside Send to send later.", { exact: true }).isVisible(), "the empty Outbox does not say how to send later")
+      ensure(await page.getByText("Nothing waiting to go", { exact: true }).isVisible(), "the empty Outbox does not say so")
+      ensure(await page.getByText("Mail you send later waits here until its time.", { exact: true }).isVisible(), "the empty Outbox does not say how to send later")
     },
   },
   {
@@ -2130,16 +2120,15 @@ export const scenes = [
     assert: async (app) => {
       const { page } = app
       ensure((await headTitle(page)) === "Outbox", "the lane is not called Outbox")
-      ensure(/^OUTBOX\s*·\s*3/i.test(await headSays(page)), "the overline does not count what waits")
       const heads = (await page.locator('[data-slot="section-header"]:visible').allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim().toUpperCase())
       ensure(JSON.stringify(heads.map((h) => h.replace(/\s*\d+$/, ""))) === JSON.stringify(["SENDING", "NOT SENT", "SCHEDULED"]), `the sections read ${heads.join(", ")}`)
       const list = (name) => page.getByRole("list", { name, exact: true })
       const sendingRow = await list("Sending").innerText()
-      ensure(/\b8s/i.test(sendingRow), `the sending row does not count its seconds: ${sendingRow}`)
-      ensure((await list("Sending").getByRole("button", { name: "Undo", exact: true }).count()) === 1, "the sending row has no UNDO")
-      ensure(await list("Not sent").locator('[data-slot="badge"]', { hasText: /not sent/i }).isVisible(), "the failed row has no NOT SENT")
+      ensure(/\b8 s/i.test(sendingRow), `the sending row does not count its seconds: ${sendingRow}`)
+      ensure((await list("Sending").getByRole("button", { name: /^Undo / }).count()) === 1, "the sending row has no UNDO")
+      for (const name of [/^Edit /, /^Try again: /]) ensure(await list("Not sent").getByRole("button", { name }).isVisible(), `the failed card has no ${name}`)
       ensure(/over its sending limit/.test(await list("Not sent").innerText()), "the failed row does not give the error")
-      ensure(/MON 8:00 AM/i.test(await list("Scheduled").locator('[data-slot="list-row-time"]').innerText()), "the scheduled row does not give its time")
+      ensure(/MON 8:00 AM/i.test(await list("Scheduled").locator('[data-slot="outbox-time"]').innerText()), "the scheduled row does not give its time")
       // Opening the Outbox counts as seeing the failed send: no banner, no toast, no critical tone.
       ensure(!(await page.locator('[data-slot="banner"]:visible').count()), "the Outbox still shows the not-sent banner")
       ensure(!(await toastSaying(page, "Not sent:").count()), "the Outbox still shows the not-sent toast")
@@ -2152,7 +2141,7 @@ export const scenes = [
     scenario: "outbox",
     run: async (app) => {
       await openOutbox(app)
-      await press(app, app.page.getByRole("list", { name: "Scheduled", exact: true }).getByRole("button", { name: /^To .*November invoice$/ }))
+      await press(app, app.page.getByRole("list", { name: "Scheduled", exact: true }).getByRole("button", { name: "November invoice", exact: true }))
       await app.page.mouse.move(0, 0)
     },
     assert: async ({ page }) => {
@@ -2164,16 +2153,65 @@ export const scenes = [
     },
   },
   {
+    // Try again on a failed send (ADR-0138): it goes at once, and the toast says so.
+    name: "mail-outbox-try-again",
+    scenario: "outbox",
+    sizes: ["desktop", "phone"],
+    run: async (app) => {
+      const { page } = app
+      await openOutbox(app)
+      const now = await page.evaluate(() => Date.now())
+      await page.clock.setFixedTime(new Date(now + 12_000))
+      await toastSaying(page, "Sent Re: Saturday ferry").waitFor()
+      await toastsGone(app)
+      await press(app, page.getByRole("button", { name: "Try again: Estimate for the spring catalogue", exact: true }))
+      await toastSaying(page, "Sent Estimate for the spring catalogue").waitFor()
+      ensure(!(await page.getByRole("list", { name: "Not sent", exact: true }).count()), "the message is still under Not sent")
+      await page.mouse.move(0, 0)
+    },
+  },
+  {
+    // No network (ADR-0138): the banner says where mail waits, and the Outbox says what this one waits for.
+    name: "mail-offline",
+    sizes: ["desktop", "phone", "medium"],
+    scenario: ["offline", "outbox-waiting"],
+    offline: true,
+    sean: { kind: "drawn", area: "mail", screen: "offline" },
+    run: async (app) => {
+      const { page } = app
+      await lane(app, "Outbox")
+      ensure(await page.getByRole("list", { name: "Sending", exact: true }).getByText("Waiting for a connection").isVisible(), "the message does not say it waits for a connection")
+      await lane(app, "Inbox")
+      await page.mouse.move(0, 0)
+    },
+    assert: async (app) => {
+      const { page } = app
+      const banners = page.locator('[data-slot="banner"]:visible')
+      ensure((await banners.count()) === 1 && /You’re offline\. Mail you write waits in the Outbox/.test(await banners.innerText()), "the Inbox does not say that you are offline")
+      if (app.phone) ensure(!(await page.locator('[data-slot="accessory"]:visible').count()), "the strip says it again under the banner")
+    },
+  },
+  {
+    // What you sent (ADR-0138), by who it went to.
+    name: "mail-sent",
+    sizes: ["desktop", "phone"],
+    run: (app) => lane(app, "Sent"),
+    assert: async ({ page }) => {
+      const rows = page.getByRole("list", { name: "Sent", exact: true }).getByRole("listitem")
+      ensure((await rows.count()) > 0, "Sent lists nothing")
+      for (const words of await rows.allInnerTexts()) ensure(/To /.test(words), `a sent row does not say who it went to: ${words}`)
+    },
+  },
+  {
     // A scheduled message is sent now, moved, edited (closing it unchanged puts it back) and deleted with UNDO (brief M7).
     name: "mail-scheduled-actions",
     scenario: "outbox",
     run: async (app) => {
       const { page } = app
       const scheduled = () => page.getByRole("list", { name: "Scheduled", exact: true })
-      const invoice = () => rowOf(page, /November invoice/, "Scheduled")
       const rowMenu = async () => {
-        await press(app, moreOf(invoice()))
-        return menu(page)
+        await press(app, scheduled().getByRole("button", { name: "More for November invoice", exact: true }))
+        return page.getByRole(app.phone ? "dialog" : "menu", { name: /November invoice/ })
       }
       await openOutbox(app)
       // The reply in its window goes first: on a phone a strip with UNDO holds every toast until it ends.
@@ -2181,21 +2219,15 @@ export const scenes = [
       await page.clock.setFixedTime(new Date(now + 12_000))
       await toastSaying(page, "Sent Re: Saturday ferry").waitFor()
       await toastsGone(app)
-      // Swipe tiles on a touch screen: EDIT inner, DELETE outer.
-      if (app.touch) {
-        await drag(app, invoice(), -120)
-        ensure(JSON.stringify(await tiles(invoice())) === JSON.stringify(["Edit", "Delete"]), `the row's tiles read ${(await tiles(invoice())).join(", ")}`)
-        await pressOutside(app)
-      }
       // CHANGE TIME, from the row's menu: the send-later times; the toast names the new time.
-      await press(app, (await rowMenu()).getByRole("menuitem", { name: "Change time…" }))
+      await press(app, toolRow(app, await rowMenu(), "Change time…"))
       await press(app, row(app, page.getByRole(app.phone ? "dialog" : "menu", { name: "Send later" }), /^Tomorrow afternoon/))
       // A toast is a sentence: the device's format, not the row's (Vale 35).
       await toastSaying(page, /^Moved November invoice to Fri, Nov 13, 1:00\s?PM/).waitFor()
-      ensure(/FRI 1:00 PM/i.test(await scheduled().locator('[data-slot="list-row-time"]').innerText()), "the row did not move to its new time")
+      ensure(/FRI 1:00 PM/i.test(await scheduled().locator('[data-slot="outbox-time"]').innerText()), "the row did not move to its new time")
       await toastsGone(app)
       // EDIT: out of the Outbox, open with its time; closed unchanged, no question, and it goes back.
-      await press(app, scheduled().getByRole("button", { name: /^To .*November invoice$/ }))
+      await press(app, scheduled().getByRole("button", { name: "November invoice", exact: true }))
       await press(app, reader(page).getByRole("button", { name: "Edit", exact: true }))
       const form = page.getByRole("dialog", { name: /November invoice/ })
       ensure(await form.isVisible(), "EDIT did not open the message")
@@ -2205,19 +2237,19 @@ export const scenes = [
       await app.settle()
       ensure(!(await discardQuestion(page).count()), "closing it unchanged asked to discard")
       await toastSaying(page, /^Back in Outbox for Fri, Nov 13, 1:00\s?PM/).waitFor()
-      ensure(await scheduled().getByRole("button", { name: /^To .*November invoice$/ }).isVisible(), "closing it unchanged did not put it back")
+      ensure(await scheduled().getByRole("button", { name: "November invoice", exact: true }).isVisible(), "closing it unchanged did not put it back")
       await toastsGone(app)
       // DELETE, then UNDO: it is queued again with its time.
-      await press(app, (await rowMenu()).getByRole("menuitem", { name: "Delete", exact: true }))
+      await press(app, toolRow(app, await rowMenu(), "Delete"))
       const deleted = toastSaying(page, "Deleted November invoice")
       await deleted.waitFor()
       ensure(!(await scheduled().count()), "DELETE left the message listed")
       await press(app, deleted.getByRole("button", { name: "Undo", exact: true }))
-      await scheduled().getByRole("button", { name: /^To .*November invoice$/ }).waitFor()
-      ensure(/FRI 1:00 PM/i.test(await scheduled().locator('[data-slot="list-row-time"]').innerText()), "UNDO did not keep its time")
+      await scheduled().getByRole("button", { name: "November invoice", exact: true }).waitFor()
+      ensure(/FRI 1:00 PM/i.test(await scheduled().locator('[data-slot="outbox-time"]').innerText()), "UNDO did not keep its time")
       await toastsGone(app)
       // SEND NOW: it goes at once, and the toast says so.
-      await press(app, (await rowMenu()).getByRole("menuitem", { name: "Send now", exact: true }))
+      await press(app, toolRow(app, await rowMenu(), "Send now"))
       await toastSaying(page, "Sent November invoice").waitFor()
       ensure(!(await scheduled().count()), "SEND NOW left the message scheduled")
       await page.mouse.move(0, 0)
@@ -2276,7 +2308,7 @@ export const scenes = [
       const notSent = page.getByRole("list", { name: "Not sent", exact: true })
       ensure((await notSent.getByRole("listitem").count()) === 1, "the failed row left after EDIT")
       // DELETE, from the message beside the list (pushed on a phone): the row goes, and the toast's UNDO puts it back.
-      await press(app, notSent.getByRole("listitem").first().locator('[data-slot="list-row"]').first())
+      await press(app, notSent.getByRole("button", { name: "Estimate for the spring catalogue", exact: true }))
       await press(app, page.getByRole("button", { name: "Delete", exact: true }).first())
       const deleted = toastSaying(page, /^Deleted /)
       await deleted.waitFor()
@@ -2558,10 +2590,9 @@ export const scenes = [
       const { page } = app
       const empty = page.getByRole("region", { name: "Mail", exact: true }).locator('[data-slot="empty"]')
       const words = await empty.innerText()
-      ensure(/INBOX ZERO · 9:16/i.test(words) && /Nothing left today\./.test(words), "the empty Inbox is not INBOX ZERO · 9:16, Nothing left today.")
+      ensure(/All done/.test(words), "the empty Inbox does not say All done")
       ensure(/Snoozed mail comes back at 8:00\sAM tomorrow\./.test(words), "the empty Inbox does not say when snoozed mail comes back")
       ensure(!/handled/.test(words), "the empty Inbox counts handled mail, which the core does not know (W1)")
-      ensure(await empty.getByRole("button", { name: "Open archive", exact: true }).isVisible(), "the empty Inbox has no Open archive")
       if (app.size === "desktop") {
         const beside = page.getByRole("region", { name: "Mail: nothing open" })
         ensure(/SNOOZED · BACK AT FRI 8:00 AM\s*2/i.test(await beside.innerText()), "the detail column does not list the snoozed mail")
@@ -2585,11 +2616,10 @@ export const scenes = [
     },
     assert: async ({ page, phone }) => {
       const live = phone ? page.locator('[data-slot="accessory"]:visible').first() : page.locator('[data-slot="sidebar-foot-status"]')
-      ensure(/syncing|checking/i.test(await live.innerText()), "the check the person asked for does not show as live status")
-      const rows = page.getByRole("region", { name: "Mail", exact: true }).locator('[data-slot="skeleton"][data-variant="row"]')
-      ensure((await rows.count()) === 5, `the list shows ${await rows.count()} skeleton rows, not five`)
-      const bars = await rows.first().locator('[data-slot="skeleton-bar"]').evaluateAll((els) => els.map((el) => el.getBoundingClientRect()))
-      ensure(bars.length === 2 && Math.round(bars[1].top - bars[0].bottom) === 20, "a skeleton row is not two bars 20 apart")
+      ensure(/getting mail/i.test(await live.innerText()), "the check the person asked for does not show as live status")
+      const rows = page.getByRole("region", { name: "Mail", exact: true }).locator(".loading-rows > div")
+      ensure((await rows.count()) === 8, `the list shows ${await rows.count()} rows still coming, not eight`)
+      ensure((await rows.first().locator('[data-slot="skeleton"]').count()) === 3, "a row still coming is not three bars")
     },
   },
   {
@@ -2676,29 +2706,6 @@ export const scenes = [
       await press(app, toast.getByRole("button", { name: "Undo", exact: true }))
       await list.getByRole("button", { name: /Token audit/ }).first().waitFor()
       await app.settle()
-    },
-  },
-  {
-    // The Screener's pair: LET IN leads, SCREEN OUT trails and never runs on a full swipe: the row opens and stops.
-    name: "mail-screener-swipe",
-    sizes: ["phone"],
-    // The demo's first-time sender, waiting in the Screener (it is on).
-    path: "/?screener",
-    run: async (app) => {
-      const { page } = app
-      await lane(app, "Screener")
-      const first = page.getByRole("list", { name: "Screener", exact: true }).getByRole("listitem").first()
-      const subject = (await first.locator('[data-slot="list-row-subject"]').innerText()).trim()
-      const row = first.locator('[data-slot="swipe-row"]')
-      await drag(app, row, -330)
-      ensure((await row.getAttribute("data-open")) === "trailing", "a full swipe on SCREEN OUT did not leave the row open")
-      ensure(JSON.stringify(await tiles(row)) === JSON.stringify(["Screen out"]), `the Screener's trailing tile reads ${JSON.stringify(await tiles(row))}`)
-      await page.waitForTimeout(400)
-      ensure(!(await page.locator("[data-sonner-toast]").filter({ hasText: /Screened out/ }).count()), "a full swipe screened the sender out")
-      ensure(await page.getByRole("list", { name: "Screener", exact: true }).getByText(subject).count(), "the row left the Screener on a full swipe")
-      await pressOutside(app)
-      await drag(app, row, 100)
-      ensure(JSON.stringify(await tiles(row)) === JSON.stringify(["Let in"]), "the Screener's leading tile is not LET IN")
     },
   },
   {

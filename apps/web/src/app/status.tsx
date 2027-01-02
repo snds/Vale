@@ -25,7 +25,8 @@ export function StatusStrip() {
   const live = useLiveStatus()
   const place = useScreen((s) => s.strip)
   const inMail = useUi((s) => s.vertical === "mail" && !s.settings && !s.search)
-  if (live && live.kind !== "not-syncing") {
+  // In Mail its banner says there is no network (ADR-0138).
+  if (live && live.kind !== "not-syncing" && !(live.kind === "offline" && inMail)) {
     // While sending the strip opens the Outbox, where the message waits; while mail is fetched, the Folders sheet.
     const canOpenFolders = !!frame.head?.switcher
     const open =
