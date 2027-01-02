@@ -74,7 +74,7 @@
   color: var(--text-body);
   font-weight: 500;
   &:hover {
-    background: var(--surface-hover);
+    background: var(--state-hover);
   }
   &[aria-checked="true"] {
     border-color: transparent;
@@ -135,7 +135,7 @@
   gap: calc(var(--spacing) * 3);
   padding: calc(var(--spacing) * 3) calc(var(--spacing) * 4);
   border-radius: calc(var(--spacing) * 3);
-  background: var(--surface-selected);
+  background: var(--surface-quiet-strong);
   [data-off] > & {
     text-decoration: line-through;
   }
