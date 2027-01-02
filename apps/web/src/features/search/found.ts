@@ -1,5 +1,6 @@
 import { useUi } from "@/app/ui-store"
 import { useAccounts } from "@/core/queries"
+import type { ContactSummary, MessageSummary, NoteSummary, Occurrence } from "@/core/types"
 import { rowTime } from "@/features/mail/row-time"
 import { rowTime as noteTime } from "@/features/notes/note-meta"
 import { useNowSecs } from "@/hooks/use-now"
@@ -39,6 +40,14 @@ const eventTime = (start: number, allDay: boolean) => {
   return allDay ? day : `${day} · ${clockTime(at)}`
 }
 
+/** A result as a title and one line under it: the dialog's rows, and a phone's page over every kind (ADR-0138). */
+export const LINE = {
+  mail: (m: MessageSummary, now: number) => ({ title: m.subject || "(no subject)", detail: `${m.from.name || m.from.email} · ${rowTime(m.date, new Date(now * 1000))}` }),
+  calendar: (e: Occurrence) => ({ title: e.title, detail: eventTime(e.start, e.allDay) }),
+  contacts: (c: ContactSummary) => ({ title: c.fullName, detail: [c.org !== c.fullName ? c.org : null, c.emails[0]?.value].filter(Boolean).join(" · ") }),
+  notes: (n: NoteSummary) => ({ title: n.title || "New note", detail: [n.archived ? "Archive" : n.tags[0] ? `#${n.tags[0]}` : null, noteTime(n.updated)].filter(Boolean).join(" · ") }),
+}
+
 export function useFound(typed: string, kind: FoundKind | "all", member: boolean) {
   const settled = useSettled(typed, AFTER_MS)
   const query = typed === "" ? "" : settled
@@ -58,30 +67,26 @@ export function useFound(typed: string, kind: FoundKind | "all", member: boolean
     mail: () =>
       mail.rows.slice(0, limit).map((m) => ({
         value: `found thread ${m.threadId}`,
-        title: m.subject || "(no subject)",
-        detail: `${m.from.name || m.from.email} · ${rowTime(m.date, new Date(now * 1000))}`,
+        ...LINE.mail(m, now),
         open: () => jumpTo({ kind: "thread", id: m.threadId, row: m }),
       })),
     calendar: () =>
       events.rows.slice(0, limit).map((e) => ({
         value: `found event ${e.eventId} ${e.start}`,
-        title: e.title,
-        detail: eventTime(e.start, e.allDay),
+        ...LINE.calendar(e),
         // A birthday is its person's, as on the calendar.
         open: () => jumpTo(e.contactId ? { kind: "contact", id: e.contactId } : { kind: "event", id: e.eventId, start: e.start }),
       })),
     contacts: () =>
       people.rows.slice(0, limit).map((c) => ({
         value: `found person ${c.id}`,
-        title: c.fullName,
-        detail: [c.org !== c.fullName ? c.org : null, c.emails[0]?.value].filter(Boolean).join(" · "),
+        ...LINE.contacts(c),
         open: () => jumpTo({ kind: "contact", id: c.id }),
       })),
     notes: () =>
       notes.rows.slice(0, limit).map((n) => ({
         value: `found note ${n.id}`,
-        title: n.title || "New note",
-        detail: [n.archived ? "Archive" : n.tags[0] ? `#${n.tags[0]}` : null, noteTime(n.updated)].filter(Boolean).join(" · "),
+        ...LINE.notes(n),
         open: () => jumpTo({ kind: "note", id: n.id }),
       })),
   }

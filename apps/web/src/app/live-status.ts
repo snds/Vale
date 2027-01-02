@@ -104,7 +104,7 @@ export function useLiveStatus(): LiveStatus | null {
       undo: () => void undoSend(sending.newest.id),
     }
   }
-  if (updating) return { kind: "updating", tone: "live", meta: "Updating server", title: "The gateway goes away for a moment", line: "Updating server", announce: "Updating the server. The gateway goes away for a moment." }
+  if (updating) return { kind: "updating", tone: "live", meta: "Updating server", title: "It will be back in a moment", line: "Updating server", announce: "Updating the server. It will be back in a moment." }
   if (!online) {
     const at = lastSynced(accounts)
     const since = at ? `Last synced ${at}` : "Not synced yet"
@@ -119,12 +119,8 @@ export function useLiveStatus(): LiveStatus | null {
   }
   const first = accounts.filter((a) => a.lastSync === null)
   if (first.length) {
-    const line = `First sync · ${names(first)}`
-    return { kind: "first-sync", tone: "live", meta: line, title: "Fetching mail", line, announce: `First sync of ${names(first)}. Fetching mail.` }
+    return { kind: "first-sync", tone: "live", meta: "Getting mail", title: names(first), line: "Getting mail", announce: `Getting mail for ${names(first)}.` }
   }
-  if (checking && accounts.length) {
-    const title = `Checking ${count(accounts.length, "account")}`
-    return { kind: "checking", tone: "live", meta: `Syncing · ${names(accounts)}`, title, line: `Checking · ${formatNavCount(accounts.length)} ${accounts.length === 1 ? "account" : "accounts"}`, announce: `${title} for new mail.` }
-  }
+  if (checking && accounts.length) return { kind: "checking", tone: "live", meta: "Getting mail", title: names(accounts), line: "Getting mail", announce: "Getting new mail." }
   return null
 }

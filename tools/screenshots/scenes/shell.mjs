@@ -350,7 +350,7 @@ export const scenes = [
         await press(app, tabBar(page).getByRole("tab", { name: "Mail", exact: true }))
         // The strip's text area is a button: while mail is fetched it opens the Folders sheet.
         await press(app, strip(page).locator('[data-slot="accessory-open"]'))
-        ensure(await page.getByRole("dialog", { name: "Folders", exact: true }).isVisible(), "the syncing strip did not open the Folders sheet")
+        ensure(await page.getByRole("dialog", { name: "Mail", exact: true }).isVisible(), "the syncing strip did not open Mail's sheet")
         await leave(app)
       } else {
         // The sync state is the button: in the sidebar's foot, or in the title row beside the rail.
@@ -364,13 +364,13 @@ export const scenes = [
       const { page } = app
       if (app.phone) {
         const words = await said(strip(page))
-        ensure(/^SYNCING · PERSONAL \+ WORK Checking 2 accounts$/i.test(words), `the strip says “${words}”`)
+        ensure(/^Getting mail Personal \+ Work$/i.test(words), `the strip says “${words}”`)
         ensure((await strip(page).getAttribute("data-tone")) === "live", "the syncing strip is not live")
         ensure(await strip(page).locator('[data-slot="accessory-open"]').count(), "the strip's text area is not a button")
       } else {
         const words = await said(await syncState(app))
-        ensure(/^Checking · 2 accounts$/.test(words), `the sync state says “${words}”`)
-        ensure(!(await page.getByRole("button", { name: /^Synced|^Checking ·/ }).count()), "a second check is still offered while checking")
+        ensure(/^Getting mail$/.test(words), `the sync state says “${words}”`)
+        ensure(!(await page.getByRole("button", { name: /^Synced|^Getting mail/ }).count()), "a second check is still offered while checking")
       }
       ensure(!(await toasts(page).count()), "a check for mail raised a toast")
     },
@@ -382,7 +382,7 @@ export const scenes = [
     scenario: "first-sync",
     assert: async (app) => {
       const words = await said(await syncState(app))
-      ensure(app.phone ? /^FIRST SYNC · WORK Fetching mail$/i.test(words) : /^FIRST SYNC · WORK$/i.test(words), `the first sync reads “${words}”`)
+      ensure(app.phone ? /^Getting mail Work$/i.test(words) : /^Getting mail$/i.test(words), `the first sync reads “${words}”`)
       if (app.phone) ensure((await strip(app.page).getAttribute("data-tone")) === "live", "the first sync is not live")
     },
   },
@@ -501,6 +501,8 @@ export const scenes = [
     sizes: ["desktop", "phone", "medium"],
     scenario: "offline",
     offline: true,
+    // On a phone Mail has a banner for it in place of the strip (ADR-0138), so the strip is looked at in Contacts.
+    run: (app) => (app.phone ? area(app, "Contacts") : undefined),
     assert: async (app) => {
       const { page } = app
       const part = await syncState(app)

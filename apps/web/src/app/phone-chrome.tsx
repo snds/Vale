@@ -18,9 +18,8 @@ interface PhoneChromeProps {
   onNavigate: (id: VerticalId) => void
   /** Settings is the screen: a pushed one, with no bottom row. */
   settingsOpen: boolean
-  /** Search is the screen (ADR-0085): back in the top row, the search button current, no tab marked. */
+  /** Search is the screen (ADR-0085): the search button current, no tab marked. */
   searchOpen: boolean
-  onLeaveSearch: () => void
   onSettings: () => void
   onCloseSettings: () => void
   onSearch: () => void
@@ -36,7 +35,7 @@ interface PhoneChromeProps {
  * two buttons and a hairline. A pushed screen (an open item, Settings) gets
  * the top bar instead: back, then what its lane adds.
  */
-export function PhoneTopRow({ active, settingsOpen, searchOpen, onSettings, onCloseSettings, onLeaveSearch, onCreate, handlers }: Pick<PhoneChromeProps, "active" | "settingsOpen" | "searchOpen" | "onSettings" | "onCloseSettings" | "onLeaveSearch" | "onCreate" | "handlers">) {
+export function PhoneTopRow({ active, settingsOpen, searchOpen, onSettings, onCloseSettings, onCreate, handlers }: Pick<PhoneChromeProps, "active" | "settingsOpen" | "searchOpen" | "onSettings" | "onCloseSettings" | "onCreate" | "handlers">) {
   const frame = useAppFrame()
   const mark = useUpdateMark()
   const name = usePersonName()
@@ -70,14 +69,8 @@ export function PhoneTopRow({ active, settingsOpen, searchOpen, onSettings, onCl
       </AppFrameTopRow>
     )
   }
-  if (searchOpen) {
-    // Search (Mobile / 04): the way back alone; the field under it is the screen's focal point.
-    return (
-      <AppFrameTopRow>
-        <TopBar onBack={onLeaveSearch} />
-      </AppFrameTopRow>
-    )
-  }
+  // Search has no row of its own: its field leads the page, with the way out beside it (ADR-0138).
+  if (searchOpen) return null
   // In Tasks, what you add is a task (ADR-0137).
   return (
     <AppFrameTopRow

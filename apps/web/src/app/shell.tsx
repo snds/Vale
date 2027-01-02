@@ -29,7 +29,6 @@ interface ShellProps {
   /** Search is open in place of the section (ADR-0085): its item is the current one, and no section is. */
   searchOpen: boolean
   onSearch: () => void
-  onLeaveSearch: () => void
   onSettings: () => void
   onCloseSettings: () => void
   children: ReactNode
@@ -49,7 +48,7 @@ interface ShellProps {
  * the trailing edge; that is the frame's rule too. Settings opens in place of
  * the section, and so does Search (ADR-0085).
  */
-export function AppShell({ active, onNavigate, onCreate, handlers, settingsOpen, searchOpen, onSearch, onLeaveSearch, onSettings, onCloseSettings, children }: ShellProps) {
+export function AppShell({ active, onNavigate, onCreate, handlers, settingsOpen, searchOpen, onSearch, onSettings, onCloseSettings, children }: ShellProps) {
   const section = vertical(active)
   // A team member on a gateway works the mail; the rest is the owner's (ADR-0063).
   const sections = isMember() ? VERTICALS.filter((v) => v.id === "mail") : VERTICALS
@@ -86,7 +85,7 @@ export function AppShell({ active, onNavigate, onCreate, handlers, settingsOpen,
         />
       </SideColumn>
       <TopLine section={settingsOpen ? "Settings" : searchOpen ? "Search" : section.label} onSection={settingsOpen ? onSettings : searchOpen ? onSearch : returnToRoot} />
-      <PhoneTopRow active={section} onCreate={onCreate} handlers={handlers} settingsOpen={settingsOpen} searchOpen={searchOpen} onSettings={onSettings} onCloseSettings={leaveSettings} onLeaveSearch={onLeaveSearch} />
+      <PhoneTopRow active={section} onCreate={onCreate} handlers={handlers} settingsOpen={settingsOpen} searchOpen={searchOpen} onSettings={onSettings} onCloseSettings={leaveSettings} />
       <AppFrameMain>{children}</AppFrameMain>
       <PhoneBottomRow sections={sections} active={section} onNavigate={onNavigate} settingsOpen={settingsOpen} searchOpen={searchOpen} onSearch={onSearch} />
       {/* What is live, on every phone screen: above the bottom row, inside it once scrolled, alone where there is no row (ADR-0086). */}

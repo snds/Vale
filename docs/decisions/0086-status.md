@@ -2,6 +2,7 @@
 
 - **Status:** Accepted for the build. **DC6 is a proposal for Sean:** live states leave toasts for the status strip and the status line, which replaces part of [ADR-0007](0007-mail-engine.md) and [ADR-0017](0017-mail-power.md) (below, "DC6").
 - **Date:** 2026-11-14
+- **Changed by:** [ADR-0138](0138-mail-pages-sent-and-offline.md): "Getting mail", and offline as Mail's banner.
 - **Builds on:** [ADR-0083](0083-shell.md) (the shell: the status line, the phone's rows, the place strip), [ADR-0084](0084-places.md) (places), [ADR-0081](0081-harness-and-scenarios.md) (demo scenarios), [ADR-0082](0082-unicron-1-0.md) (unicron 1.0: `Accessory`, `StatusItem`, `Toaster`, `Banner`, `EmptyState`).
 - **Design:** States / 04 (loading), Desktop / 05 and Mobile / 07 (sync error); brief X4 and section 4.0 of the undrawn-areas design, X5 for the Missed list; cross-app decisions §1, §9 and §12.
 

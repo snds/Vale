@@ -113,7 +113,7 @@
   }
 }
 
-/* ── New message and New event on a desktop (ADR-0127, ADR-0137) ─────────────────────────────────── */
+/* ── New message and New event (ADR-0127, ADR-0137) ─────────────────────────────────── */
 /* From, To and Subject are lines of a letter, not boxes: the name at the left, a rule under each,
    44 tall, edge to edge. The line you are in shows the focus color in its rule. */
 [data-slot="dialog-content"][data-lines] {
@@ -155,6 +155,14 @@
     & [data-slot="rich-editor"] {
       flex: 1;
     }
+  }
+}
+/* On a phone the lines are 52 tall, in the sheet's own 16 px edges (ADR-0138). */
+@media (max-width: 599px) {
+  .compose-fields {
+    --c-compose-label: calc(var(--spacing) * 16);
+    --c-compose-row: calc(var(--spacing) * 13);
+    --c-dialog-padding: 0px;
   }
 }
 .compose-fields {
@@ -205,4 +213,165 @@
 .compose-fields [data-slot="rich-editor"] {
   min-height: calc(var(--spacing) * 56);
   padding-top: calc(var(--spacing) * 4);
+}
+
+/* ── Pages of cards: the Screener and the Outbox (ADR-0138) ──────────────── */
+/* One column down the middle of the page, beside nothing. A card says where it is with its own
+   width, so the same card stands on a phone, and beside an open message. */
+.mail-page {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 3);
+  width: 100%;
+  max-width: calc(var(--spacing) * 170);
+  margin-inline: auto;
+  padding: calc(var(--spacing) * 4) calc(var(--spacing) * 2) 0;
+  & > section + section {
+    margin-top: calc(var(--spacing) * 3);
+  }
+}
+@media (max-width: 599px) {
+  .mail-page {
+    padding: calc(var(--spacing) * 1) calc(var(--spacing) * 4) 0;
+  }
+}
+.mail-cards {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 3);
+}
+.mail-card {
+  position: relative;
+  border: var(--stroke-rule) solid var(--line-rule);
+  border-radius: calc(var(--spacing) * 3);
+  background: var(--surface-raised);
+  &:has(> * .card-open :hover) {
+    background: var(--surface-hover);
+  }
+  &[data-selected] {
+    background: var(--surface-selected);
+  }
+}
+/* The name opens the card: its press area is the whole card, under the card's own buttons. */
+.card-open {
+  min-width: 0;
+  overflow: clip;
+  & > [data-slot="button"] {
+    position: static;
+    justify-content: flex-start;
+    font-weight: 500;
+    color: var(--text-body);
+    text-decoration: none;
+  }
+  & > [data-slot="button"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+}
+.card-actions {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: calc(var(--spacing) * 3);
+}
+.screener-card {
+  display: grid;
+  grid-template: "tile who actions" auto "tile words words" auto / auto 1fr auto;
+  align-items: center;
+  gap: calc(var(--spacing) * 3);
+  padding: calc(var(--spacing) * 4);
+  & > [data-slot="avatar"],
+  & > [data-slot="initial-tile"] {
+    grid-area: tile;
+    align-self: start;
+  }
+  & > .card-actions {
+    grid-area: actions;
+  }
+}
+.screener-who {
+  grid-area: who;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.screener-time {
+  display: none;
+  grid-area: time;
+}
+.screener-words {
+  grid-area: words;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 0.5);
+  min-width: 0;
+}
+@container (max-width: 30rem) {
+  .screener-card {
+    grid-template: "tile who time" auto "words words words" auto "actions actions actions" auto / auto 1fr auto;
+    & > .card-actions > [data-slot="button"] {
+      flex: 1;
+    }
+  }
+  .screener-time {
+    display: block;
+    align-self: start;
+  }
+}
+.outbox-head {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 3);
+  padding: calc(var(--spacing) * 3) calc(var(--spacing) * 4);
+}
+.outbox-bar {
+  width: calc(var(--spacing) * 20);
+}
+@container (max-width: 30rem) {
+  .outbox-bar {
+    width: calc(var(--spacing) * 10);
+  }
+}
+.outbox-why {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 3);
+  padding: calc(var(--spacing) * 3) calc(var(--spacing) * 4);
+  box-shadow: inset 0 var(--stroke-rule) 0 var(--line-rule);
+  & > .card-actions {
+    justify-content: flex-end;
+    gap: calc(var(--spacing) * 2);
+  }
+}
+
+/* ── Rows still coming (ADR-0138) ────────────────────────────────────────── */
+/* Unicron's bars are the raised surface, which can't be seen on a dark ground. */
+.loading-rows {
+  display: flex;
+  flex-direction: column;
+  padding-inline: calc(var(--spacing) * 3);
+  & > div {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--spacing) * 2.5);
+    padding-block: calc(var(--spacing) * 4);
+  }
+  & [data-slot="skeleton"] {
+    height: calc(var(--spacing) * 2);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text-body) 12%, var(--surface-ground));
+  }
+  & [data-slot="skeleton"]:nth-child(1) {
+    width: 36%;
+  }
+  & [data-slot="skeleton"]:nth-child(2) {
+    width: 74%;
+  }
+  & [data-slot="skeleton"]:nth-child(3) {
+    width: 88%;
+  }
 }

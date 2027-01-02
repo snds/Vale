@@ -19,7 +19,6 @@ import { longTime, snoozeOptions } from "@/lib/time"
 import type { useTriage } from "./actions"
 import { MessageRow } from "./message-row"
 import { rowTime } from "./row-time"
-import type { useSenderActions } from "./sender-actions"
 import { useSnoozed } from "./use-snoozed"
 import type { useMailVerbs } from "./vocabulary"
 
@@ -35,10 +34,7 @@ interface RowProps {
   account?: string
   /** The four stored slots (ADR-0025) as the four drawn tiles (States / 01): `right` leading; `rightLong`, `leftLong`, `left` trailing from the inside out. */
   swipes: SwipeActions
-  /** The Screener's own pair: LET IN (a full swipe runs it) and SCREEN OUT (it opens and stops). */
-  screening: boolean
   triage: ReturnType<typeof useTriage>
-  senders: ReturnType<typeof useSenderActions>
   verb: ReturnType<typeof useMailVerbs>
 }
 
@@ -48,7 +44,7 @@ interface RowProps {
  * and the row's menu lists the same actions and the rest of the brief's
  * (overflow button on hover, focus and touch; right-click; Menu key; Shift+F10).
  */
-export function LaneConversation({ message: m, lane, now, selected, onOpen, account, swipes, screening, triage, senders, verb }: RowProps) {
+export function LaneConversation({ message: m, lane, now, selected, onOpen, account, swipes, triage, verb }: RowProps) {
   const [picking, setPicking] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const used = new Set<string>()
@@ -58,19 +54,12 @@ export function LaneConversation({ message: m, lane, now, selected, onOpen, acco
     used.add(kind(id))
     return { icon: v.icon, label: v.label, tone, reversible: v.reversible, onAction: v.onAction }
   }
-  let leading: SwipeRowAction | undefined
-  let trailing: SwipeRowAction[]
-  if (screening) {
-    leading = { icon: "user--admin", label: "Let in", tone: "primary", reversible: true, onAction: () => senders.decide(m.from, "allowed") }
-    trailing = [{ icon: "user--minus", label: "Screen out", tone: "primary", onAction: () => senders.decide(m.from, "screened_out") }]
-  } else {
-    leading = action(swipes.right, "primary")
-    // The outer tile first, so a slot that repeats it is the one left out.
-    const outer = action(swipes.left, "primary")
-    const middle = action(swipes.leftLong, "neutral")
-    const inner = action(swipes.rightLong, "neutral")
-    trailing = [inner, middle, outer].filter((a) => a !== undefined)
-  }
+  const leading = action(swipes.right, "primary")
+  // The outer tile first, so a slot that repeats it is the one left out.
+  const outer = action(swipes.left, "primary")
+  const middle = action(swipes.leftLong, "neutral")
+  const inner = action(swipes.rightLong, "neutral")
+  const trailing = [inner, middle, outer].filter((a) => a !== undefined)
 
   const snoozable = !m.archived && m.mailbox !== "Sent"
   const menu = (
@@ -154,12 +143,16 @@ export function LaneConversation({ message: m, lane, now, selected, onOpen, acco
   )
 }
 
-/** Skeleton rows as States / 04 draws them: two bars, 20 apart, over a hairline, set in as far as a row's text. Five while a lane loads, three while more come. */
+/** Rows still coming (ADR-0138): three bars each, as a message's sender, subject, and preview. Eight while a lane loads, three while more come. */
 export function LoadingRows({ count, label }: { count: number; label: string }) {
   return (
-    <div role="status" aria-busy="true" aria-label={label} className="flex flex-col px-3">
+    <div role="status" aria-busy="true" aria-label={label} className="loading-rows">
       {Array.from({ length: count }, (_, i) => (
-        <Skeleton key={i} variant="row" />
+        <div key={i}>
+          <Skeleton />
+          <Skeleton />
+          <Skeleton />
+        </div>
       ))}
     </div>
   )
@@ -174,7 +167,9 @@ export function SnoozedBeside({ accountId, now, onOpen, selectedId }: { accountI
   if (!snoozed.length) return null
   return (
     <section aria-label="Snoozed" className="flex flex-col">
-      <SectionHeader title={`Snoozed · back at ${rowTime(snoozed[0]!.snoozedUntil!, new Date(now * 1000))}`} count={snoozed.length} />
+      <div className="px-3">
+        <SectionHeader title={`Snoozed · back at ${rowTime(snoozed[0]!.snoozedUntil!, new Date(now * 1000))}`} count={snoozed.length} />
+      </div>
       <div role="list" aria-label="Snoozed">
         {snoozed.map((m) => (
           <div role="listitem" key={m.threadId}>

@@ -140,6 +140,8 @@ pub enum Lane {
     Waiting,
     /// Mail from first-time senders, held until you say yes or no.
     Screener,
+    /// What you sent (ADR-0138).
+    Sent,
 }
 
 /// What kind of mail a message is, from its headers (see `triage`), unless

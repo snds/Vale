@@ -4,7 +4,7 @@
 export type Provider = "google" | "microsoft" | "i_cloud" | "jmap" | "generic" | "local"
 export type Security = "tls" | "start_tls" | "plain"
 /** `waiting`: mail you sent, with a follow-up reminder not yet due. */
-export type Lane = "inbox" | "unread" | "starred" | "snoozed" | "archive" | "waiting" | "screener"
+export type Lane = "inbox" | "unread" | "starred" | "snoozed" | "archive" | "waiting" | "screener" | "sent"
 
 /** What kind of mail: from the headers, unless you moved the sender (ADR-0018). */
 export type Category = "people" | "updates" | "newsletters"

@@ -2,6 +2,7 @@ import { useEditorState } from "@tiptap/react"
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type DragEvent, type ReactElement } from "react"
 
 import { useUi, type ComposerDraft } from "@/app/ui-store"
+import { ActionPill } from "@/components/action-pill"
 import { FormLayer, FormLayerForm } from "@/components/editor-frame"
 import { useFormLayerClose } from "@/components/form-layer-context"
 import { FormatBar } from "@/components/format-bar"
@@ -20,10 +21,7 @@ import {
   Button,
   Chip,
   ChipRemove,
-  FieldRow,
-  FieldRowAction,
   FileChip,
-  FloatButton,
   Icon,
   IconButton,
   TextField,
@@ -64,9 +62,9 @@ import { htmlToText, textToHtml } from "./rich-text"
  * - Desktop footer: a Toolbar (Attach, Formatting, Templates, Remind me if no
  *   reply, More, Discard), then Send later and SEND, the layer's one primary.
  *   Discard and the close button ask before they drop writing (ADR-0127).
- * - Phone: Send in the top row (held: Send later), Attach and More at the
- *   foot. With Formatting on and the keyboard up, the format bar takes the
- *   foot's place.
+ * - Phone: the same lines, To first; Send in the top row (held: Send
+ *   later), and a pill of the tools at the foot (ADR-0138). With Formatting on and the keyboard up, the format bar takes the
+ *   pill's place.
  * - Send stays on (ADR-0131). Pressed with nobody to send to, a wrong address,
  *   too much attached or no account, it sends nothing, says which, and puts
  *   focus there.
@@ -407,7 +405,7 @@ function WritingForm({ initial, onDone, onSaveTemplate, full, onFull }: { initia
             }
           : null
 
-  // The layers the tools open: a menu from its own button on a desktop; from More, by an anchor, on a phone.
+  // The layers the tools open: a menu from its own button on a desktop; a sheet, by an anchor, on a phone.
   const [laterOpen, setLaterOpen] = useState(false)
   const [templatesOpen, setTemplatesOpen] = useState(false)
   const [remindOpen, setRemindOpen] = useState(false)
@@ -512,35 +510,32 @@ function WritingForm({ initial, onDone, onSaveTemplate, full, onFull }: { initia
     </div>
   )
 
-  // ── Phone: Attach and More at the foot; Send later held on Send, or from More ──
+  // ── Phone: one pill of tools at the foot (ADR-0138); Send later also held on Send ──
   const phoneTools = (
     <div className="relative flex min-w-0 flex-1 flex-col gap-2">
       {filePicker}
-      {/* Above the keyboard, the format bar takes the foot's place; without it, it stands over the foot. */}
-      {formatting && <FormatBar editor={editor} mode="keyboard" />}
-      {!(formatting && keyboardOpen) && (
+      {(reminderChip || demo) && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <FloatButton type="button" size="l" icon="attachment" label="Attach files" onClick={attach} />
-          <AdaptiveMenu title="More" trigger={<FloatButton type="button" size="l" icon="overflow-menu--horizontal" label="More" />}>
-            <AdaptiveMenuItem icon="time" disabled={noAccount} onSelect={() => setLaterOpen(true)}>
-              Send later…
-            </AdaptiveMenuItem>
-            <AdaptiveMenuItem icon="document" onSelect={() => setTemplatesOpen(true)}>
-              Templates…
-            </AdaptiveMenuItem>
-            <AdaptiveMenuItem icon="notification" onSelect={() => setRemindOpen(true)}>
-              Remind me if no reply…
-            </AdaptiveMenuItem>
-            <AdaptiveMenuCheckboxItem icon="email" checked={receipt} onCheckedChange={setReceipt}>
-              Ask for a read receipt
-            </AdaptiveMenuCheckboxItem>
-            <AdaptiveMenuCheckboxItem icon="text--scale" checked={formatting} onCheckedChange={setFormatting}>
-              Formatting
-            </AdaptiveMenuCheckboxItem>
-          </AdaptiveMenu>
           {reminderChip}
           {demo}
         </div>
+      )}
+      {/* Above the keyboard, the format bar takes the pill's place; without it, it stands over the pill. */}
+      {formatting && <FormatBar editor={editor} mode="keyboard" />}
+      {!(formatting && keyboardOpen) && (
+        <ActionPill label="Message tools">
+          <IconButton type="button" icon="attachment" label="Attach files" size="icon" onClick={attach} />
+          <IconButton type="button" icon="text--scale" label="Formatting" size="icon" aria-pressed={formatting} onClick={() => setFormatting(!formatting)} />
+          <IconButton type="button" icon="document" label="Templates" size="icon" onClick={() => setTemplatesOpen(true)} />
+          <IconButton type="button" icon={followUp === null ? "notification" : "notification--filled"} label="Remind me if no reply" size="icon" onClick={() => setRemindOpen(true)} />
+          <IconButton type="button" icon="time" label="Send later" size="icon" disabled={noAccount} onClick={() => setLaterOpen(true)} />
+          <IconButton type="button" icon="trash-can" label="Discard" size="icon" onClick={closeLayer} />
+          <AdaptiveMenu title="More" trigger={<IconButton type="button" icon="overflow-menu--horizontal" label="More" size="icon" />}>
+            <AdaptiveMenuCheckboxItem icon="email" checked={receipt} onCheckedChange={setReceipt}>
+              Ask for a read receipt
+            </AdaptiveMenuCheckboxItem>
+          </AdaptiveMenu>
+        </ActionPill>
       )}
       <SendLaterMenu open={laterOpen} onOpenChange={setLaterOpen} theirs={theirs} value={sendAt} onPick={setSendAt} />
       {templatesMenu(anchor, true)}
@@ -558,8 +553,8 @@ function WritingForm({ initial, onDone, onSaveTemplate, full, onFull }: { initia
     </AdaptiveMenuRadioGroup>
   )
   const fromWords = account ? `${account.displayName} · ${account.address}` : ""
-  // A desktop's From is a row like To and Subject (ADR-0127): the account is the button that changes it.
-  const fromRow = account && !phone ? (
+  // From is a line like To and Subject (ADR-0127, ADR-0138): the account is the button that changes it. A phone names it alone.
+  const fromRow = account && (
     <div className="compose-row" role="group" aria-label="From">
       <span className="type-ui text-muted-foreground">From</span>
       {accounts.length > 1 ? (
@@ -567,32 +562,17 @@ function WritingForm({ initial, onDone, onSaveTemplate, full, onFull }: { initia
           title="From"
           align="start"
           trigger={
-            <Button type="button" variant="ghost" size="sm" className="-ms-2.5 justify-self-start" aria-label={`From ${fromWords}, change`}>
-              {fromWords} <Icon name="chevron--down" size="sm" />
+            <Button type="button" variant="ghost" size={phone ? "default" : "sm"} className="-ms-2.5 justify-self-start" aria-label={`From ${fromWords}, change`}>
+              {phone ? account.displayName : fromWords} <Icon name="chevron--down" size="sm" />
             </Button>
           }
         >
           {fromChoices}
         </AdaptiveMenu>
       ) : (
-        <span className="fade-truncate type-ui text-foreground">{fromWords}</span>
+        <span className="fade-truncate type-ui text-foreground">{phone ? account.displayName : fromWords}</span>
       )}
     </div>
-  ) : account && (
-    <FieldRow
-      label="From"
-      size="stacked"
-      rule="none"
-      action={
-        accounts.length > 1 ? (
-          <AdaptiveMenu title="From" align="end" trigger={<FieldRowAction>Change</FieldRowAction>}>
-            {fromChoices}
-          </AdaptiveMenu>
-        ) : undefined
-      }
-    >
-      {fromWords}
-    </FieldRow>
   )
 
   return (
@@ -617,27 +597,27 @@ function WritingForm({ initial, onDone, onSaveTemplate, full, onFull }: { initia
       {...drop}
       footerStart={phone ? phoneTools : desktopTools}
     >
-      <div className={phone ? "flex min-h-0 flex-1 flex-col gap-4" : "compose-fields"}>
-        {fromRow}
+      <div className="compose-fields">
+        {/* A phone starts with who it is to (Phone / 120). */}
+        {!phone && fromRow}
         {/* The shared recipient field (ADR-0089): people as chips, suggestions from Contacts. */}
-        <div className={phone ? "flex items-start gap-2" : "compose-line"}>
+        <div className="compose-line">
           <RecipientField id="composer-to" label="To" value={to} onChange={setTo} error={fields.error("to")} focusFirst={!initial.to?.length} />
           {!showCc && (
-            // Level with the field's box: below its overline (16) and the gap under it (4), and as tall as the box.
-            <div className={phone ? "shrink-0 pt-5" : "shrink-0"}>
-              <Button type="button" variant="ghost" size={phone ? "lg" : "sm"} onClick={() => setShowCc(true)}>
+            <div className="shrink-0">
+              <Button type="button" variant="ghost" size={phone ? "default" : "sm"} onClick={() => setShowCc(true)}>
                 Cc
               </Button>
             </div>
           )}
         </div>
         {showCc && (
-          // In a row as To is: the field grows across, never down the column a phone's body fills.
-          <div className={phone ? "flex items-start" : "compose-line"}>
+          <div className="compose-line">
             <RecipientField id="composer-cc" label="Cc" value={cc} onChange={setCc} />
           </div>
         )}
-        <div className={phone ? "contents" : "compose-line"}>
+        {phone && fromRow}
+        <div className="compose-line">
           <TextField id="composer-subject" label="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} />
         </div>
         {notice && (

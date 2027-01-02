@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-14
+- **Changed by:** [ADR-0138](0138-mail-pages-sent-and-offline.md): "Screen out" is now "Keep out", on cards.
 - **Builds on:** [ADR-0007](0007-mail-engine.md) (store and ops), [ADR-0016](0016-web-gateway.md) (one command layer), [ADR-0017](0017-mail-power.md)
 
 The [competitive analysis](../research/competitive-analysis.md) lists these as the strongest ways to cut overload:

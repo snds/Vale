@@ -2,7 +2,7 @@
 
 - **Status:** Accepted for the build. It records no recorded decision (DC) of its own; it cites DC4 and DC10 (ADR-0087, the form layer and what closing asks) and W2 (no drafts, no Bcc). Everything else builds brief M6 as written.
 - **Date:** 2026-11-14
-- **Changed by:** [ADR-0127](0127-search-dialog-and-new-message.md): a desktop's fields, header, and Send later as a button of its own. [ADR-0131](0131-main-button-stays-on.md): Send stays on.
+- **Changed by:** [ADR-0127](0127-search-dialog-and-new-message.md): a desktop's fields, header, and Send later as a button of its own. [ADR-0131](0131-main-button-stays-on.md): Send stays on. [ADR-0138](0138-mail-pages-sent-and-offline.md): the phone's fields and tools.
 - **Builds on:** [ADR-0041](0041-their-time.md) (their local time and their morning), [ADR-0055](0055-power-settings.md) (read receipts, where a reply starts), [ADR-0086](0086-status.md) (the sending strip and status line), [ADR-0087](0087-forms-and-questions.md) (the form layer, the leave guard), [ADR-0088](0088-date-parts.md) (the date-and-time picker), [ADR-0089](0089-writing-parts.md) (the recipient field, the rich-text field, the format bar).
 - **Design:** Desktop / 02 Mail — Compose (`36:882`, stone `53:2465`) and Mobile / 03 Mail — Compose (`34:174`, stone `53:2085`); brief M6 of the undrawn-areas design; brief 4.0 (disabled with a visible reason, errors, toasts); cross-app decisions §1, §9, §10, §12, §14.
 

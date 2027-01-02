@@ -4,8 +4,8 @@ import { useAccounts, useScreener, useSharedInbox } from "@/core/queries"
 
 import type { MailTab } from "./lanes"
 
-/** Mail's folders, in the order the nav lists them (brief X1). The core has lanes, not Drafts, Sent or Spam. */
-const FOLDERS: MailTab[] = ["inbox", "screener", "unread", "starred", "snoozed", "waiting", "scheduled", "archive"]
+/** Mail's folders, in the order the nav lists them (ADR-0138). The core keeps no message before it is sent, so there is no Drafts. */
+const FOLDERS: MailTab[] = ["inbox", "screener", "unread", "starred", "waiting", "snoozed", "scheduled", "sent", "archive"]
 const TEAM: MailTab[] = ["mine", "team"]
 /**
  * Mail's place as it stands: the lane and the account in the store, unless

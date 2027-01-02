@@ -11,7 +11,7 @@ import { useUi } from "./ui-store"
  * the fact (`useScreenPlace`, `useScreenFact`). At medium width a pushed detail's Back leads the row.
  */
 /** The screens whose columns have their own headers (`ColumnHead`, ADR-0123), so no row stands over both. */
-const ownHead = (section: string, calendarPlace: string, settingsPage: boolean) => (section === "Settings" && settingsPage) || ["Mail", "Contacts", "Notes"].includes(section) || (section === "Calendar" && calendarPlace !== "tasks")
+const ownHead = (section: string, calendarPlace: string, expanded: boolean, split: boolean) => (section === "Settings" && expanded) || ["Mail", "Contacts", "Notes"].includes(section) || (section === "Calendar" && (calendarPlace !== "tasks" || split))
 
 export function StatusLine({ section, onSection }: { section: string; onSection: () => void }) {
   const place = useScreen((s) => s.place)
@@ -22,7 +22,7 @@ export function StatusLine({ section, onSection }: { section: string; onSection:
   // The rail has its own expand control, so the row's toggle only hides the full sidebar.
   const full = frame.layout === "expanded" && !collapsed && !frame.sidebarRail
   const calendarPlace = useUi((s) => s.calendarPlace)
-  if (ownHead(section, calendarPlace, frame.layout === "expanded")) return null
+  if (ownHead(section, calendarPlace, frame.layout === "expanded", frame.split)) return null
   const named = place && place !== section ? place : null
   return (
     <TitleRow

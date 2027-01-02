@@ -2,6 +2,7 @@ import { useRef, type ReactNode } from "react"
 
 import { AppFrameDetail, AppFrameInset, AppFrameList, Button, EmptyState, Icon, useAppFrame } from "@unicron/ui"
 import { ColumnHead } from "@/components/column-head"
+import { DetailBack } from "@/components/detail-back"
 import { DemoBar } from "@/app/demo-bar"
 import { usePushedScreen } from "@/app/places"
 import { SectionNotice } from "@/app/section-notice"
@@ -74,14 +75,14 @@ export function MasterDetail({ section, header, listHead, list, detail, onBack, 
           {hasDetail ? (
             // The tint reaches the pane's edges: its spread is cut by the column's own clip.
             <div className="flex min-h-full flex-col" style={detailTint ? { background: detailTint, boxShadow: `0 0 0 100vmax ${detailTint}` } : undefined}>
-              {listFills && frame.split && (
+              {listFills && !own && frame.split && (
                 <div className="flex shrink-0 items-center">
                   <Button variant="ghost" size="icon" onClick={onBack} aria-label="Back">
                     <Icon name="arrow--left" />
                   </Button>
                 </div>
               )}
-              {detail}
+              <DetailBack value={listFills && own ? onBack : null}>{detail}</DetailBack>
             </div>
           ) : (
             <>

@@ -18,7 +18,7 @@ export function SectionNotice({ in: place }: { in: "frame" | "column" }) {
   return (
     <div data-role="section-banner" className={place === "frame" ? "px-5 pt-5" : "px-4 pb-4"}>
       <Banner
-        tone="critical"
+        tone={banner.tone ?? "critical"}
         title={banner.title}
         body={banner.body}
         action={
