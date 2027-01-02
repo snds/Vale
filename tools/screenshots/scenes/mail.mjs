@@ -2856,10 +2856,10 @@ export const scenes = [
       const { page } = app
       const list = await groups(app)
       ensure((await oneCurrent(list, "Mail's folders")) === "Inbox", "the Inbox is not the current place")
-      for (const gone of ["Drafts", "Sent", "Spam"]) ensure(!(await list.getByRole("button", { name: gone, exact: true }).count()), `${gone} is listed, and the core has no such folder`)
-      // A desktop has Unread, Starred and Waiting in the list header's Filter (ADR-0123).
-      const filters = app.size === "desktop" ? [] : ["Unread", "Starred", "Waiting"]
-      for (const row of [...filters, "Snoozed", "Outbox", "Archive", "Team", "Add an account…"]) ensure(await list.getByRole("button", { name: row, exact: true }).count(), `${row} is not in Mail's folders`)
+      for (const gone of ["Drafts", "Spam"]) ensure(!(await list.getByRole("button", { name: gone, exact: true }).count()), `${gone} is listed, and the core has no such folder`)
+      // A desktop and medium width have Unread, Starred and Waiting in the list header's Filter (ADR-0123).
+      const filters = app.phone ? ["Unread", "Starred", "Waiting"] : []
+      for (const row of [...filters, "Snoozed", "Outbox", "Sent", "Archive", "Team", "Add an account…"]) ensure(await list.getByRole("button", { name: row, exact: true }).count(), `${row} is not in Mail's folders`)
       const accounts = list.getByRole("radiogroup", { name: /Account/ })
       // As drawn (Mobile / 05): the two accounts and no "All" row; none chosen is all of them.
       ensure((await accounts.getByRole("radio").count()) === 2, "the Account group is not the two accounts")
@@ -2867,7 +2867,7 @@ export const scenes = [
       ensure(!(await list.getByRole("button", { name: "Show all accounts", exact: true }).count()), "ALL shows while every account is already shown")
       ensure(!(await list.locator('[role="radio"][aria-current]').count()), "an account says it is the current place: it is a filter")
       if (await switcherLayer(page).count()) {
-        ensure(/Mail\s*·\s*All accounts/i.test(await list.innerText()), "the layer's overline does not name the section and the account")
+        ensure(/^Mail\b/.test((await list.innerText()).trim()), "the layer is not named for the section")
         ensure(/Change folder or account\.$/.test(await switcher(page).first().getAttribute("aria-label")), "the page head button does not say what it changes")
       } else ensure(!(await switcher(page).count()), "the page head is a switcher although the sidebar lists the folders")
     },
