@@ -1,5 +1,5 @@
 // Mail: the lanes, a conversation, reading and writing. Search is in search.mjs.
-import { area, button, closeForm, dialogWidth, tabBar, discardQuestion, ensure, ensureMarks, formatBar, formLayer, formPrimary, goBack, groups, headSays, headTitle, liveEnd, sidebar, leaveLayer, oneCurrent, pick, press, switcher, switcherLayer, toastGone } from "./helpers.mjs"
+import { backButton, area, button, closeForm, dialogWidth, tabBar, discardQuestion, ensure, ensureMarks, formatBar, formLayer, formPrimary, goBack, groups, headSays, headTitle, liveEnd, sidebar, leaveLayer, oneCurrent, pick, press, switcher, switcherLayer, toastGone } from "./helpers.mjs"
 import { settings } from "./settings.mjs"
 
 /** Opens a conversation in the Inbox list by its subject. */
@@ -304,7 +304,7 @@ export const scenes = [
       ensure(/^3 messages · /.test(meta), `the line under the title reads "${meta}", not its three messages and then its account`)
       ensure((await reader(page).getByRole("region", { name: /^Message from / }).count()) === 3, "the thread does not show its three messages")
       if (app.phone) {
-        for (const name of ["Back", "About Priya Raman"]) ensure(await page.locator('[data-slot="top-bar"]').getByRole("button", { name, exact: true }).isVisible(), `the top bar has no ${name}`)
+        for (const name of [/^Back( to |$)/, "About Priya Raman"]) ensure(await page.locator('[data-slot="top-bar"]').getByRole("button", { name, exact: true }).isVisible(), `the top bar has no ${name}`)
         ensure((await page.locator('[data-slot="top-bar-back"]').innerText()).trim() === "Inbox", "Back does not say where it goes")
         for (const name of ["Archive", "Snooze", "More"]) ensure(await action(app, name).isVisible(), `the pill at the foot has no ${name}`)
         ensure(await button(page, "Reply").isVisible(), "no Reply beside the pill")
@@ -1089,7 +1089,7 @@ export const scenes = [
       ensure((await split.getByRole("textbox", { name: "Name" }).inputValue()) === "Studio", "the split form is not filled in")
       await closeDialog()
       // Screening out and blocking archive the sender's mail, and Undo leaves it archived: each on a sender of its own.
-      if (app.phone) await press(app, button(page, "Back"))
+      if (app.phone) await press(app, backButton(page))
       await conversation(app, /Photos from the trip/)
       await moreItem(app, "Screen out sender")
       await toast("Screened out Ana Duarte").waitFor()
@@ -1150,7 +1150,7 @@ export const scenes = [
       await press(app, toast("Riley Growth can reach your inbox").getByRole("button", { name: "Undo", exact: true }))
       await toastsGone(app)
       // A pushed conversation (a phone, medium width) goes back to the list before the lane is picked again.
-      if (app.phone || app.size === "medium") await press(app, button(page, "Back").first())
+      if (app.phone || app.size === "medium") await press(app, backButton(page).first())
       await open()
       await press(app, notice().getByRole("button", { name: "Screen out", exact: true }))
       await toast("Screened out Riley Growth").waitFor()
@@ -2627,7 +2627,7 @@ export const scenes = [
       const before = await scroller.evaluate((el) => el.scrollTop)
       await drag(app, rowOf(page, /Cabin weekend/), 0, -260)
       ensure(!(await list.locator('[data-slot="swipe-row"][data-open]').count()), "a vertical drag opened a row")
-      ensure(!(await page.getByRole("button", { name: "Back", exact: true }).count()), "a vertical drag opened a conversation")
+      ensure(!(await backButton(page).count()), "a vertical drag opened a conversation")
       ensure((await scroller.evaluate((el) => el.scrollTop)) > before, "a vertical drag did not scroll the list")
       await scroller.evaluate((el) => el.scrollTo(0, 0))
       await app.settle()
@@ -2769,7 +2769,7 @@ export const scenes = [
       if (await switcher(page).count()) {
         // A pushed screen: Back returns to the list, in the same place.
         await conversation(app, /Token audit/)
-        ensure(await page.getByRole("button", { name: "Back", exact: true }).first().isVisible(), "the conversation is not a pushed screen")
+        ensure(await backButton(page).first().isVisible(), "the conversation is not a pushed screen")
         await goBack(app)
         ensure(await page.getByRole("list", { name: "Inbox" }).isVisible(), "Back from a conversation did not return to the list")
         ensure((await headTitle(page)) === "Inbox", "Back from a conversation changed the place")

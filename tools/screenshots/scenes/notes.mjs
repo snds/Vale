@@ -1,5 +1,5 @@
 // Notes: the list, cards and map, a note and its menu, folders, import, sync and the quick note.
-import { area, button, dialogWidth, ensure, ensureMarks, formatBar, formLayer, formPrimary, goBack, groups, headSays, headTitle, leaveLayer, oneCurrent, pick, press, settingsButton, switcherLayer, toastGone } from "./helpers.mjs"
+import { backButton, area, button, dialogWidth, ensure, ensureMarks, formatBar, formLayer, formPrimary, goBack, groups, headSays, headTitle, leaveLayer, oneCurrent, pick, press, settingsButton, switcherLayer, toastGone } from "./helpers.mjs"
 import { conversation } from "./mail.mjs"
 
 /** The notes list: its sections of rows, or of cards (ADR-0105). */
@@ -479,7 +479,7 @@ export const scenes = [
       ensure(await checkbox(page, "Board games").isChecked(), "Board games did not check")
       // The note saves a moment after the last change.
       await page.waitForTimeout(800)
-      if (app.phone) await press(app, button(page, "Back"))
+      if (app.phone) await press(app, backButton(page))
       else await press(app, notesList(page).getByRole("button", { name: /Design review agenda/ }))
       await note(app, /Cabin packing list/)
       ensure(await checkbox(page, "Board games").isChecked(), "Board games was not checked when the note was opened again")
@@ -1175,10 +1175,10 @@ export const scenes = [
       const banner = page.locator('[data-slot="banner"]').filter({ hasText: "1 note links to “Icon axis ideas”." })
       await banner.waitFor({ timeout: 8000 })
       // The agenda still names the old title: a link to a note that is not there, in the label ink.
-      if (app.phone) await press(app, button(page, "Back"))
+      if (app.phone) await press(app, backButton(page))
       await note(app, /Design review agenda/)
       ensure(await noteText(page).locator("a.wikilink[data-missing]").filter({ hasText: "Icon axis ideas" }).count(), "the link to the old title is not marked as missing")
-      if (app.phone) await press(app, button(page, "Back"))
+      if (app.phone) await press(app, backButton(page))
       await note(app, /Icon axis notes/)
       await banner.waitFor()
       await page.evaluate(() => document.activeElement?.blur())
@@ -1202,7 +1202,7 @@ export const scenes = [
       await press(app, banner.getByRole("button", { name: "Update links" }))
       ensure(await toastSaying(page, "Updated links in 1 note").count(), "no toast says the links were updated")
       ensure(!(await banner.count()), "the banner stayed after Update links")
-      if (app.phone) await press(app, button(page, "Back"))
+      if (app.phone) await press(app, backButton(page))
       await note(app, /Design review agenda/)
       const link = noteText(page).locator("a.wikilink").filter({ hasText: "Icon axis notes" })
       ensure((await link.count()) === 1 && (await link.getAttribute("data-missing")) === null, "the agenda's link does not name the new title")

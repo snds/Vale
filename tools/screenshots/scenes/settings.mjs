@@ -1,5 +1,5 @@
 // Settings (ADR-0128, ADR-0133): a desktop's page beside its sections, a phone's cards, and every section the demo shows.
-import { area, button, ensure, ensureMarks, formatBar, formLayer, formPrimary, press, settingsButton, sidebar, toastGone } from "./helpers.mjs"
+import { area, backButton, button, ensure, ensureMarks, formatBar, formLayer, formPrimary, press, settingsButton, sidebar, toastGone } from "./helpers.mjs"
 import { calendarHours, calendarView } from "./calendar.mjs"
 
 /** The list of sections: a desktop's in the sidebar's place, or a phone's cards. */
@@ -17,7 +17,7 @@ export const settings = async (app, section) => {
 }
 
 /** The way back from a pushed section: a phone's top bar names where it goes. */
-const back = (app) => press(app, app.page.getByRole("button", { name: /^Back( to |$)/ }).first())
+const back = (app) => press(app, backButton(app.page).first())
 
 /** The open section: its page, headed by its name. */
 const sectionShows = async (page, name) => (await page.getByRole("region", { name, exact: true }).count()) > 0 && (await page.getByRole("heading", { name, exact: true, level: 1 }).first().isVisible())
