@@ -5,6 +5,7 @@
 - **Ticket:** SEA-245
 - **Builds on:** [ADR-0120](0120-unicron-2.md) (Unicron 2), [ADR-0117](0117-theme-and-calendar-event.md) (Vale's own theme), [ADR-0127](0127-search-dialog-and-new-message.md) (New message).
 - **Replaces parts of:** the approved canvas and every older decision where they draw "needs you" in amber. [ADR-0087](0087-forms-and-questions.md): form dialogs of 640 and 720.
+- **Changed by:** [ADR-0140](0140-unicron-3-2.md): the versions, and the rule for a form in a dialog is gone.
 - **Steps followed:** https://github.com/snds/unicron/blob/main/docs/11-migrating-to-3.0.md
 
 ## Decisions

@@ -121,7 +121,7 @@
   font-size: var(--type-ui-size);
   font-weight: inherit;
   &:hover {
-    background: var(--surface-hover);
+    background: var(--state-hover);
   }
   [data-capturing] > & {
     padding-inline: calc(var(--spacing) * 3);
