@@ -46,8 +46,7 @@ import { useSenderActions } from "./sender-actions"
 import { editFailed, markFailedSeen, useFailedSends, useOutboxItems } from "./outbox"
 import { OutboxList, OutboxMessage } from "./scheduled-list"
 import { SenderPanelSlot } from "./sender-profile"
-import { useTeamCount } from "../team/link-form"
-import { TeamHeadAction, TeamList, TeamThreadView } from "../team/team-view"
+import { TeamHeadAction, TeamList, TeamPanelSlot, TeamThreadView } from "../team/team-view"
 import { InboxChips, NewsletterBundle, ScreenerPointer } from "./splits"
 import { useMailChoices } from "./choices"
 import { useWaitingOnYou } from "./waiting-on-you"
@@ -150,7 +149,6 @@ export function MailView() {
   // An empty Inbox says when snoozed mail comes back (Mobile / 06), and a desktop lists it beside (Desktop / 04).
   const snoozed = useSnoozed(accountId)
   const inboxZero = tab === "inbox" && !category && !split
-  const teamCount = useTeamCount()
 
   // What the shell says about this screen (ADR-0083): the place, the newest
   // conversation for the phone's scrolled strip, and when mail last arrived.
@@ -159,8 +157,6 @@ export function MailView() {
     tab === "screener" ? `${formatListCount(waiting)} waiting` : null,
     // `OUTBOX · 03`: what waits to go (brief M7).
     tab === "scheduled" && outbox.items.length > 0 ? formatListCount(outbox.items.length) : null,
-    // `TEAM · 04`: the conversations shared, both ways (brief M9).
-    tab === "team" && teamCount !== null ? formatListCount(teamCount) : null,
     // Team is not per account: what is shared is listed whichever account it came to.
     tab === "team" ? null : account ? account.displayName : multiAccount && tab !== "screener" ? "All accounts" : null,
   ].filter((part): part is string => !!part)
@@ -389,7 +385,7 @@ export function MailView() {
           <SnoozedBeside accountId={accountId} now={now} selectedId={selectedId} onOpen={setSelected} />
         ) : undefined
       }
-      side={tab !== "team" && <SenderPanelSlot />}
+      side={tab === "team" ? teamOpen && <TeamPanelSlot key={teamOpen} id={teamOpen} /> : <SenderPanelSlot />}
       detail={
         tab === "team" ? (
           teamOpen && <TeamThreadView key={teamOpen} id={teamOpen} />

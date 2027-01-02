@@ -2,10 +2,12 @@ import { AppFrameBottomRow, AppFrameTopRow, Button, FloatButton, Icon, TabBar, T
 
 import { QuickCreateButton, type CreateHandlers } from "./quick-create"
 import { returnToRoot, useScreen } from "./screen"
+import { useUi } from "./ui-store"
 import { usePersonName } from "./person"
 import { useUpdateMark } from "./update-mark"
 import { useAccountStep } from "@/features/settings/account-step"
 import { initials } from "@/features/mail/format"
+import { openTeamLinkForm } from "@/features/team/link-form"
 import { useWaitingOnYou, waitingMark } from "@/features/mail/waiting-on-you"
 import type { Vertical, VerticalId } from "./verticals"
 
@@ -40,6 +42,7 @@ export function PhoneTopRow({ active, settingsOpen, searchOpen, onSettings, onCl
   const place = useScreen((s) => s.place)
   const pushed = useScreen((s) => s.pushed)
   const accountStep = useAccountStep((s) => s.step.kind)
+  const inTeam = useUi((s) => s.mailTab === "team") && active.id === "mail"
   if (frame.detailOpen || settingsOpen) {
     const back = frame.back?.onBack ?? (settingsOpen ? onCloseSettings : undefined)
     const words = settingsOpen ? (!frame.detailOpen ? active.label : accountStep === "list" ? "Settings" : "Accounts") : frame.detailOpen ? pushed?.back : undefined
@@ -81,7 +84,8 @@ export function PhoneTopRow({ active, settingsOpen, searchOpen, onSettings, onCl
       switcher={frame.head?.switcher}
       actions={
         <>
-          <QuickCreateButton section={active} onCreate={onCreate} handlers={handlers} />
+          {/* Team starts from a link someone sent, so its button opens one (ADR-0136). */}
+          {inTeam ? <FloatButton label="Open a link" icon="link" onClick={openTeamLinkForm} /> : <QuickCreateButton section={active} onCreate={onCreate} handlers={handlers} />}
           <FloatButton label="Settings" avatar={{ initials: initials({ name, email: name }) }} mark={mark} onClick={onSettings} />
         </>
       }

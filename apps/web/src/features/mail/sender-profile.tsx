@@ -1,7 +1,7 @@
 import { useRef } from "react"
 
 import { useUi } from "@/app/ui-store"
-import { AppFrameSidePanel, Button, Icon, IconButton, InitialTile, SectionHeader, Skeleton } from "@unicron/ui"
+import { AppFrameSidePanel, Button, Icon, IconButton, InitialTile, SectionHeader, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger, formatListCount } from "@unicron/ui"
 import { ColumnHead } from "@/components/column-head"
 import { isMember } from "@/core/client"
 import { useContactPhotos, useSenderProfile } from "@/core/queries"
@@ -12,6 +12,8 @@ import type { Address, MessageSummary, Occurrence } from "@/core/types"
 import { OccurrenceCard } from "@/features/calendar/occurrence-card"
 import { LinkedNotes } from "@/features/notes/linked-notes"
 
+import { ConversationTeamPanel } from "../team/team-panel"
+import { useConversationTeam } from "../team/use-conversation-team"
 import { displayName, initials } from "./format"
 import { MessageRow } from "./message-row"
 import { showSenderPanel, useSenderPanel } from "./sender-panel"
@@ -170,32 +172,63 @@ function LocalTime({ offset, seen, now }: { offset: number; seen: number | null;
 }
 
 /**
- * The sender panel's place beside the columns (DC5, brief 3.2; ADR-0123): a
- * third column, 320 wide and open until it is closed, where the conversation
- * keeps its least width beside it; otherwise, and on a phone, a sheet from
- * the side, opened by the toolbar or More › About.
+ * The panel beside the columns (DC5, brief 3.2; ADR-0123): a third column, 320 wide and open until it is
+ * closed, where the conversation keeps its least width beside it; otherwise, and on a phone, a sheet from
+ * the side, opened by the toolbar or More › About. Who sent it, and where the conversation has a team, a
+ * second side for the team (ADR-0136).
  * Mail puts it in MasterDetail's `side` slot.
  */
 export function SenderPanelSlot() {
-  const { from, threadId, open, onOpenThread } = useSenderPanel()
+  const { from, threadId, open, side, subject, onOpenThread } = useSenderPanel()
+  const team = useConversationTeam(threadId)
   const body = useRef<HTMLDivElement>(null)
-  if (!from || !threadId) return null
+  if (!threadId || (!from && !team.shown)) return null
   const setOpen = (next: boolean) => useSenderPanel.setState({ open: next })
+  const close = <IconButton icon="close" label="Close panel" shortcut="⌘." size="icon-sm" onClick={() => showSenderPanel(false)} />
+  const profile = from && (
+    <div ref={body} data-slot="sender-panel-body">
+      <SenderProfile
+        key={from.email}
+        from={from}
+        threadId={threadId}
+        onOpenThread={(t) => {
+          // A sheet gives way to the conversation it opens; a column stays beside it.
+          if (body.current?.closest('[role="dialog"]')) setOpen(false)
+          onOpenThread?.(t)
+        }}
+      />
+    </div>
+  )
+  const shown = team.shown ? (from ? side : "team") : "sender"
   return (
-    <AppFrameSidePanel open={open} onOpenChange={setOpen} minContent="detail" title={`About ${displayName(from)}`}>
-      <ColumnHead at="side" title={displayName(from)} actions={<IconButton icon="close" label="Close panel" shortcut="⌘." size="icon-sm" onClick={() => showSenderPanel(false)} />} />
-      <div ref={body} data-slot="sender-panel-body">
-        <SenderProfile
-          key={from.email}
-          from={from}
-          threadId={threadId}
-          onOpenThread={(t) => {
-            // A sheet gives way to the conversation it opens; a column stays beside it.
-            if (body.current?.closest('[role="dialog"]')) setOpen(false)
-            onOpenThread?.(t)
-          }}
-        />
-      </div>
+    <AppFrameSidePanel open={open} onOpenChange={setOpen} minContent="detail" title={shown === "team" ? "Team" : `About ${displayName(from!)}`}>
+      {team.shown ? (
+        <div data-slot="side-tabs">
+          <Tabs value={shown} onValueChange={(v) => useSenderPanel.setState({ side: v as "sender" | "team" })}>
+            {/* A column's header, and the first line of a sheet, which has its own title and close. */}
+            <header data-slot="column-head" data-at="side" data-tabs="" className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 ps-3 pe-3">
+              <TabsList aria-label="Beside the conversation">
+                {from && <TabsTrigger value="sender">{displayName(from).split(" ")[0]}</TabsTrigger>}
+                <TabsTrigger value="team">{team.count > 0 ? `Team ${formatListCount(team.count)}` : "Team"}</TabsTrigger>
+              </TabsList>
+              <span data-slot="side-close" className="ms-auto">
+                {close}
+              </span>
+            </header>
+            {from && <TabsContent value="sender">{profile}</TabsContent>}
+            <TabsContent value="team">
+              <div data-slot="team-panel">
+                <ConversationTeamPanel key={threadId} threadId={threadId} subject={subject} />
+              </div>
+            </TabsContent>
+          </Tabs>
+        </div>
+      ) : (
+        <>
+          <ColumnHead at="side" title={displayName(from!)} actions={close} />
+          {profile}
+        </>
+      )}
     </AppFrameSidePanel>
   )
 }

@@ -1,6 +1,6 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 
-import { Button, FileChip, IconButton } from "@unicron/ui"
+import { Icon, IconButton, Spinner, Switch } from "@unicron/ui"
 import { getCoreClient } from "@/core/client"
 import { useThread } from "@/core/queries"
 import { toBase64 } from "@/lib/base64"
@@ -22,19 +22,44 @@ function useOwnFiles(threadId: string | null) {
   return thread.flatMap((m) => m.attachments.filter((a) => !a.inline).map((a) => ({ a, m })))
 }
 
+/** One file: its name over its size, and what you can do with it at the end. */
+function FileLine({ name, sub, children }: { name: string; sub: string; children?: ReactNode }) {
+  return (
+    <li data-role="team-file" className="flex min-h-10 items-center gap-3">
+      <span className="flex w-6 shrink-0 justify-center text-muted-foreground">
+        <Icon name="document" size="sm" />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="fade-truncate type-ui text-foreground">{name}</span>
+        <span className="type-caption text-muted-foreground">{sub}</span>
+      </span>
+      {children}
+    </li>
+  )
+}
+
+function Files({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-2">
+      <h3 className="type-overline text-muted-foreground">{title}</h3>
+      {children}
+    </section>
+  )
+}
+
 /**
- * The owner's FILES (ADR-0061; brief M9): each of the conversation's attachments as a FileChip, with SHARE or
- * STOP SHARING. Nothing goes until it is chosen. Over 10 MB, the chip's critical state says why it can't.
+ * The owner's files (ADR-0061, ADR-0136): each of the conversation's attachments with a switch. Nothing
+ * goes until it is turned on. One over 10 MB has no switch, and says why.
  */
-export function OwnerFiles({ shareId, threadId, readOnly = false }: { shareId: string; threadId: string; readOnly?: boolean }) {
+export function OwnerFiles({ shareId, threadId }: { shareId: string; threadId: string }) {
   const all = useOwnFiles(threadId)
   const shared = useSharedFiles(shareId)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  if (all.length === 0) return <p className="type-body text-muted-foreground">This conversation has no attachments.</p>
+  if (all.length === 0) return null
   const share = async ({ a, m }: (typeof all)[number]) => {
     const files = teamSync()?.files(shareId)
-    if (!files) return setError("The relay can't be reached, so files can't be shared now.")
+    if (!files) return setError("Your server can't be reached, so files can't be shared now.")
     setError(null)
     setBusy(a.id)
     try {
@@ -47,31 +72,24 @@ export function OwnerFiles({ shareId, threadId, readOnly = false }: { shareId: s
     }
   }
   return (
-    <div className="flex flex-col gap-4">
-      <ul aria-label="Files" className="flex flex-wrap gap-2">
+    <Files title="Files the team can open">
+      <ul aria-label="Files" className="flex flex-col gap-2">
         {all.map(({ a, m }) => {
-          const on = shared.some((s) => s.id === a.id)
           const big = a.size > MAX_SHARED_FILE
           return (
-            <li key={a.id} data-role="team-file">
-              <FileChip
-                name={a.filename}
-                size={`${formatSize(a.size)} · ${on ? "Shared" : "Only you"}`}
-                busy={busy === a.id}
-                critical={big ? "Over 10 MB, too big to share" : undefined}
-                action={
-                  readOnly || big ? undefined : on ? (
-                    <Button variant="ghost" size="sm" onClick={() => teamSync()?.files(shareId)?.attachments.delete(a.id)}>
-                      Stop sharing
-                    </Button>
-                  ) : (
-                    <Button variant="ghost" size="sm" disabled={busy === a.id} onClick={() => void share({ a, m })} aria-label={`Share ${a.filename}`}>
-                      Share
-                    </Button>
-                  )
-                }
-              />
-            </li>
+            <FileLine key={a.id} name={a.filename} sub={big ? `${formatSize(a.size)}, over the 10 MB limit` : formatSize(a.size)}>
+              {busy === a.id ? (
+                <Spinner />
+              ) : (
+                !big && (
+                  <Switch
+                    aria-label={`Share ${a.filename}`}
+                    checked={shared.some((s) => s.id === a.id)}
+                    onCheckedChange={(on) => (on ? void share({ a, m }) : void teamSync()?.files(shareId)?.attachments.delete(a.id))}
+                  />
+                )
+              )}
+            </FileLine>
           )
         })}
       </ul>
@@ -80,15 +98,14 @@ export function OwnerFiles({ shareId, threadId, readOnly = false }: { shareId: s
           {error}
         </p>
       )}
-      <p className="type-caption text-muted-foreground">Attachments stay with you until you share them, up to 10 MB each.</p>
-    </div>
+    </Files>
   )
 }
 
-/** A teammate's FILES: what the owner shared, each with DOWNLOAD. */
+/** A teammate's files: what the owner shared, each with Download. None shared says nothing. */
 export function TeammateFiles({ shareId }: { shareId: string }) {
   const shared = useSharedFiles(shareId)
-  if (shared.length === 0) return <p className="type-body text-muted-foreground">No files shared yet.</p>
+  if (shared.length === 0) return null
   const save = (a: SharedAttachment) => {
     const url = URL.createObjectURL(attachmentBlob(a))
     const link = document.createElement("a")
@@ -98,12 +115,14 @@ export function TeammateFiles({ shareId }: { shareId: string }) {
     setTimeout(() => URL.revokeObjectURL(url), 10_000)
   }
   return (
-    <ul aria-label="Files" className="flex flex-wrap gap-2">
-      {shared.map((a) => (
-        <li key={a.id} data-role="team-file">
-          <FileChip name={a.name} size={formatSize(a.size)} onClick={() => save(a)} action={<IconButton icon="download" label={`Download ${a.name}`} size="icon-sm" onClick={() => save(a)} />} />
-        </li>
-      ))}
-    </ul>
+    <Files title="Files">
+      <ul aria-label="Files" className="flex flex-col gap-2">
+        {shared.map((a) => (
+          <FileLine key={a.id} name={a.name} sub={formatSize(a.size)}>
+            <IconButton icon="download" label={`Download ${a.name}`} size="icon-sm" onClick={() => save(a)} />
+          </FileLine>
+        ))}
+      </ul>
+    </Files>
   )
 }

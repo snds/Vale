@@ -1,73 +1,80 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 
 import { usePushedChrome } from "@/app/screen"
 import { useUi } from "@/app/ui-store"
 import {
+  AdaptiveDialog,
   AdaptiveMenu,
   AdaptiveMenuItem,
   AppFrameInset,
-  Badge,
+  AppFrameSidePanel,
   Banner,
   Button,
   EmptyState,
   FloatButton,
+  Icon,
+  IconButton,
   InitialTile,
   ListRow,
-  MetaItem,
-  MetaList,
   Skeleton,
   TextField,
   Toolbar,
   ToolbarButton,
+  ToolbarSeparator,
+  formatListCount,
   toast,
   useAppFrame,
 } from "@unicron/ui"
+import { ColumnHead } from "@/components/column-head"
 import { FormLayer, FormLayerForm } from "@/components/editor-frame"
 import { LoadState } from "@/components/load-state"
 import { getCoreClient } from "@/core/client"
-import { useMailPrefs, useTeamThreads, useThread } from "@/core/queries"
+import { useTeamThreads, useThread } from "@/core/queries"
 import type { TeamThread } from "@/core/types"
 import { useConfirm } from "@/lib/confirm"
 import { useFieldCheck } from "@/lib/field-check"
 import { longTime } from "@/lib/time"
 
-import { initials, replyDraft, replyTarget } from "../mail/format"
+import { initials } from "../mail/format"
 import { LoadingRows } from "../mail/lane-list"
 import { rowTime } from "../mail/row-time"
 import { RowTimeTip } from "../mail/row-time-tip"
+import { showSenderPanel, useSenderPanel } from "../mail/sender-panel"
 import { parseShareUrl } from "../notes/share-link"
-import { useShareHere } from "./here"
-import { HereTiles } from "./here-tiles"
 import { openTeamLinkForm, useLinkForm } from "./link-form"
+import { markTeamSeen, useTeamUnread } from "./seen"
 import { ShareThreadLayer } from "./share-thread-dialog"
 import type { TeamMessage } from "./team-doc"
-import { OwnerFiles, TeammateFiles } from "./team-files"
-import { TeamTabs } from "./team-panel"
+import { SharePanel } from "./team-panel"
 import { useTeamLive } from "./team-sync"
+import { TogetherReply, TogetherReplyLayer } from "./together-reply"
+import { useAnswerTogether } from "./use-answer-together"
 import { useOpenTeamLink } from "./use-open-team-link"
 import { useHereIn, useTeamDoc } from "./use-team-doc"
 
-const who = (t: TeamThread) => (t.role === "owner" ? "You shared" : `From ${t.from ?? "a teammate"}`)
+const who = (t: TeamThread) => [t.role === "owner" ? "You shared it" : `From ${t.from ?? "a teammate"}`, t.revoked && "sharing stopped"].filter(Boolean).join(" · ")
 
-/** The Team lane's head action (brief M9): a text button that opens the link form. */
+/** The list's head action (ADR-0136). A phone has it in the top row, where the create button stands elsewhere. */
 export function TeamHeadAction() {
+  if (useAppFrame().phone) return null
   return (
-    <Button variant="ghost" onClick={openTeamLinkForm}>
-      Open a link…
+    <Button variant="secondary" size="sm" onClick={openTeamLinkForm}>
+      Open a link
     </Button>
   )
 }
 
 /**
- * Mail → Team (ADR-0060, ADR-0097; brief M9): conversations you shared, and ones shared with you, as inline
- * List Rows: the title, "You shared" or "From {name}", STOPPED when the owner stopped, and when it last changed.
+ * Mail's Team (ADR-0060, ADR-0136): conversations you shared, and ones shared with you. Each row has its
+ * title, who shared it, whether sharing stopped, when its newest message came, and a dot when that is new.
  */
 export function TeamList() {
   const { data: list = [], isPending, error, refetch, isRefetching } = useTeamThreads()
   const open = useUi((s) => s.teamOpen)
   const setOpen = useUi((s) => s.setTeamOpen)
   const linkForm = useLinkForm((s) => s.open)
+  const unread = useTeamUnread()
   return (
     <>
       {isPending ? (
@@ -75,22 +82,22 @@ export function TeamList() {
       ) : (
         <LoadState place="Team" overline="Team" error={error} hasData={list.length > 0} onRetry={() => void refetch()} retrying={isRefetching}>
           {list.length === 0 ? (
-            <EmptyState overline="Team" title="Nothing shared." body="Share a conversation from its menu." actionLabel="Open a link…" onAction={openTeamLinkForm} />
+            <EmptyState title="Nothing shared yet" body="Share a conversation from its More menu, or open a link someone sent you." actionLabel="Open a link" onAction={openTeamLinkForm} />
           ) : (
             <ul aria-label="Team" className="flex flex-col">
               {list.map((t) => (
                 <ListRow
                   key={t.id}
                   render={<li />}
-                  layout="inline"
+                  layout="message"
                   selected={open === t.id}
+                  unread={unread(t)}
                   onClick={() => setOpen(t.id)}
-                  title={t.title || "(no subject)"}
-                  meta={who(t)}
-                  metaStyle="plain"
-                  badge={t.revoked ? <Badge>Stopped</Badge> : undefined}
+                  sender={t.title || "(no subject)"}
+                  preview={who(t)}
+                  previewLines={1}
                   // The newest message's time (Vale 43), as shared inboxes show it; when it changed before any message is saved.
-                  status={<RowTimeTip at={t.latest ?? t.updated}>{rowTime(t.latest ?? t.updated)}</RowTimeTip>}
+                  time={<RowTimeTip at={t.latest ?? t.updated}>{rowTime(t.latest ?? t.updated)}</RowTimeTip>}
                 />
               ))}
             </ul>
@@ -121,10 +128,37 @@ function Loading() {
 }
 
 /**
- * A shared conversation, open (brief M9): the MetaList (SHARED BY · STATE · HERE), the title, a Toolbar
- * (Sharing… for the owner; Leave, or Remove once stopped), then line tabs MESSAGES · COMMENTS · REPLY · FILES.
- * MESSAGES is read-only and there is no Composer here. On a phone it is a pushed screen whose More holds
- * the toolbar's actions.
+ * The Team panel beside the columns (ADR-0136): the same place, width, switch and shortcut as the sender
+ * panel on your own mail. A phone has the comments in a sheet of their own instead.
+ */
+export function TeamPanelSlot({ id }: { id: string }) {
+  const { data: list } = useTeamThreads()
+  const t = list?.find((x) => x.id === id)
+  const { doc, data } = useTeamDoc(id)
+  const open = useSenderPanel((s) => s.open)
+  const phone = useAppFrame().phone
+  const gone = useGoneFromMail(t)
+  if (!t || !doc || !data || phone) return null
+  return (
+    <AppFrameSidePanel open={open} onOpenChange={(next) => useSenderPanel.setState({ open: next })} minContent="detail" title="Team">
+      <ColumnHead at="side" title="Team" actions={<IconButton icon="close" label="Close panel" shortcut="⌘." size="icon-sm" onClick={() => showSenderPanel(false)} />} />
+      <div data-slot="team-panel">
+        <SharePanel share={t} doc={doc} comments={data.comments} readOnly={t.revoked || gone} />
+      </div>
+    </AppFrameSidePanel>
+  )
+}
+
+/** The owner's conversation is no longer in their own mail: it was deleted or moved away. */
+function useGoneFromMail(t: TeamThread | undefined) {
+  const own = useThread(t?.role === "owner" && t.threadId ? t.threadId : null)
+  return t?.role === "owner" && !!t.threadId && (own.isError || (own.isSuccess && own.data.length === 0))
+}
+
+/**
+ * A shared conversation, open (ADR-0136): its title, the messages, and the reply written together where
+ * the reply field stands on your own mail. Comments and files are in the panel beside it. On a phone it
+ * is a pushed screen with Comments and Reply together at its foot.
  */
 export function TeamThreadView({ id }: { id: string }) {
   const { data: list, isPending } = useTeamThreads()
@@ -132,19 +166,21 @@ export function TeamThreadView({ id }: { id: string }) {
   const { doc, data } = useTeamDoc(id)
   const live = useTeamLive((s) => !!s[id])
   useHereIn(id, live && !t?.revoked)
-  const here = useShareHere(t?.revoked ? null : id)
-  const { data: mailPrefs } = useMailPrefs()
-  const openComposer = useUi((s) => s.openComposer)
   const setOpen = useUi((s) => s.setTeamOpen)
   const phone = useAppFrame().phone
+  const panelOpen = useSenderPanel((s) => s.open)
   const confirm = useConfirm()
   const qc = useQueryClient()
   const [sharing, setSharing] = useState(false)
+  const [commenting, setCommenting] = useState(false)
+  const [replying, setReplying] = useState(false)
   const owner = t?.role === "owner"
-  // The owner's conversation in their own mail: gone if it was deleted or moved away (brief M9, States).
-  const own = useThread(owner && t?.threadId ? t.threadId : null)
-  const removedFromMail = owner && !!t?.threadId && (own.isError || (own.isSuccess && own.data.length === 0))
+  const gone = useGoneFromMail(t)
+  const answer = useAnswerTogether(t?.threadId ?? null)
   const subject = data?.subject || t?.title || "(no subject)"
+  useEffect(() => {
+    if (t) markTeamSeen(t)
+  }, [t])
 
   const remove = async () => {
     if (!t) return
@@ -154,11 +190,6 @@ export function TeamThreadView({ id }: { id: string }) {
     await qc.invalidateQueries({ queryKey: ["team"] })
     setOpen(null)
   }
-  const act = (work: () => Promise<void>, done: string) =>
-    void work().then(
-      () => toast(done),
-      (e: Error) => toast.error(e.message),
-    )
   // Leaving cannot be undone without a new invitation, so it asks first, focus on Cancel (Vale 43).
   const leave = async () => {
     if (await confirm.ask({ title: `Leave ${subject}?`, description: "You'll need a new link to see it again.", confirmLabel: "Leave", run: remove })) toast(`Left ${subject}`)
@@ -169,41 +200,60 @@ export function TeamThreadView({ id }: { id: string }) {
       if (await confirm.ask({ title: `Remove ${subject}?`, description: "The link stops working, and the comments and the reply go with it.", confirmLabel: "Remove", run: remove })) toast(`Removed ${subject}`)
       return
     }
-    act(remove, `Removed ${subject}`)
+    void remove().then(
+      () => toast(`Removed ${subject}`),
+      (e: Error) => toast.error(e.message),
+    )
   }
 
-  // A phone (brief M9): Back · More (Sharing…, Leave or Remove) in the top bar; no Composer in the bottom row.
-  const canShare = !!t && owner && !t.revoked && !!t.threadId && !removedFromMail
+  const canShare = !!t && owner && !t.revoked && !!t.threadId && !gone
   const leaves = !!t && !owner && !t.revoked
+  const readOnly = !t || t.revoked || gone
+  const removable = !!t && readOnly
+  const comments = data?.comments.length ?? 0
   const chrome = useMemo(
     () =>
       phone && t
         ? {
+            back: "Team",
             actions: (
               <AdaptiveMenu title="More" trigger={<FloatButton label="More" icon="overflow-menu--horizontal" size="l" />}>
                 {canShare && (
-                  <AdaptiveMenuItem icon="user--follow" onSelect={() => setSharing(true)}>
-                    Sharing…
+                  <AdaptiveMenuItem icon="link" onSelect={() => setSharing(true)}>
+                    Sharing
                   </AdaptiveMenuItem>
                 )}
-                {leaves ? (
+                {leaves && (
                   <AdaptiveMenuItem icon="logout" onSelect={() => void leave()}>
                     Leave
                   </AdaptiveMenuItem>
-                ) : (
-                  (t.revoked || removedFromMail) && (
-                    <AdaptiveMenuItem icon="trash-can" variant="destructive" onSelect={() => void removeIt()}>
-                      Remove
-                    </AdaptiveMenuItem>
-                  )
+                )}
+                {removable && (
+                  <AdaptiveMenuItem icon="trash-can" variant="destructive" onSelect={() => void removeIt()}>
+                    Remove
+                  </AdaptiveMenuItem>
                 )}
               </AdaptiveMenu>
+            ),
+            fill: (
+              <div data-slot="team-foot">
+                <Button variant="secondary" size="lg" aria-label={`Comments, ${comments}`} onClick={() => setCommenting(true)}>
+                  <Icon name="chat" data-icon="inline-start" />
+                  Comments {comments > 0 && formatListCount(comments)}
+                </Button>
+                {!readOnly && (
+                  <Button size="lg" onClick={() => setReplying(true)}>
+                    <Icon name="edit" data-icon="inline-start" />
+                    Reply together
+                  </Button>
+                )}
+              </div>
             ),
           }
         : null,
     // The chrome is drawn again whenever what it offers changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [phone, t?.id, t?.revoked, canShare, leaves, removedFromMail, subject],
+    [phone, t?.id, t?.revoked, canShare, leaves, removable, readOnly, comments, subject],
   )
   usePushedChrome(chrome)
 
@@ -211,53 +261,48 @@ export function TeamThreadView({ id }: { id: string }) {
     if (isPending) return <Loading />
     return (
       <AppFrameInset>
-        <EmptyState size="sm" overline="Team" title="That shared conversation is gone." />
+        <EmptyState size="sm" title="That shared conversation is gone" />
       </AppFrameInset>
     )
   }
   if (!doc || !data) return <Loading />
 
-  // The owner's reply goes on their real conversation, quoted as their mail settings say.
-  const answerWith = async (html: string) => {
-    const thread = t.threadId ? await getCoreClient().then((c) => c.getThread(t.threadId!)).catch(() => []) : []
-    const target = replyTarget(thread)
-    if (!target) return void toast.error("That conversation isn't in your mail any more")
-    openComposer(replyDraft(target, { quote: mailPrefs?.quote ?? true, replyBelow: mailPrefs?.replyBelow ?? false, openingHtml: html }))
-  }
-  const state = t.revoked ? <Badge>Stopped</Badge> : live ? <Badge tone="live">Live</Badge> : <Badge>Connecting</Badge>
-  const readOnly = t.revoked || removedFromMail
+  const from = data.from || t.from
+  const first = (from ?? "The person who shared it").split(" ")[0]
+  const reply = { doc, from, onUseReply: owner ? (html: string) => void answer(html) : undefined }
+  const facts = [
+    `${formatListCount(data.messages.length)} ${data.messages.length === 1 ? "message" : "messages"}`,
+    owner ? "you shared it" : `${t.revoked ? "from" : "shared by"} ${from ?? "a teammate"}`,
+    // Working is not said; not reaching the server is.
+    !readOnly && !live && "connecting",
+  ].filter(Boolean)
 
   return (
-    <div className={phone ? "flex flex-1 flex-col px-4 pb-8" : "flex flex-1 flex-col pb-8"}>
-      <article aria-label={subject} className="flex flex-col gap-6">
-        <div className="flex items-start justify-between gap-6">
-          <MetaList>
-            <MetaItem label="Shared by">{owner ? "You" : (t.from ?? "A teammate")}</MetaItem>
-            <MetaItem label="State">{state}</MetaItem>
-            {here.length > 0 && (
-              <MetaItem label="Here">
-                <HereTiles names={here} />
-              </MetaItem>
+    <div className="flex flex-1 flex-col">
+      <ColumnHead
+        at="detail"
+        actions={
+          <Toolbar aria-label="Shared conversation">
+            {canShare && <ToolbarButton icon="link" label="Sharing" onClick={() => setSharing(true)} />}
+            {leaves && <ToolbarButton icon="logout" label="Leave" onClick={() => void leave()} />}
+            {removable && !gone && (
+              <Button variant="secondary" size="sm" onClick={() => void removeIt()}>
+                Remove
+              </Button>
             )}
-          </MetaList>
-          {/* Once the owner's mail no longer has it, the banner below holds REMOVE: one control for one job. */}
-          {!phone && (canShare || leaves || t.revoked) && (
-            <Toolbar aria-label="Shared conversation">
-              {canShare && <ToolbarButton label="Sharing…" onClick={() => setSharing(true)} />}
-              {leaves ? <ToolbarButton label="Leave" onClick={() => void leave()} /> : t.revoked && <ToolbarButton label="Remove" onClick={() => void removeIt()} />}
-            </Toolbar>
-          )}
-        </div>
-
-        <h2 className="type-title break-words text-foreground">{subject}</h2>
-
-        {/* States (brief M9): stopped for a guest, everything read-only; the owner's mail no longer has it. */}
-        {t.revoked && !owner && <Banner tone="info" size="compact" title="The owner stopped sharing." body="What you had stays here as your copy. Only you can see it." />}
-        {removedFromMail && (
+            <ToolbarSeparator />
+            <ToolbarButton icon="open-panel--right" label="Team panel" shortcut="⌘." aria-pressed={panelOpen} onClick={() => showSenderPanel(!panelOpen)} />
+          </Toolbar>
+        }
+      />
+      <article aria-label={subject} data-slot="team-thread" className={phone ? "flex flex-1 flex-col gap-6 px-4" : "flex w-full max-w-190 flex-1 flex-col gap-4 px-8 pt-1 pb-5"}>
+        {/* Stopped for a guest, everything is read-only; the owner's mail may no longer have it. */}
+        {t.revoked && !owner && <Banner tone="info" size="compact" body={`${first} stopped sharing this. What you had stays here, and only you can see it.`} />}
+        {gone && (
           <Banner
             tone="info"
             size="compact"
-            title="That conversation isn't in your mail any more."
+            body="That conversation isn't in your mail any more."
             action={
               <Button variant="secondary" size="sm" onClick={() => void removeIt()}>
                 Remove
@@ -265,36 +310,49 @@ export function TeamThreadView({ id }: { id: string }) {
             }
           />
         )}
-
-        <TeamTabs
-          doc={doc}
-          comments={data.comments}
-          owner={owner}
-          from={data.from || t.from}
-          readOnly={readOnly}
-          onUseReply={owner ? (html) => void answerWith(html) : undefined}
-          messages={<SharedMessages messages={data.messages} live={live} />}
-          files={t.revoked ? <p className="type-body text-muted-foreground">Files stopped with the share.</p> : owner && t.threadId ? <OwnerFiles shareId={t.id} threadId={t.threadId} readOnly={removedFromMail} /> : <TeammateFiles shareId={t.id} />}
-        />
+        <div className="flex flex-col gap-1">
+          <h2 className="type-title break-words text-foreground">{subject}</h2>
+          <p data-slot="conversation-facts" className="type-caption text-muted-foreground">
+            {facts.join(" · ")}
+          </p>
+        </div>
+        <SharedMessages messages={data.messages} live={live} />
+        {!phone && !readOnly && (
+          <div className="sticky bottom-0 mt-auto bg-background pt-2">
+            <TogetherReply {...reply} />
+          </div>
+        )}
       </article>
 
+      {phone && (
+        <AdaptiveDialog open={commenting} onOpenChange={setCommenting} title="Comments" height="full">
+          <div data-slot="team-panel">
+            <SharePanel share={t} doc={doc} comments={data.comments} readOnly={readOnly} />
+          </div>
+        </AdaptiveDialog>
+      )}
+      {phone && !readOnly && <TogetherReplyLayer {...reply} subject={subject} open={replying} onOpenChange={setReplying} />}
       {canShare && t.threadId && <ShareThreadLayer threadId={t.threadId} subject={subject} open={sharing} onOpenChange={setSharing} />}
       {confirm.question()}
     </div>
   )
 }
 
-/** MESSAGES (brief M9): the shared copy, oldest first, each message open, read-only. Rules and space, no cards. */
+/** The shared copy, oldest first, each message open and read-only. */
 function SharedMessages({ messages, live }: { messages: TeamMessage[]; live: boolean }) {
-  if (messages.length === 0) return <p className="type-body text-muted-foreground">{live ? "No messages yet." : "The messages arrive once the owner's relay can be reached."}</p>
+  if (messages.length === 0) return <p className="type-body text-muted-foreground">{live ? "No messages yet." : "The messages arrive once the owner's server can be reached."}</p>
   return (
-    <ol aria-label="Messages" className="flex flex-col rule-b">
+    <ol aria-label="Messages" className="flex flex-col">
       {messages.map((m) => (
-        <li key={m.id} aria-label={`Message from ${m.from}`} className="flex flex-col gap-4 rule-t pt-4 pb-6" data-role="team-message">
+        <li key={m.id} aria-label={`Message from ${m.from}`} className="flex flex-col gap-3 rule-b pt-4 pb-5 first:pt-0" data-role="team-message">
           <div className="flex min-h-8 items-center gap-3">
-            <InitialTile size="s" initials={initials({ name: m.from, email: m.email })} />
-            <span className="min-w-0 flex-1 fade-truncate type-ui-emphasis text-foreground">{m.from}</span>
-            <span className="shrink-0 type-meta text-muted-foreground">{longTime(m.date)}</span>
+            <span className="size-8 shrink-0">
+              <InitialTile size="fill" initials={initials({ name: m.from, email: m.email })} />
+            </span>
+            <span className="flex min-w-0 flex-col">
+              <span className="fade-truncate type-ui-emphasis text-foreground">{m.from}</span>
+              <span className="type-caption text-muted-foreground">{longTime(m.date)}</span>
+            </span>
           </div>
           <p className="max-w-(--c-app-frame-reading) type-body break-words whitespace-pre-wrap text-foreground">{m.text || "(no text)"}</p>
         </li>
@@ -303,7 +361,7 @@ function SharedMessages({ messages, live }: { messages: TeamMessage[]; live: boo
   )
 }
 
-/** OPEN A LINK… (brief M9): a form with LINK and the primary OPEN. */
+/** Open a shared conversation (ADR-0136): one field for the link a teammate sent. */
 export function OpenTeamLinkLayer({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <FormLayer open={open} onClose={() => onOpenChange(false)}>
@@ -317,12 +375,12 @@ function OpenTeamLinkForm({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false)
   const link = parseShareUrl(text)
   const openLink = useOpenTeamLink()
-  const wrong = !!text.trim() && (!link || link.kind !== "thread")
-  const ok = link?.kind === "thread"
-  const fields = useFieldCheck({ link: !text.trim() && "Paste the link first." })
+  const fields = useFieldCheck({
+    link: !text.trim() ? "Paste the link first." : link?.kind === "note" ? "That's a shared note. Open it in Notes, with Open a shared note." : link?.kind !== "thread" && "That isn't a shared conversation. Check you copied the whole link.",
+  })
   return (
     <FormLayerForm
-      overline="Team"
+      overline="Open a shared conversation"
       title="Open a shared conversation"
       primary={{ label: "Open", icon: "link", loading: busy }}
       onSubmit={() => {
@@ -338,8 +396,8 @@ function OpenTeamLinkForm({ onDone }: { onDone: () => void }) {
         placeholder="https://…/share#…"
         value={text}
         onChange={(e) => setText(e.target.value)}
-        error={wrong ? (link?.kind === "note" ? "That's a shared note. Open it in Notes, with Open a shared note…" : "That isn't a shared-conversation link. It looks like https://…/share#…") : fields.error("link")}
-        helper={ok ? `${link.title || "A conversation"}${link.from ? ` · from ${link.from}` : ""}` : "Paste the link a teammate sent you."}
+        error={fields.error("link")}
+        helper={link?.kind === "thread" ? `${link.title || "A conversation"}${link.from ? ` from ${link.from}` : ""}` : undefined}
       />
     </FormLayerForm>
   )

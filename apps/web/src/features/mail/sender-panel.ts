@@ -19,12 +19,21 @@ interface SenderPanelState {
   threadId: string | null
   onOpenThread?: (row: MessageSummary) => void
   open: boolean
+  /** A conversation with a team has a second side: the one picked last, for as long as the app is open. The team's leads. */
+  side: "sender" | "team"
+  /** What the open conversation is called, for the link it is shared by. */
+  subject: string
 }
-export const useSenderPanel = create<SenderPanelState>(() => ({ from: null, threadId: null, open: chosen() }))
+export const useSenderPanel = create<SenderPanelState>(() => ({ from: null, threadId: null, open: chosen(), side: "team", subject: "" }))
 
 /** The open conversation tells the panel whom it is about; where there is room it stands open beside the message. */
-export const setSenderPanel = (from: Address | null, threadId: string | null, onOpenThread?: (row: MessageSummary) => void) =>
-  useSenderPanel.setState({ from, threadId, onOpenThread })
+export const setSenderPanel = (from: Address | null, threadId: string | null, subject = "", onOpenThread?: (row: MessageSummary) => void) =>
+  useSenderPanel.setState({ from, threadId, subject, onOpenThread })
+/** Shows one side of the panel: who sent it, or the team's. */
+export const showSide = (side: "sender" | "team") => {
+  useSenderPanel.setState({ side })
+  showSenderPanel(true)
+}
 /** Shows or hides the panel, as someone asked: the choice is kept. The frame's own closing for want of room is not one. */
 export const showSenderPanel = (open: boolean) => {
   useSenderPanel.setState({ open })
