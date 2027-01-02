@@ -1,0 +1,165 @@
+/*
+ * Team (ADR-0136): the panel beside a shared conversation, the reply written together, and the link it is
+ * shared by. What only Team adds to Vale's layer (see shell.css for the rules). Unlayered, so it wins
+ * over the utilities on the unicron parts it holds.
+ */
+/* The panel fills its column, so the comment field stands at its foot and the rest scrolls behind it. */
+[data-slot="app-frame-side-panel"]:has([data-slot="team-panel"]) {
+  display: flex;
+  flex-direction: column;
+}
+[data-slot="team-panel"],
+[data-slot="side-tabs"],
+[data-slot="side-tabs"] > [data-slot="tabs"],
+[data-slot="side-tabs"] [data-slot="tabs-content"]:has(> [data-slot="team-panel"]) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+[data-slot="team-panel-body"] {
+  padding: calc(var(--spacing) * 2) calc(var(--spacing) * 5) calc(var(--spacing) * 6);
+}
+/* Nobody else here: the polite status stays for a screen reader, and takes no room. */
+[data-role="people-here"]:empty {
+  position: absolute;
+}
+[data-slot="team-panel-foot"] {
+  position: sticky;
+  bottom: 0;
+  padding: calc(var(--spacing) * 3) calc(var(--spacing) * 4);
+  border-top: 1px solid var(--line-rule);
+  background: var(--surface-raised);
+}
+[data-slot="comment-field"] {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 2);
+}
+[data-slot="comment-field"] > p {
+  padding-inline-start: calc(var(--spacing) * 1);
+}
+[data-slot="comment-box"] [data-slot="icon-button"],
+[data-slot="comment-box"] button {
+  border-radius: 9999px;
+}
+
+/* In a sheet, which has its own inset, title and close: the panel takes the sheet's height, and its foot the bottom edge. */
+[data-slot="sheet-body"]:has([data-slot="team-panel"]) {
+  padding-bottom: 0;
+  mask-image: none;
+}
+[data-slot="sheet-body"] > [data-slot="app-frame-side-panel"]:has([data-slot="team-panel"]) {
+  flex: 1 0 auto;
+}
+[role="dialog"] [data-slot="team-panel-body"] {
+  padding-inline: 0;
+}
+[role="dialog"] [data-slot="team-panel-foot"] {
+  margin-inline: calc(var(--spacing) * -4);
+  background: var(--surface-raised);
+}
+[role="dialog"] [data-slot="column-head"][data-tabs] {
+  padding-inline: 0;
+  background: transparent;
+}
+[role="dialog"] [data-slot="side-close"] {
+  display: none;
+}
+
+[data-slot="who-answers"] > button {
+  width: 100%;
+}
+
+/* One boxed line: how it is shared, or its link, with what you can do at the end. */
+[data-slot="team-link"],
+[data-slot="share-link"],
+[data-slot="share-note"] {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 3);
+  min-height: calc(var(--spacing) * 11);
+  padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 3);
+  border: 1px solid var(--line-rule);
+  border-radius: var(--radius-control);
+}
+[data-slot="share-link"] {
+  padding-inline-end: calc(var(--spacing) * 1.5);
+}
+[data-slot="share-note"] {
+  align-items: flex-start;
+  padding-block: calc(var(--spacing) * 2.5);
+}
+[data-slot="share-note"] > svg {
+  margin-top: calc(var(--spacing) * 0.5);
+}
+/* Stop at the start, away from the way on. A phone stacks them, full width. */
+[data-slot="share-foot"] {
+  display: flex;
+  flex: 1;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  gap: calc(var(--spacing) * 3);
+}
+[data-slot="sheet-content"] [data-slot="share-foot"] {
+  flex-direction: column;
+}
+[data-slot="sheet-content"] [data-slot="share-foot"] > * {
+  width: 100%;
+}
+
+/* The reply written together: one box, as the reply field on your own mail is. */
+[data-slot="together-reply"] {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  padding-top: calc(var(--spacing) * 3);
+  background: var(--surface-ground);
+}
+[data-slot="together-reply"]:focus-within {
+  border-color: var(--line-focus);
+}
+[data-slot="together-reply"] > p {
+  padding-inline: calc(var(--spacing) * 4);
+}
+/* The box is the group's, so the field inside draws none. */
+[data-slot="together-reply"] [data-slot="rich-editor"] > div {
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: transparent;
+  &::after,
+  &::before {
+    content: none;
+  }
+}
+[data-slot="together-reply"] .composer-body {
+  min-height: calc(var(--spacing) * 16);
+  max-height: calc(var(--spacing) * 60);
+  padding-block: calc(var(--spacing) * 1.5);
+}
+[data-slot="together-foot"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 calc(var(--spacing) * 2);
+  padding: calc(var(--spacing) * 1) calc(var(--spacing) * 3) calc(var(--spacing) * 2) calc(var(--spacing) * 1);
+}
+[data-slot="together-foot"] .format-bar {
+  border-top: 0;
+  background: transparent;
+}
+
+/* A phone's foot: the comments, and the one primary. */
+[data-slot="team-foot"] {
+  display: flex;
+  flex: 1;
+  gap: calc(var(--spacing) * 2);
+}
+[data-slot="team-foot"] > * {
+  flex: 1;
+  border-radius: 9999px;
+}

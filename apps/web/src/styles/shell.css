@@ -112,7 +112,7 @@
   background: var(--surface-raised);
 }
 /* As a sheet the panel has its own title and close. */
-[role="dialog"] [data-slot="column-head"][data-at="side"] {
+[role="dialog"] [data-slot="column-head"][data-at="side"]:not([data-tabs]) {
   display: none;
 }
 [data-slot="app-frame-side-panel"] :is([data-slot="sender-panel-body"], [data-slot="event-panel-body"]) {

@@ -63,8 +63,23 @@ const needsYou = (page) => page.locator('[data-slot="needs-you"]:visible')
 const toastSaying = (page, words) => page.locator("[data-sonner-toast]").filter({ hasText: words })
 /** The share form (brief M9), in the form layer. */
 const shareForm = (page) => page.getByRole("dialog", { name: /Share with teammates/ })
-/** The open shared conversation in the Team lane. */
-const teamView = (page) => page.locator("article").filter({ has: page.getByRole("tablist", { name: "Team" }) }).first()
+/** The open shared conversation in Team. */
+const teamView = (page) => reader(page).locator('[data-slot="team-thread"]')
+/**
+ * The team's side (ADR-0136): in Team, its panel, or a phone's Comments; on a conversation of your own, the
+ * panel's second tab. Open already where there is room for it, else by its button.
+ */
+const teamPanel = async (app, own = false) => {
+  const { page } = app
+  const name = !own && app.phone ? "Comments" : "Team"
+  const panel = page.getByRole(app.size === "desktop" ? "complementary" : "dialog", { name, exact: true })
+  if (!(await panel.count())) {
+    const opener = own ? (app.phone ? /^Team, / : "Side panel") : app.phone ? /^Comments, / : "Team panel"
+    await press(app, page.getByRole("button", { name: opener }).first())
+    await panel.waitFor()
+  }
+  return panel
+}
 /** Scrolls a part of the open conversation to the top of its column, with no focus ring and no hover left in the picture. */
 const toTop = async (app, locator) => {
   await locator.evaluate((el) => el.scrollIntoView({ block: "start" }))
@@ -912,18 +927,18 @@ export const scenes = [
     },
   },
   {
-    // Share with teammates with no notes relay (brief M9): the form says sharing goes through it, with OPEN SYNC.
+    // Share with teammates with no server for it yet (ADR-0136): it says what it needs, with Open Settings.
     name: "mail-share",
     run: async (app) => {
       await conversation(app, /Token audit/)
       await moreItem(app, "Share with teammates…")
       const form = shareForm(app.page)
-      ensure(/Sharing goes through your notes relay, the same one that syncs your notes\./.test(await form.innerText()), "the form does not say sharing needs a notes relay")
-      ensure(await form.getByRole("button", { name: "Open sync", exact: true }).isVisible(), "the form has no Open sync")
+      ensure(/Sharing goes through the server that syncs your notes\./.test(await form.innerText()), "the form does not say sharing needs a server")
+      ensure(await form.getByRole("button", { name: "Open Settings", exact: true }).isVisible(), "the form has no Open Settings")
     },
   },
   {
-    // With a relay and not shared yet: what a link gives, the two captions, and CREATE LINK as the one primary.
+    // Not shared yet: what a link gives, what goes with it, and Create link as the one primary.
     name: "mail-share-create",
     scenario: "team-shared",
     run: async (app) => {
@@ -931,13 +946,13 @@ export const scenes = [
       await moreItem(app, "Share with teammates…")
       const form = shareForm(app.page)
       const words = await form.innerText()
-      ensure(/People with the link read it, comment, and help write the reply\. Only you send it\./.test(words), "the form does not say what the link gives")
-      ensure(/Teammates get the text, not attachments or images\./.test(words) && /Your relay can read it, as it can read your notes\./.test(words), "the form is missing a caption")
+      ensure(/Anyone with the link can read .*, comment, and help write the reply\. Only you send it\./.test(words), "the form does not say what the link gives")
+      ensure(/They get the text\. You choose which files to share from the Team panel\. Your server can read it, as it can read your notes\./.test(words), "the form does not say what goes with the link")
       ensure(await form.getByRole("button", { name: "Create link", exact: true }).isVisible(), "the form has no Create link")
     },
   },
   {
-    // Shared (brief M9): LINK cut in the middle with COPY LINK, EMAIL IT, and STOP SHARING, which asks first with focus on Cancel.
+    // Shared (ADR-0136): the link with Copy link, Email the link, and Stop sharing, which asks first with focus on Cancel.
     name: "mail-share-link",
     scenario: "team-shared",
     sean: { kind: "undrawn", area: "mail", screen: "share-form" },
@@ -946,8 +961,8 @@ export const scenes = [
       await conversation(app, /Token audit/)
       await moreItem(app, "Shared with teammates…")
       const form = shareForm(page)
-      ensure(await form.getByRole("group", { name: "Link", exact: true }).isVisible(), "the shared form has no LINK row")
-      ensure(await form.getByRole("button", { name: "Email it", exact: true }).isVisible(), "the shared form has no Email it")
+      ensure(await form.getByRole("group", { name: "Link", exact: true }).getByRole("button", { name: "Copy link", exact: true }).isVisible(), "the shared form has no link to copy")
+      ensure(await form.getByRole("button", { name: "Email the link", exact: true }).isVisible(), "the shared form has no Email the link")
       await press(app, form.getByRole("button", { name: "Stop sharing", exact: true }))
       const ask = page.getByRole("alertdialog", { name: "Stop sharing?" }).or(page.getByRole("dialog", { name: "Stop sharing?" }))
       ensure(await ask.isVisible(), "Stop sharing did not ask")
@@ -2274,77 +2289,98 @@ export const scenes = [
     },
   },
   {
-    // The Team lane (brief M9): TEAM // 003, the head's OPEN A LINK…, and inline rows: the title, who shared it, STOPPED, the time.
+    // Team (ADR-0136): the title, who shared it, whether sharing stopped, the time, and a dot on what is new to you.
     name: "mail-team",
     scenario: "team-shared",
-    sean: { kind: "undrawn", area: "mail", screen: "team-lane" },
+    sean: { kind: "drawn", area: "mail", screen: "team-lane" },
     run: (app) => lane(app, "Team"),
     assert: async (app) => {
       const { page } = app
       const rows = page.getByRole("list", { name: "Team" }).getByRole("listitem")
-      ensure((await rows.count()) === 3, `the Team lane lists ${await rows.count()} conversations, not 3`)
-      ensure(/You shared/.test(await rows.filter({ hasText: "Token audit" }).innerText()), "your own share does not say You shared")
+      ensure((await rows.count()) === 3, `Team lists ${await rows.count()} conversations, not 3`)
+      ensure(/You shared it/.test(await rows.filter({ hasText: "Token audit" }).innerText()), "your own share does not say You shared it")
       ensure(/From Noor Haddad/.test(await rows.filter({ hasText: "Supplier contract" }).innerText()), "a teammate's share does not say who it is from")
-      ensure(/stopped/i.test(await rows.filter({ hasText: "Venue shortlist" }).innerText()), "the stopped share has no STOPPED")
-      ensure((await headSays(page)) === "Team · 3", "the head does not say Team · 3")
+      ensure(/From Oskar Lind · sharing stopped/.test(await rows.filter({ hasText: "Venue shortlist" }).innerText()), "the stopped share does not say so")
+      ensure(await page.getByRole("button", { name: "Open a link", exact: true }).first().isVisible(), "there is no Open a link")
     },
   },
   {
-    // Nothing shared yet (brief 5.2): TEAM // 00 with OPEN A LINK….
+    // Nothing shared yet, and the two ways to start.
     name: "team-empty",
+    sean: { kind: "drawn", area: "mail", screen: "team-empty" },
     run: (app) => lane(app, "Team"),
     assert: async (app) => {
       const empty = app.page.locator('[data-slot="empty"]:visible').first()
-      ensure(/Nothing shared\./.test(await empty.innerText()), "the empty lane does not say Nothing shared.")
-      ensure(await empty.getByRole("button", { name: "Open a link…", exact: true }).isVisible(), "the empty lane has no Open a link…")
+      ensure(/Nothing shared yet/.test(await empty.innerText()), "the empty list does not say Nothing shared yet")
+      ensure(await empty.getByRole("button", { name: "Open a link", exact: true }).isVisible(), "the empty list has no Open a link")
     },
   },
   {
-    // OPEN A LINK… is a form: LINK and the primary OPEN. A note's link says where it opens instead.
+    // Open a link: one field. Pressed empty, or with something else in it, the field says so.
     name: "mail-team-open-link",
+    sean: { kind: "drawn", area: "mail", screen: "team-open-link" },
     run: async (app) => {
       const { page } = app
       await lane(app, "Team")
-      await press(app, page.getByRole("button", { name: "Open a link…" }).first())
+      await press(app, page.getByRole("button", { name: "Open a link", exact: true }).first())
       const form = page.getByRole("dialog", { name: /Open a shared conversation/ })
-      ensure(await form.getByRole("textbox", { name: "Link" }).isVisible(), "the form has no LINK field")
-      await ensureMarks(app, form, formPrimary(form, "Open"), form.getByRole("textbox", { name: "Link" }), "Paste the link first.")
+      const link = form.getByRole("textbox", { name: "Link" })
+      await ensureMarks(app, form, formPrimary(form, "Open"), link, "Paste the link first.")
+      await link.fill("https://vale.example/hello")
+      await press(app, formPrimary(form, "Open"))
+      ensure(/That isn't a shared conversation\. Check you copied the whole link\./.test(await form.innerText()), "a link to something else is not refused")
     },
   },
   {
-    // A teammate's shared conversation (brief M9): SHARED BY · STATE, the title, LEAVE, and the four line tabs. MESSAGES is
-    // read-only; COMMENTS adds one through a plain field and its secondary button. No Composer anywhere on the screen.
+    // A teammate's shared conversation (ADR-0136): its facts, Leave, the messages, the reply written together at the foot,
+    // and the comments beside it. A comment is added with its own button, and nothing here sends mail.
     name: "team-shared",
     scenario: "team-shared",
-    sean: { kind: "undrawn", area: "mail", screen: "team-shared" },
+    sean: { kind: "drawn", area: "mail", screen: "team-shared" },
     run: async (app) => {
       const { page } = app
       await openTeam(app, "Supplier contract renewal")
       const view = teamView(page)
-      for (const label of ["Shared by", "State"]) ensure(await view.getByText(label, { exact: true }).first().isVisible(), `the MetaList has no ${label}`)
-      ensure(/Noor Haddad/.test(await view.innerText()), "SHARED BY does not name Noor Haddad")
-      const tabs = view.getByRole("tablist", { name: "Team" })
-      const names = (await tabs.getByRole("tab").allInnerTexts()).map((t) => t.trim().toUpperCase())
-      ensure(names.join(" ").toUpperCase() === "MESSAGES COMMENTS 1 REPLY FILES", `the tabs read ${names.join(", ")}`)
-      ensure((await view.locator('[data-role="team-message"]').count()) === 2, "MESSAGES does not show the two shared messages")
-      ensure(!(await page.locator('[data-slot="composer"]:visible').count()), "a shared conversation has a Composer")
-      await press(app, tabs.getByRole("tab", { name: /^Comments/ }))
-      await ensureMarks(app, view, view.getByRole("button", { name: "Add comment", exact: true }), view.getByRole("textbox", { name: "Comment" }), "Write something first.")
-      await view.getByRole("textbox", { name: "Comment" }).fill("Asked for the minimum order. I'll share their answer here.")
-      await press(app, view.getByRole("button", { name: "Add comment", exact: true }))
-      ensure((await view.locator('[data-role="team-comment"]').count()) === 2, "ADD COMMENT did not add the comment")
-      ensure(/Comments stay with the team\./.test(await view.innerText()), "COMMENTS has no caption")
+      ensure(/2 messages · shared by Noor Haddad/.test(await view.innerText()), "it does not say how many messages and who shared it")
+      ensure((await view.locator('[data-role="team-message"]').count()) === 2, "it does not show the two shared messages")
+      ensure(!(await page.locator('[data-slot="composer"]:visible').count()), "a shared conversation has a field that sends mail")
+      if (app.phone) {
+        await press(app, page.getByRole("button", { name: "Reply together", exact: true }))
+        const form = page.getByRole("dialog", { name: /Reply together/ })
+        ensure(/minimum order for each option/.test(await form.getByRole("textbox", { name: "Reply, written together" }).innerText()), "Reply together does not show the team's reply")
+        await press(app, form.getByRole("button", { name: "Done", exact: true }))
+      } else {
+        ensure(await view.getByRole("textbox", { name: "Reply, written together" }).isVisible(), "the shared reply is not at the foot")
+        ensure(/Noor sends it/.test(await view.innerText()), "it does not say who sends the reply")
+        ensure(!(await view.getByRole("button", { name: "Use as reply" }).count()), "a teammate is offered Use as reply")
+      }
+      const panel = await teamPanel(app)
+      await ensureMarks(app, panel, panel.getByRole("button", { name: "Add comment", exact: true }), panel.getByRole("textbox", { name: "Comment" }), "Write something first.")
+      await panel.getByRole("textbox", { name: "Comment" }).fill("Asked for the minimum order. I'll share their answer here.")
+      await press(app, panel.getByRole("button", { name: "Add comment", exact: true }))
+      ensure((await panel.locator('[data-role="team-comment"]').count()) === 2, "Add comment did not add the comment")
+      ensure(/Only the team sees this\. It's never mailed\./.test(await panel.innerText()), "the field does not say who reads it")
       // Your own comment can be taken back; the others' cannot.
-      ensure((await view.getByRole("button", { name: "Delete comment" }).count()) === 1, "a comment that is not yours can be deleted")
-      await press(app, tabs.getByRole("tab", { name: "Reply", exact: true }))
-      ensure(await view.getByRole("textbox", { name: "Reply together" }).isVisible(), "REPLY has no shared field")
-      ensure(!(await view.getByRole("button", { name: "Use as reply" }).count()), "a teammate is offered Use as reply")
-      await press(app, tabs.getByRole("tab", { name: /^Comments/ }))
-      // Your comment carries your own name, not the account's label "Personal" (Vale 43).
-      const mine = view.locator('[data-role="team-comment"]').filter({ hasText: "Asked for the minimum order" })
-      ensure(!/\bPersonal\b/.test(await mine.innerText()), "your comment is signed with the account's label")
+      ensure((await panel.getByRole("button", { name: "Delete comment" }).count()) === 1, "a comment that is not yours can be deleted")
+      ensure(/^\S*\s*You/m.test(await panel.locator('[data-role="team-comment"]').filter({ hasText: "Asked for the minimum order" }).innerText()), "your comment does not read You")
       await page.evaluate(() => document.activeElement?.blur())
       await page.mouse.move(0, 0)
+    },
+  },
+  {
+    // The conversation itself on a phone, with its two ways in at the foot, and no dot left on the row once it was opened.
+    name: "team-shared-open",
+    scenario: "team-shared",
+    sizes: ["phone"],
+    sean: { kind: "drawn", area: "mail", screen: "team-shared-open" },
+    run: async (app) => {
+      await openTeam(app, "Supplier contract renewal")
+      await press(app, backButton(app.page))
+      ensure(!(await app.page.getByRole("list", { name: "Team" }).getByRole("listitem").filter({ hasText: "Supplier contract" }).locator('[data-unread="true"], [data-slot="list-row-unread"]').count()), "an opened conversation still has its dot")
+      await openTeam(app, "Supplier contract renewal")
+    },
+    assert: async ({ page }) => {
+      for (const name of ["Comments, 1", "Reply together"]) ensure(await page.getByRole("button", { name, exact: true }).isVisible(), `the foot has no ${name}`)
     },
   },
   {
@@ -2354,7 +2390,7 @@ export const scenes = [
     sizes: ["desktop"],
     run: async (app) => {
       await openTeam(app, "Supplier contract renewal")
-      await press(app, teamView(app.page).getByRole("button", { name: "Leave", exact: true }))
+      await press(app, app.page.getByRole("toolbar", { name: "Shared conversation" }).getByRole("button", { name: "Leave", exact: true }))
     },
     assert: async ({ page }) => {
       const question = page.getByRole("dialog").filter({ hasText: "Leave Supplier contract renewal?" })
@@ -2391,50 +2427,51 @@ export const scenes = [
     },
   },
   {
-    // Your own copy in the Inbox (brief M9): COMMENTS, REPLY and FILES under TEAM // NOT SENT, after the messages; the
-    // pinned reply field stays the only Composer. FILES: the sheet to share, and the recording over 10 MB in the critical state.
+    // Your own copy in the Inbox (ADR-0136): the panel's Team tab has the link, the comments, the reply written together and a
+    // switch a file; the reply field stays the only one that sends mail. The recording over 10 MB has no switch, and says why.
     name: "team-owner-copy",
     scenario: "team-shared",
-    sean: { kind: "undrawn", area: "mail", screen: "team-owner-copy" },
+    sean: { kind: "drawn", area: "mail", screen: "team-owner-copy" },
     run: async (app) => {
       const { page } = app
       await conversation(app, /Token audit/)
-      const team = reader(page).getByRole("region", { name: "Team, not sent" })
-      await team.scrollIntoViewIfNeeded()
-      ensure(/TEAM · NOT SENT/i.test((await team.innerText()).toUpperCase()), "the team block has no TEAM · NOT SENT")
-      const tabs = team.getByRole("tablist", { name: "Team" })
-      const names = (await tabs.getByRole("tab").allInnerTexts()).map((t) => t.trim().toUpperCase())
-      ensure(names.join(" ").toUpperCase() === "COMMENTS 3 REPLY FILES", `the owner's tabs read ${names.join(", ")}`)
-      ensure((await page.locator('[data-slot="composer"]:visible').count()) === (app.phone ? 0 : 1), "the owner's copy has more or fewer than one Composer")
-      await press(app, tabs.getByRole("tab", { name: "Files", exact: true }))
-      ensure((await team.locator('[data-role="team-file"]').count()) === 2, "FILES does not list the two attachments")
-      ensure(/too big to share/i.test(await team.innerText()), "the recording over 10 MB is not in the critical state")
-      await press(app, tabs.getByRole("tab", { name: "Reply", exact: true }))
-      ensure(await team.getByRole("button", { name: "Use as reply" }).isVisible(), "the owner has no Use as reply")
-      await press(app, team.getByRole("button", { name: "Use as reply" }))
+      ensure((await page.locator('[data-slot="composer"]:visible').count()) === (app.phone ? 0 : 1), "the owner's copy has more or fewer than one reply field")
+      let panel = await teamPanel(app, true)
+      ensure(await panel.getByRole("tab", { name: "Team 3", exact: true }).isVisible(), "the Team tab does not say there are 3 comments")
+      const files = panel.getByRole("region", { name: "Files the team can open" })
+      ensure((await files.locator('[data-role="team-file"]').count()) === 2, "the two attachments are not listed")
+      ensure((await files.getByRole("switch").count()) === 1 && /48\.0 MB, over the 10 MB limit/.test(await files.innerText()), "the recording over 10 MB can be shared, or does not say why it can't")
+      await press(app, panel.getByRole("button", { name: "Use as reply" }))
       const composer = page.getByRole("dialog", { name: /Re: Token audit/ })
-      ensure(/Thursday at 10 works/.test(await composer.innerText()), "USE AS REPLY did not bring the team's reply into the composer")
+      ensure(/Thursday at 10 works/.test(await composer.innerText()), "Use as reply did not bring the team's reply into the composer")
       await closeForm(app)
-      await press(app, tabs.getByRole("tab", { name: /^Comments/ }))
-      await toTop(app, team)
+      panel = await teamPanel(app, true)
+      await press(app, panel.getByRole("tab", { name: "Priya", exact: true }))
+      ensure(await page.getByRole("button", { name: "Open card", exact: true }).first().isVisible(), "the panel's first tab is not the sender")
+      await press(app, page.getByRole("tab", { name: "Team 3", exact: true }))
+      await page.evaluate(() => document.activeElement?.blur())
+      await page.mouse.move(0, 0)
     },
   },
   {
-    // Stopped for a guest (brief M9, States): the compact info Banner, STOPPED, REMOVE, and nothing to type into.
+    // Stopped for a guest: who stopped it, Remove, and nothing to type into.
     name: "team-stopped",
     scenario: "team-shared",
+    sean: { kind: "drawn", area: "mail", screen: "team-stopped" },
     run: async (app) => {
       const { page } = app
       await openTeam(app, "Venue shortlist")
       const view = teamView(page)
-      ensure(/The owner stopped sharing\./.test(await view.locator('[data-slot="banner"]').first().innerText()), "the stopped copy has no banner")
-      await press(app, view.getByRole("tab", { name: /^Comments/ }))
-      ensure(!(await view.getByRole("textbox").count()), "a stopped copy still takes comments")
+      ensure(/Oskar stopped sharing this\./.test(await view.locator('[data-slot="banner"]').first().innerText()), "the stopped copy does not say who stopped sharing")
+      ensure(!(await reader(page).getByRole("textbox").count()), "a stopped copy still takes a reply")
+      const panel = await teamPanel(app)
+      ensure(!(await panel.getByRole("textbox").count()), "a stopped copy still takes comments")
+      if (app.size !== "desktop") await closeForm(app)
       ensure(app.phone || (await page.getByRole("toolbar", { name: "Shared conversation" }).getByRole("button", { name: "Remove", exact: true }).isVisible()), "a stopped copy has no Remove")
     },
   },
   {
-    // The owner deleted the conversation from their mail (brief M9, States): the line and REMOVE.
+    // The owner deleted the conversation from their mail: the line and Remove.
     name: "team-removed",
     scenario: ["team-shared", "team-removed"],
     run: async (app) => {
@@ -2443,10 +2480,11 @@ export const scenes = [
     },
   },
   {
-    // A shared inbox for a team member (brief M9 B): Assigned to me, and under TEAM // NOT SENT ASSIGNED TO with ASSIGN, the
-    // team's notes and a plain field with ADD NOTE. The reply field stays the only Composer.
+    // A shared inbox for a team member (ADR-0063, ADR-0136): Assigned to me, and in the panel who answers and the team's
+    // comments. The reply field stays the only one that sends mail.
     name: "team-assigned",
     scenario: ["member", "shared-inbox"],
+    sean: { kind: "drawn", area: "mail", screen: "team-assigned" },
     run: async (app) => {
       const { page } = app
       await lane(app, "Assigned to me")
@@ -2454,19 +2492,17 @@ export const scenes = [
       ensure((await rows.count()) >= 1, "Token audit is not in Assigned to me")
       await press(app, rows.first())
       await page.mouse.move(0, 0)
-      const team = reader(page).getByRole("region", { name: "Team, not sent" })
-      await team.scrollIntoViewIfNeeded()
-      ensure(/Noor Haddad/.test(await team.getByRole("group", { name: "Assigned to", exact: true }).innerText()), "ASSIGNED TO does not name Noor")
-      ensure((await team.locator('[data-role="team-comment"]').count()) === 2, "the two team notes are not shown")
-      ensure(/Notes stay with the team\. They never go to anyone on the conversation\./.test(await team.innerText()), "the notes have no caption")
-      ensure((await team.getByRole("button", { name: "Delete note" }).count()) === 1, "a member can delete a note that is not theirs")
-      ensure((await page.locator('[data-slot="composer"]:visible').count()) === (app.phone ? 0 : 1), "the conversation has more or fewer than one Composer")
-      await press(app, team.getByRole("button", { name: "Assign", exact: true }))
-      const menu = page.getByRole(app.phone ? "dialog" : "menu", { name: "Assign" })
-      for (const n of ["Me", "Nobody"]) ensure(await menu.getByText(n, { exact: true }).isVisible(), `ASSIGN has no ${n}`)
+      ensure((await page.locator('[data-slot="composer"]:visible').count()) === (app.phone ? 0 : 1), "the conversation has more or fewer than one reply field")
+      const panel = await teamPanel(app, true)
+      const who = panel.getByRole("combobox", { name: "Who answers" })
+      ensure(/Noor Haddad \(you\)/.test(await who.innerText()), "Who answers does not name Noor")
+      ensure((await panel.locator('[data-role="team-comment"]').count()) === 2, "the two team comments are not shown")
+      ensure((await panel.getByRole("button", { name: "Delete comment" }).count()) === 1, "a member can delete a comment that is not theirs")
+      await press(app, who)
+      for (const n of ["Me", "Nobody"]) ensure(await page.getByRole("option", { name: n, exact: true }).isVisible(), `Who answers has no ${n}`)
       await page.keyboard.press("Escape")
       await app.settle()
-      await toTop(app, team)
+      await page.evaluate(() => document.activeElement?.blur())
     },
   },
   { name: "mail-archive", sean: { kind: "undrawn", area: "mail", screen: "lane-archive" }, run: (app) => lane(app, "Archive") },

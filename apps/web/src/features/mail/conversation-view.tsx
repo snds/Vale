@@ -56,7 +56,7 @@ import { CATEGORIES } from "./lanes"
 import { htmlToText, textToHtml } from "./rich-text"
 import { rowTime } from "./row-time"
 import { useSenderActions } from "./sender-actions"
-import { setSenderPanel, showSenderPanel, useSenderPanel } from "./sender-panel"
+import { setSenderPanel, showSenderPanel, showSide, useSenderPanel } from "./sender-panel"
 import { signatureBlock } from "./signature"
 import { SignatureSuggestion } from "./signature-suggestion"
 import { LaterMenu } from "./snooze-menu"
@@ -68,10 +68,7 @@ import { useAddShared } from "../notes/use-add-shared"
 import { useOpenTeamLink } from "../team/use-open-team-link"
 import { useQuickContext } from "../notes/use-quick-context"
 import { ShareThreadLayer } from "../team/share-thread-dialog"
-import { InboxTeamPanel } from "../team/inbox-team"
-import { OwnerTeamPanel } from "../team/owner-team-panel"
-import { useInboxHereNames, useShareHere } from "../team/here"
-import { HereTiles } from "../team/here-tiles"
+import { useConversationTeam, useTeamPresence } from "../team/use-conversation-team"
 
 /** Mailbox providers' domains: a split for one of them would catch everyone who uses it, so it is for the sender alone. */
 const SHARED_DOMAINS = /^(gmail|googlemail|outlook|hotmail|live|icloud|me|yahoo|proton|protonmail|fastmail)\./
@@ -187,9 +184,8 @@ function Conversation({
   // Shared with teammates (ADR-0060), and a shared inbox on the gateway (ADR-0063): the team block's slot.
   const { data: teamShare } = useThreadShare(row.threadId)
   const sharedInbox = useSharedInbox()
-  const inboxHere = useInboxHereNames(sharedInbox ? row.threadId : null)
-  const shareHere = useShareHere(teamShare?.id ?? null)
-  const here = [...new Set([...inboxHere, ...shareHere])]
+  useTeamPresence(row.threadId, sharedInbox, teamShare?.id ?? null)
+  const team = useConversationTeam(row.threadId)
   // Opt-in AI (ADR-0059): asked for here, per conversation, and forgotten on leaving it.
   const aiReady = useAiReady()
   const { summary, replies } = useAiAssist(row.threadId)
@@ -223,10 +219,10 @@ function Conversation({
   const other = thread.findLast((m) => !isMine(m, account))?.from
   // The sender panel beside the columns (brief M5, DC5) follows the open conversation; FROM and More › About show it.
   useEffect(() => {
-    setSenderPanel(other ?? null, row.threadId, onOpenThread)
+    setSenderPanel(other ?? null, row.threadId, subject, onOpenThread)
     // `other` is a new object each read; its address says who it is.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [other?.email, other?.name, row.threadId, onOpenThread])
+  }, [other?.email, other?.name, row.threadId, subject, onOpenThread])
   useEffect(() => () => setSenderPanel(null, null), [])
   const files = thread.flatMap((m) => m.attachments.filter((a) => !a.inline))
   // A reply goes to whoever Reply answers; in a conversation of your own mail only, to whom you wrote.
@@ -333,7 +329,7 @@ function Conversation({
       )}
       {/* A phone has the sender in the top bar. */}
       {other && !phone && !panelOpen && (
-        <AdaptiveMenuItem icon="user--avatar" onSelect={() => showSenderPanel(true)}>
+        <AdaptiveMenuItem icon="user--avatar" onSelect={() => showSide("sender")}>
           About {displayName(other)}
         </AdaptiveMenuItem>
       )}
@@ -397,7 +393,12 @@ function Conversation({
       phone
         ? {
             back: backTo,
-            actions: other ? <IconButton icon="user--avatar" label={`About ${displayName(other)}`} size="icon-lg" onClick={() => showSenderPanel(true)} /> : undefined,
+            actions: (
+              <>
+                {team.shown && <IconButton icon="chat" label={team.count > 0 ? `Team, ${team.count} ${team.count === 1 ? "comment" : "comments"}` : "Team"} size="icon-lg" onClick={() => showSide("team")} />}
+                {other && <IconButton icon="user--avatar" label={`About ${displayName(other)}`} size="icon-lg" onClick={() => showSide("sender")} />}
+              </>
+            ),
             fill: (
               <ActionPill label="Conversation">
                 <IconButton icon={row.archived ? "reset" : "archive"} label={archiveLabel} size="icon-lg" onClick={() => triage.toggleArchive(row)} />
@@ -419,7 +420,7 @@ function Conversation({
         : null,
     // The chrome is drawn again whenever what it shows changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [phone, row, archiveLabel, snoozed, aiReady, member, teamShare, reminder, sentAny, other, panelOpen, unsubscribable, fromOther, signatures, mailPrefs, subject, backTo],
+    [phone, row, archiveLabel, snoozed, aiReady, member, teamShare, reminder, sentAny, other, panelOpen, unsubscribable, fromOther, team.shown, team.count, signatures, mailPrefs, subject, backTo],
   )
   usePushedChrome(chrome)
 
@@ -467,10 +468,10 @@ function Conversation({
               <AdaptiveMenuSeparator />
               {moreItems}
             </AdaptiveMenu>
-            {other && (
+            {(other || team.shown) && (
               <>
                 <ToolbarSeparator />
-                <ToolbarButton icon="open-panel--right" label="Sender panel" shortcut="⌘." aria-pressed={panelOpen} onClick={() => showSenderPanel(!panelOpen)} />
+                <ToolbarButton icon="open-panel--right" label={team.shown ? "Side panel" : "Sender panel"} shortcut="⌘." aria-pressed={panelOpen} onClick={() => showSenderPanel(!panelOpen)} />
               </>
             )}
           </Toolbar>
@@ -481,12 +482,6 @@ function Conversation({
           <h2 className="type-title break-words text-foreground">{subject}</h2>
           <div className="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1">
             <p data-slot="conversation-facts" className="type-caption text-muted-foreground">{facts.join(" · ")}</p>
-            {/* Who else has it open (brief M9): the shared inbox's team, and teammates on a shared copy. */}
-            {here.length > 0 && (
-              <span role="group" aria-label="Here" className="flex items-center">
-                <HereTiles names={here} />
-              </span>
-            )}
           </div>
           {/* Menus opened from another menu stand here: snoozing from a phone's More, a reminder from More or the block. */}
           {phone && !snoozed && <LaterMenu kind="snooze" open={snoozing} onOpenChange={setSnoozing} onPick={snooze} />}
@@ -529,17 +524,6 @@ function Conversation({
           </div>
         )}
         <SuggestedRepliesRow replies={replies} onPick={(text) => (phone ? fullReply(text) : setReply(text))} />
-
-        {/* The team block's slot (brief M9): after the messages, under TEAM · NOT SENT. A shared inbox's assignee
-            and notes, then, while it is shared by link, COMMENTS, REPLY and FILES. The reply field below stays the
-            screen's only Composer. */}
-        {(sharedInbox || teamShare) && (
-          <section aria-label="Team, not sent" className="flex flex-col gap-4">
-            <SectionHeader title="Team · Not sent" level={3} />
-            {sharedInbox && <InboxTeamPanel threadId={row.threadId} />}
-            {teamShare && <OwnerTeamPanel share={teamShare} onUseReply={(html) => openComposer({ ...replyDraft(target, { ...replyStyle, openingHtml: html }), to: replyTo })} />}
-          </section>
-        )}
 
         {/* Notes are the gateway owner's; a team member sees nothing about them (brief 4.0). */}
         {!member && <LinkedNotes target={{ kind: "thread", id: row.threadId }} title={subject} />}

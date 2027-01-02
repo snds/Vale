@@ -32,7 +32,7 @@ export function useMailShortcuts(opts: {
     // ⌘. shows or hides the sender panel, from a field too: it takes nothing away from what is being written.
     if (e.key === "." && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
       const panel = useSenderPanel.getState()
-      if (!panel.from || useUi.getState().composer) return
+      if ((!panel.threadId && !(useUi.getState().mailTab === "team" && useUi.getState().teamOpen)) || useUi.getState().composer) return
       e.preventDefault()
       return showSenderPanel(!panel.open)
     }

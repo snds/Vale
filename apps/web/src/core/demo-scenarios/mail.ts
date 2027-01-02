@@ -313,6 +313,8 @@ export const mail: DemoScenarios = {
   "team-shared": ({ client, state, wrap }) => {
     const audit = state.messages.filter((m) => m.threadId === "t-audit").sort((a, b) => a.date - b.date)
     const last = audit.at(-1)
+    // Comments are signed with what you call yourself, here your first account's address.
+    const me = state.accounts[0]?.address ?? "Me"
     if (last) {
       const sheet = btoa("token,light,dark\nsurface/raised,#f4f2ee,#24262b\nsurface/sunken,#ebe8e2,#24262b\nsurface/base,#faf9f6,#24262b\n")
       last.attachments = [
@@ -340,7 +342,7 @@ export const mail: DemoScenarios = {
           [
             { author: "Sam Okafor", ago: 0.25 * HOUR, text: "Thursday works for me. The flat list pane is the raised and sunken surfaces resolving to one value." },
             { author: "Noor Haddad", ago: 0.2 * HOUR, text: "Can we ask her to keep the sheet's old column, so the diff shows what moved?" },
-            { author: "Personal", ago: 0.1 * HOUR, text: "Good idea. I'll put it in the reply." },
+            { author: me, ago: 0.1 * HOUR, text: "Good idea. I'll put it in the reply." },
           ],
           ["Thanks Priya, Thursday at 10 works.", "Could you keep the old values in their own column, so we can see what moved?"],
         ),
@@ -370,7 +372,7 @@ export const mail: DemoScenarios = {
           "Venue shortlist",
           "Oskar Lind",
           [{ from: "Oskar Lind", email: "oskar@studio.example", ago: 4 * 24 * HOUR, text: "Three venues left for the offsite. The boathouse holds 40 and has a projector.", byOwner: true }],
-          [{ author: "Personal", ago: 3 * 24 * HOUR, text: "The boathouse, if the date is free." }],
+          [{ author: me, ago: 3 * 24 * HOUR, text: "The boathouse, if the date is free." }],
           [],
         ),
         "Venue shortlist",
