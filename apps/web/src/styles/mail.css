@@ -134,6 +134,10 @@
     line-height: var(--type-ui-emphasis-leading);
     font-weight: var(--type-ui-emphasis-weight);
   }
+  /* No padding of its own here, so the last line keeps clear of the foot's rule. */
+  & [data-slot="dialog-body"] {
+    padding-bottom: calc(var(--spacing) * 4);
+  }
   & [data-slot="dialog-close-anchor"] {
     top: calc(var(--spacing) * 2);
     right: calc(var(--spacing) * 3);

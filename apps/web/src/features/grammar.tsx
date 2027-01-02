@@ -183,8 +183,8 @@ function SwipePicture({ swipes }: { swipes: SwipeActions }) {
   // Two bars where a row's words would be. Plain shapes, not unicron's Skeleton: nothing here is loading.
   const bars = (
     <div className="flex min-w-0 flex-1 flex-col justify-center gap-3 px-4">
-      <span className="block h-3 w-2/5 bg-surface-raised" />
-      <span className="block h-3 w-4/5 bg-surface-raised" />
+      <span className="block h-3 w-2/5 bg-line-strong" />
+      <span className="block h-3 w-4/5 bg-line-strong" />
     </div>
   )
   return (

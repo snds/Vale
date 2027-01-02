@@ -1,5 +1,5 @@
 // Calendar: every view, an event and its editor, the calendars list, booking links, and the menu-bar window.
-import { area, button, closeForm, ensure, ensureMarks, formLayer, formPrimary, goBack, groups, headTitle, leaveLayer, oneCurrent, pick, press, sidebar, switcherLayer, toastGone } from "./helpers.mjs"
+import { dialogWidth, area, button, closeForm, ensure, ensureMarks, formLayer, formPrimary, goBack, groups, headTitle, leaveLayer, oneCurrent, pick, press, sidebar, switcherLayer, toastGone } from "./helpers.mjs"
 import { compose, sendLater, toolRow } from "./mail.mjs"
 import { settings } from "./settings.mjs"
 
@@ -1092,7 +1092,7 @@ export const scenes = [
     },
   },
   {
-    // The preview (brief C7): viewer 960, a sheet on a phone, the info banner above the real page, whose
+    // The preview (brief C7): a viewer, a sheet on a phone, the info banner above the real page, whose
     // button reads BOOK (PREVIEW).
     name: "booking-preview",
     scenario: "booking-links",
@@ -1105,8 +1105,8 @@ export const scenes = [
       const layer = previewLayer(app.page)
       ensure(await layer.getByText("Preview: what visitors see. Booking here adds a real event.").isVisible(), "the preview has no banner")
       ensure(await layer.getByRole("button", { name: "Book (preview)" }).isVisible(), "the preview's button does not read BOOK (PREVIEW)")
-      // The viewer's 960 on a desktop; narrower than its width plus 48, the dialog takes the screen (contract 5.1c C10).
-      if (app.size === "desktop") ensure(Math.round((await layer.boundingBox()).width) === 960, "the preview is not the viewer's 960")
+      // The viewer's width on a desktop; in a window too narrow for it, the dialog takes the screen (contract 5.1c C10).
+      if (app.size === "desktop") ensure(Math.round((await layer.boundingBox()).width) === dialogWidth(app, "viewer"), "the preview is not the viewer's width")
     },
   },
   {

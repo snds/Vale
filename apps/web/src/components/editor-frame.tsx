@@ -256,7 +256,7 @@ export function FormLayerForm({
     )
   }
   return (
-    <form ref={ref} noValidate className="contents" onSubmit={submit} onKeyDown={keys} {...form}>
+    <form ref={ref} noValidate data-slot="form-layer" className="contents" onSubmit={submit} onKeyDown={keys} {...form}>
       {headerActions ? (
         <DialogHeader data-one-line="">
           <DialogTitle id={overlineId ?? titleId}>
@@ -276,13 +276,12 @@ export function FormLayerForm({
         </DialogHeader>
       )}
       <DialogBody>
-        {/* The pinned footer takes the gap above it: this keeps the last field clear of its rule. */}
-        <div className="flex min-w-0 flex-col gap-4 pb-4">
+        <div className="flex min-w-0 flex-col gap-4">
           {children}
           {failed}
         </div>
       </DialogBody>
-      <DialogFooter sticky>
+      <DialogFooter>
         {footerStart && <div className="mr-auto flex min-w-0 flex-wrap items-center gap-2">{footerStart}</div>}
         {cancel && (
           <Button type="button" variant="secondary" onClick={close}>

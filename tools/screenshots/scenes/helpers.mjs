@@ -132,6 +132,17 @@ export const ensureMarks = async (app, form, primary, field, words) => {
 /** The primary of a form in the form layer: its footer's last button on a desktop, the top row's float button on a phone. */
 export const formPrimary = (form, name) => form.getByRole("button", { name, exact: true })
 
+/** Unicron's dialog sizes (ADR-0132): the share of the window each takes, its floor and its cap. */
+const DIALOG_SIZES = { question: [0.36, 400, 560], review: [0.36, 480, 720], form: [0.44, 560, 960], compose: [0.52, 640, 1120], viewer: [0.68, 800, Infinity] }
+/** How wide a dialog of this size is in this window: edge to edge where its floor no longer fits beside the margins (a question keeps them). */
+export const dialogWidth = (app, size) => {
+  const { width, height } = app.viewport
+  const [share, floor, cap] = DIALOG_SIZES[size]
+  const margin = Math.min(64, Math.max(24, Math.round((Math.min(width, height) * 0.04) / 4) * 4))
+  if (floor > width - 2 * margin && size !== "question") return width
+  return Math.min(cap, width - 2 * margin, Math.max(floor, Math.round((width * share) / 8) * 8))
+}
+
 /**
  * A form in the form layer (ADR-0087; brief 3.2), checked the same way in every section:
  * its parts at this size, Esc closes it untouched, it asks once it holds writing, and
@@ -139,7 +150,7 @@ export const formPrimary = (form, name) => form.getByRole("button", { name, exac
  * enough to save; `primary` is the primary's word; `cancel: false` for a form whose close
  * button is its only way out (the composer). Leaves the form closed and saved.
  */
-export const formLayer = async (app, { open, write, primary, width = 640, cancel = true, overline = true }) => {
+export const formLayer = async (app, { open, write, primary, size = "form", cancel = true, overline = true }) => {
   const { page } = app
   let form = await open(app)
   const box = await form.boundingBox()
@@ -151,6 +162,7 @@ export const formLayer = async (app, { open, write, primary, width = 640, cancel
     ensure(await row.locator('[data-slot="top-bar-actions"]').getByRole("button", { name: primary, exact: true }).isVisible(), `the form's top row has no ${primary} button`)
     ensure(!(await form.getByRole("button", { name: "Cancel", exact: true }).count()), "the phone's form has a Cancel besides its close button")
   } else {
+    const width = dialogWidth(app, size)
     ensure(Math.round(box.width) === width, `the form is ${Math.round(box.width)} wide, not ${width}`)
     // New message has a header of one line (ADR-0127).
     if (overline) ensure(await form.locator('[data-slot="dialog-overline"]').isVisible(), "the form's header has no overline")

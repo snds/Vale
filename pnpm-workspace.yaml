@@ -13,6 +13,6 @@ overrides:
   # The shared design system (ADR-0052): @unicron/ui pins its tokens by
   # version, which isn't on a registry; point it at the same release tarball
   # apps/web/package.json names (ADR-0120). Change both when Unicron moves.
-  "@unicron/tokens": https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%402.7.0/unicron-tokens-2.7.0.tgz
+  "@unicron/tokens": https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%403.0.1/unicron-tokens-3.0.1.tgz
   "@tiptap/extension-bubble-menu": 3.31.3
   "@tiptap/extension-floating-menu": 3.31.3

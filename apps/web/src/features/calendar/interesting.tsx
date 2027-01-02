@@ -2,14 +2,6 @@ import { useState } from "react"
 
 import {
   AdaptiveDialog,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogOverline,
-  DialogTitle,
   AdaptiveMenu,
   AdaptiveMenuRadioGroup,
   AdaptiveMenuRadioItem,
@@ -20,7 +12,6 @@ import {
   SectionHeader,
   Skeleton,
   ToggleRow,
-  useAdaptiveSheet,
 } from "@unicron/ui"
 import { useInterestingCalendars, usePimAction } from "@/core/queries"
 import type { InterestingCalendar } from "@/core/types"
@@ -60,36 +51,17 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 export function AddCalendarsDialog() {
   // Opened by its intent (ADR-0084): the calendars list's "Add calendars", and the command menu.
   const open = useAddCalendars((s) => s.open)
-  const sheet = useAdaptiveSheet()
   const caption = "Worked out on this device. Nothing is fetched."
   const done = (
     <Button variant="secondary" onClick={closeAddCalendars}>
       Done
     </Button>
   )
-  if (sheet)
-    return (
-      <AdaptiveDialog open={open} onOpenChange={(o) => !o && closeAddCalendars()} height="full" overline="Calendars" title="Add calendars" description={caption} footer={done}>
-        {open && <Catalog />}
-      </AdaptiveDialog>
-    )
-  // A desktop's dialog keeps DONE in view under the long list of countries (AdaptiveDialog's footer scrolls away).
+  // Done stays in view under the long list of countries: unicron pins a dialog's footer.
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && closeAddCalendars()}>
-      <DialogContent size="form">
-        <DialogHeader>
-          <DialogOverline>Calendars</DialogOverline>
-          <DialogTitle>Add calendars</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <div className="flex flex-col gap-6 pb-4">
-            <DialogDescription size="body">{caption}</DialogDescription>
-            {open && <Catalog />}
-          </div>
-        </DialogBody>
-        <DialogFooter sticky>{done}</DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <AdaptiveDialog open={open} onOpenChange={(o) => !o && closeAddCalendars()} height="full" overline="Calendars" title="Add calendars" description={caption} footer={done}>
+      {open && <Catalog />}
+    </AdaptiveDialog>
   )
 }
 

@@ -1,5 +1,5 @@
 // Notes: the list, cards and map, a note and its menu, folders, import, sync and the quick note.
-import { area, button, ensure, ensureMarks, formatBar, formLayer, formPrimary, goBack, groups, headSays, headTitle, leaveLayer, oneCurrent, pick, press, settingsButton, switcherLayer, toastGone } from "./helpers.mjs"
+import { area, button, dialogWidth, ensure, ensureMarks, formatBar, formLayer, formPrimary, goBack, groups, headSays, headTitle, leaveLayer, oneCurrent, pick, press, settingsButton, switcherLayer, toastGone } from "./helpers.mjs"
 import { conversation } from "./mail.mjs"
 
 /** The notes list: its sections of rows, or of cards (ADR-0105). */
@@ -685,7 +685,7 @@ export const scenes = [
       for (const f of ["Passphrase", "Again", "Hint (optional)"]) ensure(await form.getByLabel(f, { exact: true }).count(), `the form has no ${f} field`)
       ensure(await formPrimary(form, "Set passphrase").isEnabled(), "SET PASSPHRASE is off before anything is typed")
       const box = await form.boundingBox()
-      if (!app.phone) ensure(Math.abs(box.width - 640) < 2, `the lock form is ${Math.round(box.width)} wide, not 640`)
+      if (!app.phone) ensure(Math.abs(box.width - dialogWidth(app, "form")) < 2, `the lock form is ${Math.round(box.width)} wide, not ${dialogWidth(app, "form")}`)
     },
   },
   {
@@ -796,7 +796,7 @@ export const scenes = [
       await privacy(form, { sealed: false })
       ensure(await form.getByRole("button", { name: "Create link", exact: true }).count(), "there is no CREATE LINK")
       const box = await form.boundingBox()
-      if (!app.phone) ensure(Math.abs(box.width - 640) < 2, `the share form is ${Math.round(box.width)} wide, not 640`)
+      if (!app.phone) ensure(Math.abs(box.width - dialogWidth(app, "form")) < 2, `the share form is ${Math.round(box.width)} wide, not ${dialogWidth(app, "form")}`)
     },
   },
   {
@@ -884,7 +884,7 @@ export const scenes = [
     },
   },
   {
-    // Link this note (brief N2): a dialog (form 640) on a desktop, the whole screen on a phone. A search
+    // Link this note (brief N2): a dialog on a desktop, the whole screen on a phone. A search
     // field, then EVENTS, PEOPLE and CONVERSATIONS as search draws them; the linked event carries LINKED.
     name: "notes-link",
     sean: { kind: "undrawn", area: "notes", screen: "link-form" },
@@ -907,7 +907,7 @@ export const scenes = [
       ensure(kinds.includes("Events") && kinds.every((k) => ["Events", "People", "Conversations"].includes(k)), `the form lists ${kinds.join(", ")}`)
       ensure((await form.locator("[data-linked]").textContent()).includes("Cabin weekend"), "the linked event does not carry LINKED")
       const box = await form.boundingBox()
-      if (!app.phone) ensure(Math.abs(box.width - 640) < 2, `the link form is ${Math.round(box.width)} wide, not 640`)
+      if (!app.phone) ensure(Math.abs(box.width - dialogWidth(app, "form")) < 2, `the link form is ${Math.round(box.width)} wide, not ${dialogWidth(app, "form")}`)
       else ensure(box.height > app.viewport.height * 0.9, "the link form is not the whole screen on a phone")
     },
   },
@@ -924,7 +924,7 @@ export const scenes = [
     },
   },
   {
-    // A sketch (brief N3): a viewer layer of 960, the tools above the canvas on a desktop and below it on a
+    // A sketch (brief N3): a viewer layer, the tools above the canvas on a desktop and below it on a
     // phone, the canvas on its paper, and one primary. Two strokes drawn, so the paper shows ink.
     name: "notes-sketch",
     sean: { kind: "undrawn", area: "notes", screen: "sketch" },
@@ -945,8 +945,8 @@ export const scenes = [
       const t = await tools.boundingBox()
       const c = await canvas(page).boundingBox()
       ensure(app.phone ? t.y > c.y : t.y < c.y, `the tools are ${t.y < c.y ? "above" : "below"} the canvas`)
-      // The viewer size, 960; below that, the window less its 24 px margins (unicron's fitted size).
-      const wide = Math.min(960, app.viewport.width - 48)
+      // The viewer size: a share of the window, edge to edge where that is too narrow (ADR-0132).
+      const wide = dialogWidth(app, "viewer")
       if (!app.phone) ensure(Math.round((await layer.boundingBox()).width) === wide, `the layer is ${Math.round((await layer.boundingBox()).width)} wide, not ${wide}`)
     },
   },

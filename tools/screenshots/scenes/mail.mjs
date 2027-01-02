@@ -1,5 +1,5 @@
 // Mail: the lanes, a conversation, reading and writing. Search is in search.mjs.
-import { area, button, closeForm, tabBar, discardQuestion, ensure, ensureMarks, formatBar, formLayer, formPrimary, goBack, groups, headSays, headTitle, liveEnd, sidebar, leaveLayer, oneCurrent, pick, press, switcher, switcherLayer, toastGone } from "./helpers.mjs"
+import { area, button, closeForm, dialogWidth, tabBar, discardQuestion, ensure, ensureMarks, formatBar, formLayer, formPrimary, goBack, groups, headSays, headTitle, liveEnd, sidebar, leaveLayer, oneCurrent, pick, press, switcher, switcherLayer, toastGone } from "./helpers.mjs"
 import { settings } from "./settings.mjs"
 
 /** Opens a conversation in the Inbox list by its subject. */
@@ -598,7 +598,7 @@ export const scenes = [
     },
   },
   {
-    // The viewer (brief M4): viewer 960, a full sheet on a phone. TXT // 63 B, the name, close; one secondary SAVE.
+    // The viewer (brief M4): a viewer, a full sheet on a phone. TXT // 63 B, the name, close; one secondary SAVE.
     name: "mail-attachment-preview",
     sizes: ["desktop", "phone", "medium"],
     sean: { kind: "undrawn", area: "mail", screen: "attachment-preview" },
@@ -612,8 +612,8 @@ export const scenes = [
       ensure(/TXT\s*·\s*\d+ B/i.test(await viewer.innerText()), "the viewer's overline is not TYPE · SIZE")
       ensure(/Passports/.test(await viewer.innerText()), "the viewer does not show the file")
       ensure(await viewer.getByRole("button", { name: "Save", exact: true }).isVisible(), "the viewer has no Save")
-      // The viewer size, capped at the window less 48 (contract C10): 960 on a desktop, 720 at 768.
-      const want = Math.min(960, app.page.viewportSize().width - 48)
+      // The viewer size: a share of the window, edge to edge at 768 (ADR-0132).
+      const want = dialogWidth(app, "viewer")
       if (!app.phone) ensure(Math.round((await viewer.boundingBox()).width) === want, `the viewer is ${Math.round((await viewer.boundingBox()).width)} wide, not ${want}`)
     },
   },
@@ -1165,7 +1165,7 @@ export const scenes = [
     },
   },
   {
-    // Desktop / 02 and Mobile / 03 (ADR-0094; brief M6): the 720 dialog over the scrim, NEW MESSAGE // PERSONAL, the
+    // Desktop / 02 and Mobile / 03 (ADR-0094; brief M6): the compose dialog over the scrim, NEW MESSAGE // PERSONAL, the
     // subject as its title, FROM with CHANGE (two accounts), TO, SUBJECT, the message of six lines at least, and the
     // footer: the tools at the left, Send later and SEND at the right. No Cancel and no Save draft (W2).
     // A phone: close, the title and Send in the top row; FROM stacked; the body with no box; Attach and More at the foot.
@@ -1316,7 +1316,7 @@ export const scenes = [
       ensure(await keep.evaluate((el) => el === document.activeElement), "focus is not on Keep editing")
       const box = await question.boundingBox()
       if (app.phone) ensure(Math.round(box.width) === app.viewport.width && Math.round(box.y + box.height) === app.viewport.height, "on a phone the question is not a sheet at the foot")
-      else ensure(Math.round(box.width) === 480, `the question is ${Math.round(box.width)} wide, not 480`)
+      else ensure(Math.round(box.width) === dialogWidth(app, "question"), `the question is ${Math.round(box.width)} wide, not ${dialogWidth(app, "question")}`)
       // Esc in the question keeps editing: it answers the question and leaves the message alone.
       await esc()
       ensure(!(await question.count()) && (await message.isVisible()), "Esc in the question did not keep the message")
@@ -1519,7 +1519,7 @@ export const scenes = [
     },
   },
   {
-    // The form layer at its compose size (ADR-0087; brief 3.2): a dialog of 720 with the subject as its
+    // The form layer at its compose size (ADR-0087; brief 3.2): a compose dialog with the subject as its
     // title; the whole screen on a phone, with Send as the top row's float button.
     name: "form-layer-compose",
     sizes: ["desktop", "phone", "medium"],
@@ -1535,7 +1535,7 @@ export const scenes = [
         await page.keyboard.type("The 08:15 crossing is booked. Shall we meet at the pier at 7:45?")
       }
       // Ctrl+Enter from the message's own text sends it.
-      await formLayer(app, { open: compose, write, primary: "Send", width: 720, cancel: false, overline: false })
+      await formLayer(app, { open: compose, write, primary: "Send", size: "compose", cancel: false, overline: false })
       // Sent: take it back, so the picture is the form as it was written.
       await page.evaluate(() => document.activeElement?.blur())
       await page.keyboard.press("Control+KeyZ")
@@ -1818,6 +1818,25 @@ export const scenes = [
       ensure(await chip(page, "Bills").isChecked(), "the new split is not the chosen chip")
       await splitAction(app, "Edit split")
       ensure(await page.getByRole("dialog", { name: "Edit split" }).getByRole("button", { name: "Delete", exact: true }).isVisible(), "an edited split has no Delete")
+    },
+  },
+  {
+    // A form taller than its window (ADR-0132): its fields scroll, and its title and its buttons stay put.
+    name: "form-layer-pinned",
+    sizes: ["desktop"],
+    viewport: { width: 1280, height: 520 },
+    run: async (app) => {
+      const { page } = app
+      await splitAction(app, "New split")
+      const form = page.getByRole("dialog", { name: "New split" })
+      const tops = () => form.locator('[data-slot="dialog-header"], [data-slot="dialog-footer"]').evaluateAll((list) => list.map((el) => Math.round(el.getBoundingClientRect().top)))
+      const before = await tops()
+      const scrolled = await form.locator('[data-slot="dialog-body"]').evaluate((el) => ((el.scrollTop = 120), el.scrollTop))
+      await app.settle()
+      ensure(scrolled > 0, "the form's fields do not scroll in a short window")
+      ensure(JSON.stringify(await tops()) === JSON.stringify(before), "the form's header or footer moved with its fields")
+      const box = await form.boundingBox()
+      ensure(box.y >= 0 && box.y + box.height <= 520, "the form runs past its window")
     },
   },
   {

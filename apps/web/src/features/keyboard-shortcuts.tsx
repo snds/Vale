@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react"
 
 import { useUi } from "@/app/ui-store"
-import { AdaptiveDialog, Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogOverline, DialogTitle, FieldRow, Kbd, SectionHeader, useAdaptiveSheet, useViewport } from "@unicron/ui"
+import { AdaptiveDialog, Button, FieldRow, Kbd, SectionHeader, useViewport } from "@unicron/ui"
 import { isMember } from "@/core/client"
 import { useKeyBindings } from "@/core/queries"
 import { FIXED_KEYS, KEY_COMMANDS, type KeyArea, keyLabel, listedUnder } from "@/lib/keys"
@@ -33,7 +33,6 @@ export function KeyboardShortcuts() {
   const wide = useViewport().widthClass !== "compact"
   // A team member has mail alone: no calendar keys, and nothing about notes (brief X10).
   const member = isMember()
-  const sheet = useAdaptiveSheet()
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -96,26 +95,10 @@ export function KeyboardShortcuts() {
       </div>
     </>
   )
-  // On a phone the sheet pins its footer. On a desktop the dialog's footer is pinned too (sticky), so
-  // CHANGE KEYS AND SWIPES stays in sight while the list scrolls (brief X7); AdaptiveDialog's own footer
-  // scrolls with the body there (a unicron gap, ADR-0115).
-  if (sheet) {
-    return (
-      <AdaptiveDialog open={open} onOpenChange={setOpen} size="form" height="full" overline="Keys" title="Keyboard shortcuts" initialFocus={initialFocus} footer={change}>
-        {list}
-      </AdaptiveDialog>
-    )
-  }
+  // CHANGE KEYS AND SWIPES stays in sight while the list scrolls (brief X7): unicron pins a dialog's footer.
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent size="form" initialFocus={initialFocus}>
-        <DialogHeader>
-          <DialogOverline>Keys</DialogOverline>
-          <DialogTitle>Keyboard shortcuts</DialogTitle>
-        </DialogHeader>
-        <DialogBody>{list}</DialogBody>
-        <DialogFooter sticky>{change}</DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <AdaptiveDialog open={open} onOpenChange={setOpen} size="form" height="full" overline="Keys" title="Keyboard shortcuts" initialFocus={initialFocus} footer={change}>
+      {list}
+    </AdaptiveDialog>
   )
 }
