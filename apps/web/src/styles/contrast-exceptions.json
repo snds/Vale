@@ -1,11 +1,5 @@
 {
-  "$description": "Contrast exceptions for Vale's theme (theme.css, ADR-0117, ADR-0120): the pairs under their floor in this theme, each with why. Reported by `unicron-contrast`, not gated. The list must match the misses exactly: one that starts passing fails the run. The misses every theme shares (the critical and needs-you colours) are in the core's own list, not here.",
+  "$description": "Contrast exceptions for Vale's theme (theme.css, ADR-0117, ADR-0132): the pairs under their floor in this theme, each with why. Reported by `unicron-contrast`, not gated. The list must match the misses exactly: one that starts passing fails the run. The misses every theme shares are in the core's own list, not here.",
   "app": "vale",
-  "exceptions": [
-    { "id": "primary-text-soft", "modes": ["graphite"], "reason": "Figma value: Vale's accent (published 2026-11-24) sits just under this floor on one of the shared Unicron 2 surfaces or washes. Unicron's own list for Vale names the same five. Flagged for Sean." },
-    { "id": "primary-display-raised", "modes": ["graphite"], "reason": "Figma value: Vale's accent (published 2026-11-24) sits just under this floor on one of the shared Unicron 2 surfaces or washes. Unicron's own list for Vale names the same five. Flagged for Sean." },
-    { "id": "ring-soft", "modes": ["graphite"], "reason": "Figma value: Vale's accent (published 2026-11-24) sits just under this floor on one of the shared Unicron 2 surfaces or washes. Unicron's own list for Vale names the same five. Flagged for Sean." },
-    { "id": "data-b:primary-display-ground-hover", "modes": ["graphite"], "reason": "Figma value: Vale's accent (published 2026-11-24) sits just under this floor on one of the shared Unicron 2 surfaces or washes. Unicron's own list for Vale names the same five. Flagged for Sean." },
-    { "id": "data-b:primary-display-ground-pressed", "modes": ["graphite"], "reason": "Figma value: Vale's accent (published 2026-11-24) sits just under this floor on one of the shared Unicron 2 surfaces or washes. Unicron's own list for Vale names the same five. Flagged for Sean." }
-  ]
+  "exceptions": []
 }

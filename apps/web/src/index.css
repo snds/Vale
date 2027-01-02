@@ -4,8 +4,8 @@
  * Icons are Material Symbols Rounded, drawn inline by unicron's Icon: no icon
  * font loads.
  *
- * Then Vale's own layer: its theme first (theme.css, the ten accent slots of
- * Unicron 2), then one file per area, so each area's owner edits its
+ * Then Vale's own layer: its theme first (theme.css, the accent slots of
+ * Unicron 3), then one file per area, so each area's owner edits its
  * own file. shell.css comes first among those: it holds the rules for the
  * layer and what every area shares.
  */

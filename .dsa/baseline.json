@@ -1,11 +1,11 @@
 {
   "dsaVersion": "0.2.0",
-  "updatedAt": "2026-11-15T00:00:00.000Z",
+  "updatedAt": "2027-01-02T02:47:19.233Z",
   "counts": {
-    "classNameOverrides": 5,
+    "classNameOverrides": 4,
     "styleOverrides": 0,
     "spreadProps": 0,
     "lookAlikes": 0,
-    "rawElements": 3
+    "rawElements": 2
   }
 }

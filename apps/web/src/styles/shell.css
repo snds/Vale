@@ -122,3 +122,20 @@
 [role="dialog"] [data-slot="app-frame-side-panel"] :is([data-slot="sender-panel-body"], [data-slot="event-panel-body"]) {
   padding-inline: 0;
 }
+
+/* ── A form in a dialog (ADR-0132) ───────────────────────────────────────── */
+/* Unicron scrolls a dialog's body, and pins its header and footer, only when the body sits right
+   inside DialogContent. Vale's forms wrap all three in a <form>, so that Enter, the footer's buttons
+   and a dropped file are the form's. These are unicron's own rules for the body, for that one wrapper
+   (a unicron gap: a body inside a form should scroll the same way). */
+@layer components {
+  [data-slot="dialog-scroll"] > [data-slot="form-layer"] > [data-slot="dialog-body"] {
+    @apply fade-y;
+    flex: 1 1 auto;
+    min-height: calc(2 * var(--c-dialog-padding-top) + var(--spacing) * 6);
+    margin: calc(-1 * var(--c-dialog-padding-top)) calc(-1 * var(--c-dialog-padding));
+    padding: var(--c-dialog-padding-top) var(--c-dialog-padding);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}

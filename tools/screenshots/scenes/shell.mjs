@@ -1,6 +1,6 @@
 // The shell: its chrome (sidebar, rail, top and bottom rows, tab bar), the scrolled state, quick
 // create, the limited shells (a team member, the demo), and the ways around the app.
-import { area, button, closeForm, ensure, groups, headSays, headTitle, liveEnd, oneCurrent, press, settingsButton, sidebar, switcher, switcherLayer, tabBar } from "./helpers.mjs"
+import { dialogWidth, area, button, closeForm, ensure, groups, headSays, headTitle, liveEnd, oneCurrent, press, settingsButton, sidebar, switcher, switcherLayer, tabBar } from "./helpers.mjs"
 import { send } from "./mail.mjs"
 import { noteAction } from "./notes.mjs"
 
@@ -572,7 +572,7 @@ export const scenes = [
   },
   {
     // The browser refuses the clipboard. A whole note does not go in a toast (Vale 16): the toast says
-    // "Couldn't copy note as Markdown" with SHOW, which opens a 560 dialog with the text selected to copy by hand.
+    // "Couldn't copy note as Markdown" with SHOW, which opens a review dialog with the text selected to copy by hand.
     name: "status-copy-blocked",
     run: async (app) => {
       const { page } = app
@@ -585,10 +585,11 @@ export const scenes = [
       await press(app, toast.getByRole("button", { name: "Show", exact: true }))
       await page.getByRole("dialog", { name: "Note as Markdown" }).waitFor()
     },
-    assert: async ({ page }) => {
+    assert: async (app) => {
+      const { page } = app
       const dialog = page.getByRole("dialog", { name: "Note as Markdown" })
       const box = await dialog.boundingBox()
-      if (page.viewportSize().width > 600) ensure(Math.round(box.width) === 560, `the dialog is ${Math.round(box.width)} wide, not 560`)
+      if (page.viewportSize().width > 600) ensure(Math.round(box.width) === dialogWidth(app, "review"), `the dialog is ${Math.round(box.width)} wide, not ${dialogWidth(app, "review")}`)
       const text = dialog.getByRole("textbox", { name: "Note as Markdown" })
       ensure(/Cabin packing list/.test(await text.inputValue()), "the dialog does not show the text")
       const selected = await text.evaluate((el) => el === document.activeElement && el.selectionStart === 0 && el.selectionEnd === el.value.length)

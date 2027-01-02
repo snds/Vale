@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@unicron/tokens': https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%402.7.0/unicron-tokens-2.7.0.tgz
+  '@unicron/tokens': https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%403.0.1/unicron-tokens-3.0.1.tgz
   '@tiptap/extension-bubble-menu': 3.31.3
   '@tiptap/extension-floating-menu': 3.31.3
 
@@ -71,11 +71,11 @@ importers:
         specifier: 3.0.9
         version: 3.0.9(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
       '@unicron/tokens':
-        specifier: https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%402.7.0/unicron-tokens-2.7.0.tgz
-        version: https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%402.7.0/unicron-tokens-2.7.0.tgz
+        specifier: https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%403.0.1/unicron-tokens-3.0.1.tgz
+        version: https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%403.0.1/unicron-tokens-3.0.1.tgz
       '@unicron/ui':
-        specifier: https://github.com/snds/unicron/releases/download/%40unicron%2Fui%402.35.0/unicron-ui-2.35.0.tgz
-        version: https://github.com/snds/unicron/releases/download/%40unicron%2Fui%402.35.0/unicron-ui-2.35.0.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        specifier: https://github.com/snds/unicron/releases/download/%40unicron%2Fui%403.0.1/unicron-ui-3.0.1.tgz
+        version: https://github.com/snds/unicron/releases/download/%40unicron%2Fui%403.0.1/unicron-ui-3.0.1.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       chrono-node:
         specifier: 2.10.1
         version: 2.10.1
@@ -1055,14 +1055,14 @@ packages:
   '@types/use-sync-external-store@0.0.6':
     resolution: {integrity: sha512-zFDAD+tlpf2r4asuHEj0XH6pY6i0g5NeAHPn+15wk3BV6JA69eERFXC1gyGThDkVa1zCyKr5jox1+2LbV/AMLg==}
 
-  '@unicron/tokens@https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%402.7.0/unicron-tokens-2.7.0.tgz':
-    resolution: {integrity: sha512-TRuETH+1GMkmeSzMBNxlgI5m4ppdR4rta7LgzTzLT9Yru7CD7dCR3i9u5NZdUEHarOtnXfXjEQSbaqNdSxhQug==, tarball: https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%402.7.0/unicron-tokens-2.7.0.tgz}
-    version: 2.7.0
+  '@unicron/tokens@https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%403.0.1/unicron-tokens-3.0.1.tgz':
+    resolution: {integrity: sha512-wkyIH4lAQr18KsDYrNi65cNPUlSTqlZrpIIl6hqKj6NCPtFBUiPMrUBtyI6Lc4g4YkW5G1hVgQExtwL1y6y0+g==, tarball: https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%403.0.1/unicron-tokens-3.0.1.tgz}
+    version: 3.0.1
     hasBin: true
 
-  '@unicron/ui@https://github.com/snds/unicron/releases/download/%40unicron%2Fui%402.35.0/unicron-ui-2.35.0.tgz':
-    resolution: {integrity: sha512-DQjO1/iJpVC47x0s8vIuo8f4BcptpY6f44I+2Eut/MymuaUz4YTnG5WKRKWOj9EWmN7xptnzvegv3ZjWBTkEQg==, tarball: https://github.com/snds/unicron/releases/download/%40unicron%2Fui%402.35.0/unicron-ui-2.35.0.tgz}
-    version: 2.35.0
+  '@unicron/ui@https://github.com/snds/unicron/releases/download/%40unicron%2Fui%403.0.1/unicron-ui-3.0.1.tgz':
+    resolution: {integrity: sha512-dfTdxnyLjdjoP3rVWv7dKVB+O2D28SuwmJ7118ztZlyXzwo4C1h9GWKU5VXnDXIUqbg9XutRdFkNNMM81ocQbg==, tarball: https://github.com/snds/unicron/releases/download/%40unicron%2Fui%403.0.1/unicron-ui-3.0.1.tgz}
+    version: 3.0.1
     hasBin: true
     peerDependencies:
       react: ^19.0.0
@@ -1083,9 +1083,6 @@ packages:
         optional: true
       oxc-transform-react:
         optional: true
-
-  apca-w3@0.1.9:
-    resolution: {integrity: sha512-Zrf6AeBeQjNe/fxK7U1jCo5zfdjDl6T4/kdw5Xlky3G7u+EJTZkyItjMYQGtwf9pkftsINxcYyOpuLkzKf1ITQ==}
 
   aria-hidden@1.2.6:
     resolution: {integrity: sha512-ik3ZgC9dY/lYVVM++OISsaYDeg1tb0VtP5uL3ouh1koGOaUMDPpbFIei4JkFimWUFPn90sbMNMXQAIVOlnYKJA==}
@@ -1129,8 +1126,8 @@ packages:
   code-block-writer@13.0.3:
     resolution: {integrity: sha512-Oofo0pq3IKnsFtuHqSF7TqBfr71aeyZDVJ0HpmqB7FBM2qEigL0iPONSCZSO9pE9dZTAxANe5XHG9Uy0YMv8cg==}
 
-  colorparsley@0.1.8:
-    resolution: {integrity: sha512-rObESTTTE6G5qO5WFwFxWPggpw4KfpxnLC6Ssl8bITBnNVRhDsyCeTRAUxWQNVTx2pRknKlO2nddYTxjkdNFaw==}
+  colorjs.io@0.7.1:
+    resolution: {integrity: sha512-LY7OHnJZxHwT5UlzNa9bbhHHDbzB6yE5+3MIPwJEQKRvSCt/T4G7epsj+9j2BExUIIfXFIJGsIXUKdfrK9Q5tA==}
 
   commander@14.0.3:
     resolution: {integrity: sha512-H+y0Jo/T1RZ9qPP4Eh1pkcQcLRglraJaSLoyOtHxu6AapkjWVCy2Sit1QQ4x3Dng8qDlSsZEet7g5Pq06MvTgw==}
@@ -2504,16 +2501,16 @@ snapshots:
 
   '@types/use-sync-external-store@0.0.6': {}
 
-  '@unicron/tokens@https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%402.7.0/unicron-tokens-2.7.0.tgz':
+  '@unicron/tokens@https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%403.0.1/unicron-tokens-3.0.1.tgz':
     dependencies:
-      apca-w3: 0.1.9
+      colorjs.io: 0.7.1
 
-  '@unicron/ui@https://github.com/snds/unicron/releases/download/%40unicron%2Fui%402.35.0/unicron-ui-2.35.0.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@unicron/ui@https://github.com/snds/unicron/releases/download/%40unicron%2Fui%403.0.1/unicron-ui-3.0.1.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
       '@base-ui/react': 1.9.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@fontsource-variable/geist': 5.3.0
       '@fontsource-variable/geist-mono': 5.3.0
-      '@unicron/tokens': https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%402.7.0/unicron-tokens-2.7.0.tgz
+      '@unicron/tokens': https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%403.0.1/unicron-tokens-3.0.1.tgz
       class-variance-authority: 0.7.1
       clsx: 2.1.1
       cmdk: 1.1.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -2536,10 +2533,6 @@ snapshots:
     dependencies:
       '@rolldown/pluginutils': 1.0.1
       vite: 8.3.8(@types/node@24.19.2)(jiti@2.7.0)
-
-  apca-w3@0.1.9:
-    dependencies:
-      colorparsley: 0.1.8
 
   aria-hidden@1.2.6:
     dependencies:
@@ -2583,7 +2576,7 @@ snapshots:
 
   code-block-writer@13.0.3: {}
 
-  colorparsley@0.1.8: {}
+  colorjs.io@0.7.1: {}
 
   commander@14.0.3: {}
 
