@@ -2600,7 +2600,7 @@ export const scenes = [
     sean: { kind: "undrawn", area: "mail", screen: "no-account" },
     assert: async ({ page }) => {
       const empty = page.getByRole("region", { name: "Mail", exact: true }).locator('[data-slot="empty"]')
-      ensure(/Add your first account\./.test(await empty.innerText()), "Mail with no account does not ask for one")
+      ensure(/No account yet/.test(await empty.innerText()), "Mail with no account does not ask for one")
       ensure(await empty.getByRole("button", { name: "Add account", exact: true }).isVisible(), "Mail with no account has no Add account")
     },
   },
