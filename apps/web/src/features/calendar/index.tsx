@@ -25,7 +25,7 @@ import { useRefresh, useScreen, useScreenPlace, useScreenRoot } from "@/app/scre
 import { ColumnHead } from "@/components/column-head"
 import { MasterDetail } from "@/components/master-detail"
 import { ScreenHead } from "@/components/page"
-import { useAccounts, useBookingLinks, useCollections, useKeyBindings, useOccurrences, usePimAction } from "@/core/queries"
+import { useAccounts, useCollections, useKeyBindings, useOccurrences, usePimAction } from "@/core/queries"
 import type { Occurrence } from "@/core/types"
 import { useNowSecs } from "@/hooks/use-now"
 import { ariaKey, commandFor } from "@/lib/keys"
@@ -40,8 +40,8 @@ import { addDays, addMonths, dateInput, eventsOn, fmt, folio, fromSecs, monthDay
 import { EventDetailPane, EventPanel } from "./event-detail"
 import { useCalendars } from "./use-calendars"
 import { MonthGrid } from "./month-grid"
-import { BookingLinkPane, BookingLinks, BookingHeadAction } from "./booking-links"
-import { BOOKING_PICK, bookingOverline, openBookingLink, useBooking } from "./booking-store"
+import { BookingColumn, BookingLayers, BookingLinkPane, BookingList } from "./booking-links"
+import { openBookingLink, useBooking } from "./booking-store"
 import { AddCalendarsDialog } from "./interesting"
 import { TaskPlanPane, TasksPanel } from "./tasks"
 import { tasksOverline, useOpenTasks, usePlanning } from "./planning"
@@ -166,7 +166,6 @@ export function CalendarView() {
   const { data: accounts = [] } = useAccounts()
   const { data: keys } = useKeyBindings()
   const { data: openTasks = [] } = useOpenTasks()
-  const { data: bookingLinks } = useBookingLinks()
   const bookingOpen = useBooking((s) => s.open)
   // Planning a task takes the detail column (TasksPanel's onPlan closes an event open there).
   const planning = usePlanning((s) => s.task)
@@ -343,12 +342,11 @@ export function CalendarView() {
 
   const steps = <PagingSteps view={view} today={!phone || !todayInView} onToday={goToday} onStep={step} keys={keys} />
   const head = tool ? (
-    // Tasks counts its open items (brief C6): `TASKS · 07`; Booking links its links, with NEW LINK (brief C7).
+    // Tasks counts its open items (brief C6).
     <ScreenHead
-      overline={place === "tasks" ? tasksOverline(openTasks.length) : bookingOverline(bookingLinks?.length)}
+      overline={place === "tasks" ? tasksOverline(openTasks.length) : undefined}
       title={tool}
       switcher={switching.switcher}
-      actions={place === "booking" ? <BookingHeadAction /> : undefined}
       below={switcherLayer}
     />
   ) : (
@@ -412,8 +410,19 @@ export function CalendarView() {
       {/* What the calendars list opens (brief X1): the holidays picker by its intent, and the form that names a set. */}
       <AddCalendarsDialog />
       <SaveSetLayer />
+      {place === "booking" && <BookingLayers />}
     </>
   )
+
+  // From medium width up, a booking link is one page: the links are in the sidebar (ADR-0134).
+  if (place === "booking" && !phone) {
+    return (
+      <>
+        <BookingColumn switcher={switching.switcher} layer={switcherLayer} />
+        {forms}
+      </>
+    )
+  }
 
   if (wide) {
     return (
@@ -458,11 +467,11 @@ export function CalendarView() {
     <>
       <MasterDetail
         section={tool ?? "Calendar"}
-        pick={place === "tasks" ? "Plan a task to block time for it here." : place === "booking" ? BOOKING_PICK : vertical("calendar").pick}
+        pick={place === "tasks" ? "Plan a task to block time for it here." : vertical("calendar").pick}
         header={head}
         list={
           <AppFrameInset>
-            {tool ? place === "tasks" ? <TasksPanel onOpen={openEvent} onPlan={() => setSelected(null)} /> : <BookingLinks /> : body}
+            {tool ? place === "tasks" ? <TasksPanel onOpen={openEvent} onPlan={() => setSelected(null)} /> : <BookingList /> : body}
           </AppFrameInset>
         }
         detail={detail}

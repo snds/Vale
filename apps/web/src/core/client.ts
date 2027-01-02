@@ -759,6 +759,8 @@ export interface Invitation {
 export const addTeamMember = (name: string, email: string) => gatewayJson<Invitation>("/api/members", { method: "POST", body: JSON.stringify({ name, email }) })
 export const reinviteTeamMember = (id: string) => gatewayJson<Invitation>(`/api/members/${encodeURIComponent(id)}/invite`, { method: "POST" })
 export const removeTeamMember = (id: string) => gatewayJson<void>(`/api/members/${encodeURIComponent(id)}`, { method: "DELETE" })
+/** Who an unused invitation is from and for. */
+export const openInvitation = (code: string) => gatewayJson<{ host: string; email: string }>("/api/invitation", { method: "POST", body: JSON.stringify({ code }) })
 /** Opening an invitation: choose a password, and you're signed in. */
 export const joinGateway = (code: string, password: string) => gatewayJson<void>("/api/join", { method: "POST", body: JSON.stringify({ code, password }) })
 /** Says which conversation you have open, or none, so the team sees who's here. */

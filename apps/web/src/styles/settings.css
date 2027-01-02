@@ -4,16 +4,6 @@
  * unicron's knobs for one place.
  */
 
-/*
- * Shortcuts and gestures (brief T6; ADR-0111): a row's label is what the
- * command does ("Remind me in 3 days if nobody replies"), longer than the
- * Field Row's 140 px label column takes on one line. The key rows get a
- * wider column on the spacing scale; a phone stacks them anyway.
- */
-.vale-key-rows {
-  --c-field-row-label-width: calc(var(--spacing) * 72);
-}
-
 /* ── A group of settings as one card (ADR-0128) ──────────────────────────── */
 /* The canvas's card: raised, a border, 12 corners, and a hairline between rows. */
 .setting-card {
@@ -21,7 +11,316 @@
   border: var(--stroke-rule) solid var(--line-rule);
   border-radius: calc(var(--spacing) * 3);
   background: var(--surface-raised);
-  & > [data-slot="setting-row"]:not(:first-child) {
+  & > [data-slot="setting-row"]:not(:first-child),
+  & > [data-slot="radio-group"]:not(:first-child),
+  & > [data-slot="radio-group"] > [data-slot="setting-row"]:not(:first-child) {
     box-shadow: inset 0 var(--stroke-rule) 0 var(--line-rule);
+  }
+}
+
+/* ── The same rows on a desktop and a phone (ADR-0133) ───────────────────── */
+.setting-name {
+  font: var(--type-ui-weight, 400) var(--type-ui-size) / var(--type-ui-leading) var(--type-ui-family, inherit);
+}
+.setting-hint {
+  font-size: var(--type-meta-size);
+  line-height: var(--type-meta-leading);
+}
+/* A phone's: 16 px words, 13 px under them, and 56 px to press. */
+@media (width < 600px) {
+  .setting-card {
+    border-radius: calc(var(--spacing) * 4);
+  }
+  .setting-name {
+    font-size: 1rem;
+    line-height: 1.375rem;
+  }
+  .setting-hint {
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+  }
+  [data-slot="setting-row"] {
+    min-height: calc(var(--spacing) * 14);
+  }
+}
+/* A row that opens something. */
+[data-open-row] {
+  cursor: default;
+  outline: none;
+  color: inherit;
+  text-decoration: none;
+  &:hover:not([aria-disabled]) {
+    background: var(--surface-hover);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--line-focus);
+    outline-offset: -2px;
+    border-radius: inherit;
+  }
+  &[aria-disabled] {
+    cursor: not-allowed;
+  }
+}
+/* A row's value that opens a list: outlined like Unicron's small select, with room for its chevron. */
+.setting-pick {
+  display: inline-flex;
+  min-width: 0;
+}
+.setting-pick > [data-slot="button"] {
+  min-width: 0;
+  height: auto;
+  min-height: calc(var(--spacing) * 8);
+  gap: calc(var(--spacing) * 1.5);
+  padding-inline: calc(var(--spacing) * 2.5) calc(var(--spacing) * 2);
+  border: var(--stroke-rule) solid var(--line-rule);
+  border-radius: calc(var(--spacing) * 1.5);
+  font-size: var(--type-ui-size);
+  font-weight: inherit;
+}
+/* The text button beside a card's heading: the heading's size, no line under it until it is pointed at. */
+.setting-action {
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-leading);
+  & [data-slot="button"]:not(:hover) {
+    text-decoration: none;
+  }
+}
+/* A phone's: the value and a chevron at the row's full height, and its small buttons are words at the row's edge. */
+@media (width < 600px) {
+  .setting-pick {
+    max-width: 55%;
+  }
+  .setting-pick > [data-slot="button"] {
+    min-height: calc(var(--spacing) * 11);
+    gap: calc(var(--spacing) * 1);
+    padding-inline: 0;
+    border: 0;
+    color: var(--muted-foreground);
+    font-size: 1rem;
+    &:hover {
+      background: none;
+    }
+  }
+  .setting-action {
+    font-size: 0.9375rem;
+  }
+  [data-slot="setting-row"][role="group"] [data-slot="button"]:is([data-variant="link"], [data-variant="ghost-destructive"]) {
+    padding-inline: 0;
+    font-size: 0.9375rem;
+  }
+}
+/* A command's key, as the box you press to change it. */
+.key-box > [data-slot="button"] {
+  min-width: calc(var(--spacing) * 8);
+  height: calc(var(--spacing) * 7);
+  padding-inline: calc(var(--spacing) * 2);
+  border: var(--stroke-rule) solid var(--line-strong);
+  border-radius: calc(var(--spacing) * 1.5);
+  background: var(--surface-ground);
+  font-size: var(--type-ui-size);
+  font-weight: inherit;
+  &:hover {
+    background: var(--surface-hover);
+  }
+  [data-capturing] > & {
+    padding-inline: calc(var(--spacing) * 3);
+    border-color: var(--primary-text);
+    background: var(--primary-soft);
+  }
+}
+/* A link or a command to copy: the words, then the button, in one box. */
+.link-box {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 2.5);
+  min-width: 0;
+  padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 1.5) calc(var(--spacing) * 1.5) calc(var(--spacing) * 3);
+  border: var(--stroke-rule) solid var(--line-strong);
+  border-radius: calc(var(--spacing) * 2);
+}
+
+/* ── Appearance (ADR-0133) ───────────────────────────────────────────────── */
+.picture-choice {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--spacing) * 2.5);
+  & .choice-picture {
+    display: flex;
+    width: 100%;
+    height: 5.25rem;
+    overflow: clip;
+    border-radius: calc(var(--spacing) * 3);
+    outline: 1px solid var(--line-strong);
+    outline-offset: -1px;
+  }
+  &[data-picked] .choice-picture {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+  }
+  &[data-picked] .setting-name {
+    font-weight: 600;
+  }
+}
+.choice-picture :is(i, b) {
+  display: block;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--pic-line);
+}
+/* Each picture is the theme it stands for, whatever the app is in. */
+.theme-picture {
+  --pic-line: var(--g-theme-stone-line-strong, #cfd3d8);
+  --pic-word: var(--g-theme-stone-secondary, #5b5e66);
+  --pic-accent: #186683;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  background: #fff;
+  &[data-look="dark"] {
+    --pic-line: #41464e;
+    --pic-word: #a5abb5;
+    --pic-accent: #5fb3d3;
+    background: #1b1e22;
+  }
+  & > span {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 8px;
+  }
+  & > span:first-child {
+    width: 28%;
+    padding-inline: 5px;
+    border-inline-end: 1px solid color-mix(in srgb, var(--pic-line) 60%, transparent);
+    background: color-mix(in srgb, var(--pic-line) 20%, transparent);
+  }
+  & > span:first-child i:nth-child(2) {
+    background: var(--pic-accent);
+  }
+  & > span:last-child {
+    flex: 1;
+  }
+  & b {
+    width: 70%;
+    background: var(--pic-word);
+  }
+  & > span:last-child i:last-child {
+    width: 80%;
+  }
+}
+.picture-choice .density-picture {
+  --pic-line: var(--line-strong);
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding-inline: 12px;
+  background: var(--surface-ground);
+  &[data-look="roomy"] {
+    gap: 18px;
+  }
+  &[data-look="compact"] {
+    gap: 5px;
+  }
+  & > span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  & > span > span {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 3px;
+  }
+  & u {
+    width: 10px;
+    height: 10px;
+    border-radius: 99px;
+    background: var(--pic-line);
+  }
+  & b {
+    width: 55%;
+    background: var(--text-secondary);
+  }
+}
+.text-size {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-inline: 4px;
+  color: var(--text-secondary);
+  /* In px: the two letters and the track say where the stops are, so they stay put while the text grows. */
+  & > span:first-child {
+    font-size: 13px;
+  }
+  & > span:last-child {
+    font-size: 22px;
+  }
+  &[data-off] [role="slider"] {
+    opacity: 0.5;
+  }
+  & [role="slider"] {
+    position: relative;
+    flex: 1;
+    height: 28px;
+    touch-action: pan-y;
+    outline: none;
+    background:
+      linear-gradient(var(--primary), var(--primary)) 0 50% / calc(var(--at) * 100%) 2px no-repeat,
+      linear-gradient(var(--line-strong), var(--line-strong)) 0 50% / 100% 2px no-repeat;
+  }
+  & i {
+    position: absolute;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    margin: -3px;
+    border-radius: 99px;
+    background: var(--line-strong);
+    &[data-past] {
+      background: var(--primary);
+    }
+  }
+  & b {
+    position: absolute;
+    top: 50%;
+    inset-inline-start: calc(var(--at) * 100%);
+    width: 18px;
+    height: 18px;
+    margin: -9px;
+    border: 1px solid var(--line-strong);
+    border-radius: 99px;
+    background: #fff;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.24);
+  }
+  & [role="slider"]:focus-visible b {
+    outline: 2px solid var(--line-focus);
+    outline-offset: 2px;
+  }
+}
+@media (width < 600px) {
+  .text-size [role="slider"] {
+    height: 44px;
+  }
+  .text-size b {
+    width: 24px;
+    height: 24px;
+    margin: -12px;
+  }
+}
+/* Radio rows are the card's own rows. */
+.setting-card > [data-slot="radio-group"] {
+  display: contents;
+}
+/* Three choices side by side, each under its picture. */
+.picture-choices {
+  padding: calc(var(--spacing) * 4);
+  & > [data-slot="radio-group"] {
+    display: flex;
+    flex-direction: row;
+    gap: calc(var(--spacing) * 3);
   }
 }

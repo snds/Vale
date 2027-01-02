@@ -216,7 +216,7 @@ export const settings: DemoScenarios = {
   "invitation-ended": () => {
     standInForGateway({
       ...demoGateway({ helper: true, signedIn: false }),
-      join: async () => {
+      invitation: async () => {
         await pause()
         throw new Error("this invitation doesn't work any more. Ask for a new one.")
       },
@@ -309,6 +309,10 @@ function demoGateway({ helper, signedIn: start = true }: { helper: boolean; sign
         if (password !== "demo-member-password") throw new Error("that email and password don't match")
       } else if (password !== "demo-gateway-password") throw new Error("that's not the gateway password")
       session("in")
+    },
+    invitation: async () => {
+      await pause(100)
+      return { host: "Alex Rivera", email: "noor@studio.example" }
     },
     join: async (_code, password) => {
       await pause()

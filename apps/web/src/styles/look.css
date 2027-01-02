@@ -1,0 +1,33 @@
+/*
+ * Settings › Appearance's choices (ADR-0133), as `lib/look.ts` writes them on the page's root. Standard
+ * writes nothing, so these rules only ever add to what Unicron draws.
+ */
+
+/* Density: the room above and below each row of a list, and nothing else. */
+[data-density="roomy"] [data-slot="list-row"] {
+  padding-block: calc(var(--spacing) * 4);
+}
+[data-density="compact"] [data-slot="list-row"] {
+  padding-block: calc(var(--spacing) * 1.25);
+}
+[data-density="compact"] [data-slot="list-row"][data-layout="message"] [data-slot="list-row-body"] {
+  gap: 0;
+}
+[data-density="compact"] [data-slot="list-row"][data-size="compact"] {
+  min-height: calc(var(--spacing) * 11);
+}
+
+/* More contrast: the quieter inks become the body's or close to it, and the lines are easy to see. */
+[data-contrast="more"] {
+  --text-secondary: color-mix(in srgb, var(--text-body) 90%, var(--surface-ground));
+  --text-label: var(--text-secondary);
+  --muted-foreground: var(--text-secondary);
+  --line-rule: color-mix(in srgb, var(--text-body) 45%, var(--surface-ground));
+  --line-strong: color-mix(in srgb, var(--text-body) 65%, var(--surface-ground));
+}
+
+/* Underlined links: every link, and every button that reads as one. */
+[data-underline-links] :is(a[href]:not([data-slot]), [data-slot="button"][data-variant="link"]) {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}

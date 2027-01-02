@@ -2,6 +2,7 @@
 
 - **Status:** Accepted for the build, with one part Proposed: **DC12** (an update raises no toast; the mark on the way into Settings is the one signal, and the server's update rows live in About › SERVER), changing ADR-0076 and ADR-0077. Question for Sean: Q13 (the smaller changes to recorded decisions, as a set). It applies [ADR-0104](0104-settings-frame.md)'s row grammar, which is Proposed (DC1).
 - **Date:** 2026-11-15
+- **Changed by:** [ADR-0133](0133-settings-cards-and-appearance.md): Team and About are cards of rows, and About can report a problem. [ADR-0135](0135-first-run-and-the-door.md): the door's look and words, and an invitation says who sent it.
 - **Builds on:** [ADR-0016](0016-web-gateway.md) (the web gateway and its password), [ADR-0063](0063-shared-inbox.md) (team members and invitations), [ADR-0076](0076-automatic-updates.md) (the desktop app's updates), [ADR-0077](0077-gateway-updates.md) and [ADR-0078](0078-gateway-update-and-reload.md) (the gateway's update check, Update and Reload through the host helper), [ADR-0081](0081-harness-and-scenarios.md) (scenarios), [ADR-0083](0083-shell.md) (the update mark), [ADR-0086](0086-status.md) (UPDATING SERVER), [ADR-0087](0087-forms-and-questions.md) (the form layer, the confirm question), [ADR-0107](0107-first-run.md) (the focus frame).
 - **Design:** briefs X9, T10, T11 and T12 of the undrawn-areas design; cross-app decisions §3, §4, §5, §9, §10, §12. No Figma frame draws these screens.
 

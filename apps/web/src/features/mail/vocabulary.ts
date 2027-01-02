@@ -26,7 +26,7 @@ export interface MailVerb {
  * thing (ADR-0032), so a gesture is never the only way in.
  */
 export const SWIPE_CHOICES: { id: SwipeActionId; label: string; command?: string }[] = [
-  { id: "read", label: "Read / unread", command: "mail.unread" },
+  { id: "read", label: "Read or unread", command: "mail.unread" },
   { id: "archive", label: "Archive", command: "mail.archive" },
   { id: "star", label: "Star", command: "mail.star" },
   { id: "snooze-tomorrow", label: "Snooze until tomorrow", command: "mail.snooze-tomorrow" },

@@ -1,7 +1,7 @@
 // Search as a place (ADR-0085, ADR-0096), the command menu (⌘K) and the keys list (`?`).
 import { area, button, ensure, goBack, headTitle, press, sidebar, tabBar } from "./helpers.mjs"
 import { lane } from "./mail.mjs"
-import { settings } from "./settings.mjs"
+import { listed, settings } from "./settings.mjs"
 
 /** The Search screen's field, whatever it is looking through. */
 const field = (page) => page.getByRole("searchbox", { name: /^Search / })
@@ -204,7 +204,7 @@ export const scenes = [
       const { page } = app
       // ⌘K's settings rows are the settings page's sections, from one list.
       await settings(app)
-      const names = await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button").evaluateAll((els) => els.map((el) => el.textContent.trim()).filter((t) => !/^(Sign out|Back to )/.test(t)))
+      const names = await listed(page)
       ensure(names.includes("Notifications") && names.includes("Notes"), `the settings sections are: ${names.join(", ")}`)
       const menu = await commandMenu(app)
       await menu.getByRole("combobox").fill("settings")

@@ -1,9 +1,11 @@
 import type { ReactNode } from "react"
 
 import { Badge, Highlight, Icon, ListRow, TruncatedText } from "@unicron/ui"
+import { useLook } from "@/lib/look"
 import type { Lane, MessageSummary } from "@/core/types"
 
 import { displayName } from "./format"
+import { SenderPhoto } from "./sender-photo"
 import { rowTime } from "./row-time"
 import { RowTimeTip } from "./row-time-tip"
 
@@ -27,7 +29,7 @@ export interface MessageRowProps {
 /**
  * A conversation as a row (ADR-0085, ADR-0113): the core's `MessageSummary`
  * on unicron's message row, with the data the core has today and nothing
- * else. No face (Q8). Mail's lanes put it in a SwipeRow and give it a menu;
+ * else. A face only where Appearance asks for one (ADR-0133). Mail's lanes put it in a SwipeRow and give it a menu;
  * Search lists it bare.
  */
 export function MessageRow({ message: m, onOpen, selected, lane, now, account, query, menu }: MessageRowProps) {
@@ -40,6 +42,8 @@ export function MessageRow({ message: m, onOpen, selected, lane, now, account, q
   const at = lane === "snoozed" && m.snoozedUntil ? m.snoozedUntil : lane === "waiting" && m.followUpAt ? m.followUpAt : nudged ? Math.max(m.followUpAt!, m.sortAt) : m.sortAt
   const today = now !== undefined ? new Date(now * 1000) : undefined
   const subject = m.subject || "(no subject)"
+  const lines = useLook((s) => s.previewLines)
+  const photos = useLook((s) => s.photos)
   return (
     <ListRow
       layout="message"
@@ -74,7 +78,9 @@ export function MessageRow({ message: m, onOpen, selected, lane, now, account, q
         )
       }
       subject={query ? <Highlight text={subject} query={query} /> : <TruncatedText>{subject}</TruncatedText>}
-      preview={m.preview ? query ? <Highlight text={m.preview} query={query} /> : m.preview : undefined}
+      leading={photos ? <SenderPhoto message={m} /> : undefined}
+      previewLines={lines === 0 ? undefined : (lines as 1 | 2 | 3)}
+      preview={m.preview && (lines > 0 || query) ? query ? <Highlight text={m.preview} query={query} /> : m.preview : undefined}
       menu={menu}
     />
   )

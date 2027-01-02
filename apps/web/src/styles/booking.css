@@ -1,0 +1,211 @@
+/*
+ * The page a visitor books on (ADR-0134): a card on the ground, two columns
+ * where there is room and one where there is not. Its own width decides, so
+ * the owner's preview shows the same page (see shell.css for the rules).
+ */
+.booking-page {
+  container: booking / inline-size;
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+  min-height: 100dvh;
+  display: grid;
+  &[data-preview] {
+    min-height: 0;
+  }
+}
+@media (width >= 744px) {
+  :has(> [data-slot="app-frame"] .booking-page) {
+    background: var(--surface-sunken);
+  }
+  [data-slot="app-frame"]:has(.booking-page:not([data-preview])) {
+    background: none;
+  }
+}
+.booking-card {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 5);
+  min-width: 0;
+  padding: calc(var(--spacing) * 14) calc(var(--spacing) * 4) calc(var(--spacing) * 10);
+  .booking-page[data-preview] & {
+    padding-inline: 0;
+    padding-block: calc(var(--spacing) * 2);
+  }
+  /* Booked on a narrow page: its own heading leads, and says who with. */
+  &:not([data-lead]) > .booking-about {
+    display: none;
+  }
+}
+.booking-about {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: calc(var(--spacing) * 4);
+}
+.booking-facts,
+.booking-note {
+  grid-column: 1 / -1;
+}
+.booking-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--spacing) * 2) calc(var(--spacing) * 5);
+}
+.booking-steps {
+  min-width: 0;
+}
+.booking-heading {
+  font-weight: 600;
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+
+/* The days: equal tiles in one row, a weekday over its number. */
+.booking-days [data-slot="filter-chip-list"],
+.booking-times [data-slot="filter-chip-list"] {
+  width: 100%;
+}
+/* The picked one is filled and the rest are outlined, as the page has no other control to weigh against. */
+.booking-days [data-slot="filter-chip"],
+.booking-times [data-slot="filter-chip"] {
+  border: var(--stroke-rule) solid var(--line-strong);
+  background: transparent;
+  color: var(--text-body);
+  font-weight: 500;
+  &:hover {
+    background: var(--surface-hover);
+  }
+  &[aria-checked="true"] {
+    border-color: transparent;
+    background: var(--primary-fill);
+    color: var(--primary-foreground);
+    & .type-meta {
+      color: inherit;
+    }
+  }
+}
+.booking-days [data-slot="filter-chip-list"] {
+  display: flex;
+  gap: calc(var(--spacing) * 1.5);
+}
+.booking-days [data-slot="filter-chip"] {
+  flex: 1 1 0;
+  max-width: calc(var(--spacing) * 24);
+  min-width: 0;
+  height: calc(var(--spacing) * 16);
+  justify-content: center;
+  padding: 0;
+  border-radius: calc(var(--spacing) * 3);
+  & [data-slot="filter-chip-label"] {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(var(--spacing) * 0.5);
+  }
+  &:disabled {
+    border-color: transparent;
+    & .booking-day-number {
+      text-decoration: line-through;
+    }
+  }
+}
+.booking-day-number {
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The times: pills in even columns. */
+.booking-times [data-slot="filter-chip-list"] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(var(--spacing) * 2);
+}
+.booking-times [data-slot="filter-chip"] {
+  height: calc(var(--spacing) * 11.5);
+  justify-content: center;
+  font-size: var(--type-ui-size);
+}
+
+.booking-time {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 3);
+  padding: calc(var(--spacing) * 3) calc(var(--spacing) * 4);
+  border-radius: calc(var(--spacing) * 3);
+  background: var(--surface-selected);
+  [data-off] > & {
+    text-decoration: line-through;
+  }
+}
+.booking-done {
+  display: grid;
+  place-items: center;
+  width: calc(var(--spacing) * 10);
+  height: calc(var(--spacing) * 10);
+  border-radius: 999px;
+  color: var(--status-done);
+  background: color-mix(in srgb, var(--status-done) 14%, transparent);
+}
+.booking-choices {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 2);
+  /* The main button first where they stack, last where they stand in a row. */
+  &[data-end] {
+    flex-direction: column-reverse;
+  }
+}
+
+@container booking (width >= 680px) {
+  .booking-card {
+    flex-direction: row;
+    gap: 0;
+    width: calc(100% - var(--spacing) * 16);
+    max-width: 920px;
+    min-height: 520px;
+    margin: auto;
+    padding: 0;
+    overflow: clip;
+    border: var(--stroke-rule) solid var(--line-rule);
+    border-radius: calc(var(--spacing) * 4);
+    background: var(--surface-raised);
+    .booking-page[data-preview] & {
+      width: 100%;
+      padding: 0;
+    }
+    &:not([data-lead]) > .booking-about {
+      display: flex;
+    }
+  }
+  .booking-about {
+    flex: 0 0 300px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding: calc(var(--spacing) * 8);
+    border-inline-end: var(--stroke-rule) solid var(--line-rule);
+  }
+  .booking-facts {
+    flex-direction: column;
+  }
+  .booking-steps {
+    flex: 1;
+    padding: calc(var(--spacing) * 8);
+  }
+  .booking-times [data-slot="filter-chip-list"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .booking-times [data-slot="filter-chip"] {
+    height: calc(var(--spacing) * 10);
+  }
+  .booking-choices,
+  .booking-choices[data-end] {
+    flex-direction: row;
+  }
+  .booking-choices[data-end] {
+    justify-content: flex-end;
+  }
+}

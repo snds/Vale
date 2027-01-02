@@ -2,6 +2,7 @@
 
 - **Status:** Accepted. Part of the redesign Sean approved on 2026-11-23.
 - **Date:** 2027-01-01
+- **Changed by:** [ADR-0134](0134-booking-page-and-links.md): the sidebar's "Plan" list is gone: Tasks is above the calendars and each booking link is a row.
 - **Builds on:** [ADR-0122](0122-sidebar-and-title-row.md) (the sidebar), [ADR-0123](0123-mail-columns.md) (a column's own header).
 - **Replaces parts of:** [ADR-0098](0098-calendar-views.md): cards by default, the paging row, Go to date, the list and detail for Upcoming and the Day, and the next event's primary card. [ADR-0099](0099-event.md): the review dialog and the detail column. [ADR-0117](0117-theme-and-calendar-event.md): the selected event's edge.
 - **Design:** the approved canvas, https://claude.ai/artifact/QgtbDnorvuzqZhZsch7U9x.

@@ -4,6 +4,7 @@ import { QuickCreateButton, type CreateHandlers } from "./quick-create"
 import { returnToRoot, useScreen } from "./screen"
 import { usePersonName } from "./person"
 import { useUpdateMark } from "./update-mark"
+import { useAccountStep } from "@/features/settings/account-step"
 import { initials } from "@/features/mail/format"
 import { useWaitingOnYou, waitingMark } from "@/features/mail/waiting-on-you"
 import type { Vertical, VerticalId } from "./verticals"
@@ -38,26 +39,26 @@ export function PhoneTopRow({ active, settingsOpen, searchOpen, onSettings, onCl
   const name = usePersonName()
   const place = useScreen((s) => s.place)
   const pushed = useScreen((s) => s.pushed)
+  const accountStep = useAccountStep((s) => s.step.kind)
   if (frame.detailOpen || settingsOpen) {
+    const back = frame.back?.onBack ?? (settingsOpen ? onCloseSettings : undefined)
+    const words = settingsOpen ? (!frame.detailOpen ? active.label : accountStep === "list" ? "Settings" : "Accounts") : frame.detailOpen ? pushed?.back : undefined
     return (
       <AppFrameTopRow>
         {/* An open settings section goes back to the list of sections; the list goes back to the app. */}
-        {/* Settings' list is a pushed screen with its name in the top row (Mobile / 16), not a large page head. */}
         <TopBar
-          title={settingsOpen && !frame.detailOpen ? "Settings" : undefined}
-          titleAs={settingsOpen && !frame.detailOpen ? "h1" : undefined}
-          // A pushed item says where Back goes, in the accent (ADR-0124).
+          // A pushed item, and every settings screen, says where Back goes, in the accent (ADR-0124, ADR-0133).
           start={
-            frame.detailOpen && pushed?.back && frame.back ? (
+            words && back ? (
               <span className="-ms-3">
-                <Button variant="link" size="lg" data-slot="top-bar-back" aria-label={frame.back.label} onClick={frame.back.onBack}>
+                <Button variant="link" size="lg" data-slot="top-bar-back" aria-label={`Back to ${words}`} onClick={back}>
                   <Icon name="chevron--left" />
-                  {pushed.back}
+                  {words}
                 </Button>
               </span>
             ) : undefined
           }
-          onBack={frame.back?.onBack ?? (settingsOpen ? onCloseSettings : undefined)}
+          onBack={back}
           backLabel={frame.back?.label}
           actions={frame.detailOpen ? pushed?.actions : undefined}
         />

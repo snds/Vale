@@ -1,14 +1,12 @@
 import { useState } from "react"
 
-import { FieldRow, FieldRowAction, FieldRowValue, ToggleRow, toast } from "@unicron/ui"
+import { toast } from "@unicron/ui"
 import { FormLayer } from "@/components/editor-frame"
 import { getCoreClient } from "@/core/client"
 import { useNoteAction, useNotesPrefs, useNotesRelay } from "@/core/queries"
 import type { NotesPrefs } from "@/core/types"
-import { useRowSize } from "@/features/settings/row-size"
 import { useSettingSave } from "@/features/settings/save"
-import { SaveFailed } from "@/features/settings/save-failed"
-import { SettingBlock } from "@/features/settings/setting-block"
+import { RowAction, SettingCard, SettingCards, SettingRow, SettingSwitch } from "@/features/settings/setting-card"
 import { useConfirm } from "@/lib/confirm"
 
 import { ImportForm } from "./import-dialog"
@@ -22,16 +20,14 @@ const SYNC_VALUE: Record<SyncStatus, string> = { off: "Off", connecting: "Connec
 
 /**
  * Settings › Notes (brief T5; ADR-0111): what was the Notes More menu's
- * set-up, as rows. SYNC: where notes sync, with SET UP or CHANGE opening the
- * set-up form, and END-TO-END ENCRYPTION, which asks first and then shows the
- * KEY. READING: the two preferences, saved at once and silently. MOVING:
- * IMPORT (the import form) and EXPORT (a toast names where it went).
+ * set-up, as rows. Sync: where notes sync, encryption (it asks first) and
+ * its key. Reading: two preferences, saved at once. Move notes: import and
+ * export (a toast names where it went).
  */
 export function NotesSettings() {
   const { data: relay, isPending } = useNotesRelay()
   const { data: prefs } = useNotesPrefs()
   const sync = useSyncStatus()
-  const size = useRowSize()
   const form = useNotesSetupForm((s) => s.form)
   const confirm = useConfirm()
   const turnOn = useTurnOnEncryption(confirm)
@@ -55,48 +51,35 @@ export function NotesSettings() {
   // The relay's error shows even when this device has no relay saved: it is what the banner over Notes sends you here for.
   const syncing = relay || sync.status === "error" ? sync.status : "off"
 
+  const off = relay || sealed ? undefined : "Needs sync between devices."
   return (
-    <div className="flex flex-col gap-8">
-      <SettingBlock title="Sync">
-        <FieldRow
-          size={size}
-          label="Sync between devices"
-          description={syncing === "error" ? <span className="text-critical-text">{sync.error}</span> : relay ? undefined : "Through a relay you run, or one you trust."}
-          action={
-            <FieldRowAction disabled={isPending} onClick={() => openNotesForm("sync")}>
-              {relay ? "Change" : "Set up"}
-            </FieldRowAction>
-          }
-        >
-          {SYNC_VALUE[syncing]}
-        </FieldRow>
-        <FieldRow
-          size={size}
-          label="End-to-end encryption"
-          disabledReason={relay || sealed ? undefined : "Needs sync between devices."}
-          action={sealed ? undefined : <FieldRowAction onClick={() => relay && void turnOn(relay)}>Turn on</FieldRowAction>}
-        >
-          {sealed ? "On" : "Off"}
-        </FieldRow>
+    <SettingCards>
+      <SettingCard title="Sync">
+        <SettingRow label="Sync between devices" hint={syncing === "off" ? "Through a small server you run." : SYNC_VALUE[syncing]} failed={syncing === "error" ? sync.error : null}>
+          <RowAction disabled={isPending} onClick={() => openNotesForm("sync")}>
+            {relay ? "Change" : "Set up"}
+          </RowAction>
+        </SettingRow>
+        {/* Once notes are sealed they stay sealed (ADR-0062), so the switch turns on and never off. */}
+        <SettingSwitch label="End-to-end encryption" hint="Only your devices can read your notes." off={off} checked={sealed} onChange={(on) => on && relay && void turnOn(relay)} />
         {relay?.key && <RelayKeyRow relayKey={relay.key} />}
-      </SettingBlock>
+      </SettingCard>
 
-      <SettingBlock title="Reading">
-        <ToggleRow label="Find text in images" description="Read on this device." checked={prefs?.readImageText ?? true} disabled={!prefs} onCheckedChange={(on) => change("readImageText", on)} />
-        <SaveFailed message={save.failed("readImageText")} />
-        <ToggleRow label="Move checked items down" checked={prefs?.sortChecked ?? true} disabled={!prefs} onCheckedChange={(on) => change("sortChecked", on)} />
-        <SaveFailed message={save.failed("sortChecked")} />
-      </SettingBlock>
+      <SettingCard title="Reading">
+        <SettingSwitch label="Find text in images" hint="Read on this device." checked={prefs?.readImageText ?? true} disabled={!prefs} onChange={(on) => change("readImageText", on)} failed={save.failed("readImageText")} />
+        <SettingSwitch label="Move checked items down" checked={prefs?.sortChecked ?? true} disabled={!prefs} onChange={(on) => change("sortChecked", on)} failed={save.failed("sortChecked")} />
+      </SettingCard>
 
-      <SettingBlock title="Moving">
-        <FieldRow size={size} label="Import" action={<FieldRowAction onClick={() => openNotesForm("import")}>Import</FieldRowAction>}>
-          {/* A list of names: it wraps between words on a phone rather than being cut in the middle. */}
-          <FieldRowValue truncate="wrap">Apple Notes, Google Keep, Markdown</FieldRowValue>
-        </FieldRow>
-        <FieldRow size={size} label="Export" action={<FieldRowAction loading={exporting} onClick={() => void exportAll()}>Export</FieldRowAction>}>
-          <FieldRowValue truncate="wrap">All notes as Markdown</FieldRowValue>
-        </FieldRow>
-      </SettingBlock>
+      <SettingCard title="Move notes">
+        <SettingRow label="Import" hint="Apple Notes, Google Keep, or Markdown">
+          <RowAction onClick={() => openNotesForm("import")}>Import</RowAction>
+        </SettingRow>
+        <SettingRow label="Export" hint="Every note as Markdown">
+          <RowAction loading={exporting} onClick={() => void exportAll()}>
+            Export
+          </RowAction>
+        </SettingRow>
+      </SettingCard>
 
       <FormLayer open={form === "sync"} onClose={() => openNotesForm(null)}>
         {form === "sync" && <SyncSetupForm onDone={() => openNotesForm(null)} />}
@@ -105,6 +88,6 @@ export function NotesSettings() {
         {form === "import" && <ImportForm onDone={() => openNotesForm(null)} />}
       </FormLayer>
       {confirm.question(<EncryptionConsequences />)}
-    </div>
+    </SettingCards>
   )
 }

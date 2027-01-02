@@ -44,44 +44,59 @@ const toasts = (page) => page.locator("[data-sonner-toast]")
 /** The demo's booking pages (core/demo-scenarios/calendar.ts): the intro call, and Rui Costa's booking of it. */
 const INTRO = "/book/4f1c9a7e2b6d4e8a9c3f5b7d1e2a6c48"
 const CHANGE = `${INTRO}/b/9b2e7c4a1f6d3e8b5a0c2d4f6e8a1b3c`
-/** A Field Row by its label, in a page or a part of one. */
-const rowIn = (within, label) => within.locator('[data-slot="field-row"]').filter({ has: (within.page ? within.page() : within).getByText(label, { exact: true }) })
-/** Opens Booking links, Calendar's place (brief C7). */
+/** Opens Booking links (ADR-0134): a phone's list, or the first link from the sidebar. */
 const bookingLinks = async (app) => {
   await area(app, "Calendar")
-  await pick(app, "Booking links")
-  await app.page.getByRole("region", { name: "Booking links" }).first().waitFor()
+  if (app.phone) {
+    await pick(app, "Booking links")
+    await app.page.getByRole("region", { name: "Booking links" }).first().waitFor()
+  } else {
+    const list = await groups(app)
+    const first = list.getByRole("button", { name: "Intro call", exact: true })
+    await press(app, (await first.count()) ? first : list.getByRole("button", { name: "Booking links", exact: true }).last())
+  }
   await app.page.mouse.move(0, 0)
 }
-/** The open link: beside the list, or pushed. */
+/** The open link: the page, or a phone's pushed screen. */
 const linkPane = (page) => page.locator('[data-slot="booking-link"]:visible').first()
-/** Opens a link by its title. */
+/** Opens a link by its title: a row of a phone's list, or of the sidebar. */
 const openLink = async (app, title) => {
-  await bookingLinks(app)
-  await press(app, app.page.getByRole("list", { name: "Your booking links" }).getByRole("button", { name: title, exact: true }))
-  await linkPane(app.page).waitFor()
-  await app.page.mouse.move(0, 0)
-}
-/** The link's form on the form layer. */
-const linkForm = (page) => page.getByRole("dialog", { name: /booking link|Office hours/ })
-/** The preview layer. */
-const previewLayer = (page) => page.locator('[data-slot="booking-preview"]').locator("xpath=ancestor::*[@role='dialog'][1]")
-/** PREVIEW from the open link: its button beside the list, or MORE in a phone's top bar. */
-const previewIt = async (app) => {
   const { page } = app
   if (app.phone) {
-    await press(app, page.locator('[data-slot="top-bar"]:visible').getByRole("button", { name: "More", exact: true }))
-    await press(app, page.locator('[data-slot="adaptive-menu-item"], [role="menuitem"]').filter({ hasText: "Preview" }).first())
-  } else await press(app, linkPane(page).getByRole("button", { name: "Preview", exact: true }))
-  await previewLayer(page).getByRole("radiogroup", { name: "Free times" }).waitFor()
+    await bookingLinks(app)
+    await press(app, page.locator('[data-slot="setting-row"]').filter({ hasText: title }))
+  } else {
+    await area(app, "Calendar")
+    await pick(app, title)
+  }
+  await linkPane(page).waitFor()
   await page.mouse.move(0, 0)
+}
+/** The link's form on the form layer. */
+const linkForm = (page) => page.getByRole("dialog", { name: /booking link$/ })
+/** The preview layer. */
+const previewLayer = (page) => page.locator('[data-slot="booking-preview"]').locator("xpath=ancestor::*[@role='dialog'][1]")
+/** The open link's own actions: the page's head, or a phone's top bar. */
+const linkAction = (app, name) => (app.phone ? app.page.locator('[data-slot="top-bar"]:visible') : app.page.getByRole("group", { name: "Link actions" })).getByRole("button", { name, exact: true })
+const previewIt = async (app) => {
+  await press(app, linkAction(app, "Preview"))
+  await slots(previewLayer(app.page)).first().waitFor()
+  await app.page.mouse.move(0, 0)
+}
+/** A booking page's days and the picked day's times, in a page or the preview. */
+const bookingDays = (within) => within.getByRole("radiogroup", { name: "Day" }).getByRole("radio")
+const slots = (within) => within.getByRole("radiogroup", { name: "Time" }).getByRole("radio")
+/** Picks the first free time, which opens the details. */
+const firstTime = async (app, within) => {
+  await press(app, slots(within).first())
+  await within.getByRole("textbox", { name: "Your name" }).waitFor()
 }
 /** Books the first free time on a booking page (or in the preview) as this visitor. */
 const book = async (app, within, name, email) => {
-  await press(app, within.getByRole("radiogroup", { name: "Free times" }).getByRole("radio").first())
-  await within.getByRole("textbox", { name: "Name" }).fill(name)
+  await firstTime(app, within)
+  await within.getByRole("textbox", { name: "Your name" }).fill(name)
   await within.getByRole("textbox", { name: "Email" }).fill(email)
-  await press(app, within.getByRole("button", { name: /^Book( \(preview\))?$/ }))
+  await press(app, within.getByRole("button", { name: "Book it", exact: true }))
 }
 /** Add calendars (brief C5): the form layer's dialog, or a sheet on a phone. */
 const addCalendars = (page) => page.getByRole("dialog", { name: "Add calendars" })
@@ -740,7 +755,7 @@ export const scenes = [
     assert: async (app) => {
       const { page } = app
       const list = await groups(app)
-      for (const row of ["Tasks", "Booking links", "Save as set…"]) ensure(await list.getByRole("button", { name: row, exact: true }).count(), `${row} is not in the calendars list`)
+      for (const row of ["Tasks", "Booking links", "Save as set…"]) ensure(await list.getByRole("button", { name: new RegExp(`^${row}(, |$)`) }).count(), `${row} is not in the calendars list`)
       ensure(await list.getByRole("button", { name: "Add calendars", exact: true }).count(), "the first group has no Add calendars action")
       ensure(!(await list.locator('[role="checkbox"][aria-current]').count()), "a calendar says it is the current place: it is a filter")
       // Read-only (Vale 53): a mark on the row's one line, its words in the name, no second line.
@@ -1000,8 +1015,8 @@ export const scenes = [
       const overline = (await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()).trim()
       ensure(/^TASKS · \d+$/i.test(overline), `the head's overline reads "${overline}"`)
       ensure((await headTitle(page)) === "Tasks", "the page head does not name Tasks")
-      if (await sidebar(page).locator('[aria-label="Tasks"]').count()) ensure((await oneCurrent(sidebar(page), "the sidebar")) === "Tasks", "Tasks is not the sidebar's current place")
-      else ensure((await oneCurrent(await groups(app), "the calendars list")) === "Tasks", "Tasks is not the current place")
+      if (await sidebar(page).locator('[aria-label^="Tasks"]').count()) ensure(/^Tasks(, |$)/.test(await oneCurrent(sidebar(page), "the sidebar")), "Tasks is not the sidebar's current place")
+      else ensure(/^Tasks(, |$)/.test(await oneCurrent(await groups(app), "the calendars list")), "Tasks is not the current place")
       if (await switcherLayer(page).count()) await leaveLayer(app)
       // Back is the calendar again.
       await goBack(app)
@@ -1011,35 +1026,30 @@ export const scenes = [
     },
   },
   {
-    // Booking links, a place too (ADR-0101; brief C7): BOOKING LINKS // 002, NEW LINK, a row per link with
-    // its length, days and hours. On the way: the second time zone, which left the calendar's side list
-    // for Settings › Calendar.
+    // Booking links (ADR-0134): a row per link in Calendar's sidebar and the first one's page, with no list
+    // column; a phone's list of them, with its length and days under each.
     name: "places-booking-links",
     sizes: ["phone", "desktop", "medium"],
     scenario: "booking-links",
     sean: { kind: "undrawn", area: "calendar", screen: "booking-links" },
-    run: async (app) => {
-      await settings(app, "Calendar")
-      ensure(await app.page.getByRole("group", { name: "Second time zone" }).isVisible(), "Settings › Calendar has no second time zone")
-      await bookingLinks(app)
-    },
+    run: (app) => bookingLinks(app),
     assert: async (app) => {
       const { page } = app
-      ensure(await page.getByRole("region", { name: "Booking links" }).first().isVisible(), "the Booking links panel is not showing")
-      ensure(await button(page, "New link").first().isVisible(), "a booking link cannot be made from here")
-      const overline = (await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()).trim()
-      ensure(/^BOOKING LINKS · 2$/i.test(overline), `the head's overline reads "${overline}"`)
-      ensure((await headTitle(page)) === "Booking links", "the page head does not name Booking links")
-      const rows = page.getByRole("list", { name: "Your booking links" }).getByRole("listitem")
-      ensure((await rows.count()) === 2, `${await rows.count()} rows, not the demo's two links`)
-      ensure(/30 min · weekdays · 9:00 AM – 5:00 PM/i.test(await rows.first().innerText()), "the intro call's row does not say 30 MIN · WEEKDAYS · 9:00 AM – 5:00 PM")
-      if (await sidebar(page).locator('[aria-label="Booking links"]').count()) ensure((await oneCurrent(sidebar(page), "the sidebar")) === "Booking links", "Booking links is not the sidebar's current place")
-      if (app.size === "desktop") ensure(await page.getByText("Pick a booking link to see it here.").isVisible(), "the empty detail column does not say what to pick")
+      if (app.phone) {
+        ensure((await headTitle(page)) === "Booking links", "the page head does not name Booking links")
+        const rows = page.getByRole("region", { name: "Booking links" }).locator('[data-slot="setting-row"]')
+        ensure((await rows.count()) === 2, `${await rows.count()} rows, not the demo's two links`)
+        ensure(/30 minutes · weekdays/.test(await rows.first().innerText()), "the intro call's row does not say 30 minutes · weekdays")
+        ensure(await button(page, "New booking link").first().isVisible(), "a booking link cannot be made from here")
+      } else {
+        ensure(await linkPane(page).isVisible(), "no link's page is open")
+        ensure(!(await page.getByRole("list", { name: "Your booking links" }).count()), "Booking links still has a list column")
+      }
     },
   },
   {
-    // One link (brief C7): LINK cut in the middle with COPY LINK, LENGTH, HOURS, DAYS AHEAD, CALENDAR and
-    // NOTE; PREVIEW, EDIT and DELETE beside the list, or EDIT and MORE in a phone's top bar.
+    // One link (ADR-0134): its address with Copy link, What people can book, and the note; Preview, Edit
+    // and More beside its title, or in a phone's top bar.
     name: "calendar-booking-link",
     sizes: ["phone", "desktop", "medium"],
     scenario: "booking-links",
@@ -1050,50 +1060,46 @@ export const scenes = [
     assert: async (app) => {
       const { page } = app
       const pane = linkPane(page)
-      for (const label of ["Link", "Length", "Hours", "Days ahead", "Calendar", "Note"]) ensure(await rowIn(pane, label).count(), `the link has no ${label} row`)
-      ensure(await rowIn(pane, "Link").getByRole("button", { name: "Copy link" }).isEnabled(), "COPY LINK cannot be used on a gateway")
-      ensure((await rowIn(pane, "Link").textContent()).includes("/book/4f1c9a7e2b6d4e8a9c3f5b7d1e2a6c48"), "the LINK row does not hold the page's address")
-      if (app.phone) {
-        const bar = page.locator('[data-slot="top-bar"]:visible')
-        ensure(await bar.getByRole("button", { name: "Edit", exact: true }).isVisible(), "the top bar has no Edit")
-        ensure(await bar.getByRole("button", { name: "More", exact: true }).isVisible(), "the top bar has no More")
-      } else for (const name of ["Preview", "Edit", "Delete"]) ensure(await pane.getByRole("button", { name, exact: true }).isVisible(), `the link has no ${name}`)
+      const text = await pane.innerText()
+      for (const words of ["Length", "30 minutes", "Hours", app.phone ? "Weekdays, 9 AM – 5 PM" : "Weekdays, 9:00 AM – 5:00 PM", "How far ahead", "7 days", "Goes in", "Note on the page"]) ensure(text.includes(words), `the link does not say ${words}`)
+      ensure(await pane.getByRole("button", { name: "Copy link" }).isEnabled(), "Copy link cannot be used on a server")
+      if (!app.phone) ensure(text.includes("/book/4f1c9a7e2b6d4e8a9c3f5b7d1e2a6c48"), "the page does not show the link's address")
+      for (const name of ["Preview", "Edit", "More"]) ensure(await linkAction(app, name).isVisible(), `the link has no ${name}`)
     },
   },
   {
-    // The form (brief C7) on the form layer, checked as every form is: TITLE, LENGTH, FROM and TO,
-    // Weekdays only, DAYS AHEAD as chips, CALENDAR with its helper, NOTE; CREATE LINK. Saved, it opens.
+    // The form (ADR-0134) on the form layer, checked as every form is. Saved, the new link opens.
     name: "booking-link-form",
     scenario: "booking-links",
     sean: { kind: "undrawn", area: "calendar", screen: "booking-link-form" },
     run: async (app) => {
+      const { page } = app
       await bookingLinks(app)
       const open = async () => {
-        await press(app, button(app.page, "New link"))
-        return linkForm(app.page)
+        // The sidebar's own button; a phone's is in its list's head.
+        await press(app, button(app.phone ? page : await groups(app), "New booking link").first())
+        return linkForm(page)
       }
       await formLayer(app, { open, write: (form) => form.getByRole("textbox", { name: "Title" }).fill("Office hours"), primary: "Create link" })
-      ensure(await linkPane(app.page).getByText("Office hours").count(), "the new link did not open")
+      ensure((await linkPane(page).getAttribute("aria-label")) === "Office hours", "the new link did not open")
       await toastGone(app)
-      // A phone and medium width pushed it over the list: back to the list for the next one.
-      if (!(await button(app.page, "New link").count())) await goBack(app)
-      await press(app, button(app.page, "New link").first())
-      const form = linkForm(app.page)
-      await ensureMarks(app, form, formPrimary(form, "Create link"), form.getByRole("textbox", { name: "Title" }), "Give the link a title.")
-      await form.getByRole("textbox", { name: "Title" }).fill("Office hours")
-      await app.page.mouse.move(0, 0)
+      // A phone pushed it over the list: back to the list for the next one.
+      if (app.phone) await goBack(app)
+      const form = await open()
+      await ensureMarks(app, form, formPrimary(form, "Create link"), form.getByRole("textbox", { name: "Title" }), "Add a title. It's what people see.")
+      await page.mouse.move(0, 0)
     },
     assert: async (app) => {
       const form = linkForm(app.page)
-      for (const label of ["Length", "Days ahead", "Calendar"]) ensure(await rowIn(form, label).count(), `the form has no ${label} row`)
+      const on = async (name) => (await form.getByRole("radiogroup", { name }).getByRole("radio", { checked: true }).innerText()).trim()
+      ensure((await on("Length")) === "30 min", "a new link is not 30 minutes long")
+      ensure((await on("How far ahead")) === "7 days", "a new link does not offer 7 days ahead")
       ensure(await form.getByRole("switch", { name: "Weekdays only" }).isChecked(), "Weekdays only is not on for a new link")
-      ensure((await form.getByRole("radiogroup", { name: "Days ahead" }).getByRole("radio", { checked: true }).innerText()).trim().toLowerCase() === "7 days", "a new link does not offer 7 days ahead")
-      ensure(await form.getByText("A calendar on a mail account also emails the booker.").isVisible(), "CALENDAR has no helper line")
+      ensure(await form.getByText(/^Guests get (an email invitation|no email from this one)\.$/).isVisible(), "Calendar does not say whether guests get an email")
     },
   },
   {
-    // The preview (brief C7): a viewer, a sheet on a phone, the info banner above the real page, whose
-    // button reads BOOK (PREVIEW).
+    // The preview: a viewer, a sheet on a phone, with a banner above the real page.
     name: "booking-preview",
     scenario: "booking-links",
     sean: { kind: "undrawn", area: "calendar", screen: "booking-preview" },
@@ -1104,21 +1110,20 @@ export const scenes = [
     assert: async (app) => {
       const layer = previewLayer(app.page)
       ensure(await layer.getByText("Preview: what visitors see. Booking here adds a real event.").isVisible(), "the preview has no banner")
-      ensure(await layer.getByRole("button", { name: "Book (preview)" }).isVisible(), "the preview's button does not read BOOK (PREVIEW)")
       // The viewer's width on a desktop; in a window too narrow for it, the dialog takes the screen (contract 5.1c C10).
       if (app.size === "desktop") ensure(Math.round((await layer.boundingBox()).width) === dialogWidth(app, "viewer"), "the preview is not the viewer's width")
     },
   },
   {
     // Asserting: a link is created, previewed (the banner shows), booked, then moved and canceled
-    // through the booker's page; canceling asks, with focus on its no.
+    // on the booker's page; canceling asks, with focus on its no.
     name: "booking-flow",
     sizes: ["desktop", "phone"],
     run: async (app) => {
       const { page } = app
       await bookingLinks(app)
-      // No links yet: the empty state's NEW LINK, as a first-time owner finds it.
-      await press(app, page.locator('section[aria-label="Booking links"]').getByRole("button", { name: "New link", exact: true }).last())
+      // No links yet: the empty state's own button, as a first-time owner finds it.
+      await press(app, button(page, "New booking link").last())
       const form = linkForm(page)
       await form.getByRole("textbox", { name: "Title" }).fill("Office hours")
       await press(app, formPrimary(form, "Create link"))
@@ -1126,106 +1131,94 @@ export const scenes = [
       await linkPane(page).waitFor()
       await previewIt(app)
       const layer = previewLayer(page)
-      ensure(await layer.getByText("Preview: what visitors see. Booking here adds a real event.").isVisible(), "the preview has no banner")
       await book(app, layer, "Ines Duarte", "ines.duarte@example.com")
-      ensure(await layer.getByText("You're booked.").isVisible(), "booking did not confirm")
-      await press(app, layer.getByRole("button", { name: "See their page" }))
-      const before = (await rowIn(layer, "When").innerText()).trim()
-      await press(app, layer.getByRole("button", { name: "Pick a new time" }))
-      await press(app, layer.getByRole("radiogroup", { name: "New times" }).getByRole("radio").nth(1))
-      await press(app, layer.getByRole("button", { name: "Move", exact: true }))
-      await layer.getByText(/^Moved to /).waitFor()
-      ensure((await rowIn(layer, "When").innerText()).trim() !== before, "MOVE did not change the time")
+      await layer.getByRole("heading", { name: "You're booked" }).waitFor()
+      const time = layer.locator('[data-slot="booking-time"]')
+      const before = (await time.innerText()).trim()
+      await press(app, layer.getByRole("button", { name: "Change the time" }))
+      ensure(/^Now: /.test((await time.innerText()).trim()), "the time it has now is not in sight while picking another")
+      await press(app, slots(layer).nth(1))
+      await press(app, layer.getByRole("button", { name: /^Move to / }))
+      await layer.getByRole("heading", { name: "Your booking moved" }).waitFor()
+      ensure((await time.innerText()).trim() !== before, "Move did not change the time")
       await press(app, layer.getByRole("button", { name: "Cancel booking" }))
       const ask = page.getByRole("dialog", { name: "Cancel this booking?" })
       ensure(await ask.isVisible(), "canceling did not ask")
       ensure(await ask.getByRole("button", { name: "Keep it" }).evaluate((el) => el === document.activeElement), "the question's focus is not on its no")
       await press(app, ask.getByRole("button", { name: "Cancel booking" }))
-      await layer.getByText("This booking is canceled.").waitFor()
-      ensure(!(await layer.getByRole("button", { name: "Pick a new time" }).count()), "a canceled booking can still move")
+      await layer.getByRole("heading", { name: "This booking is canceled" }).waitFor()
+      ensure(!(await layer.getByRole("button", { name: "Change the time" }).count()), "a canceled booking can still move")
     },
   },
   {
-    // The visitor's page (brief C7, B), in the focus frame at 432, led by the owner's name (Vale 56): BOOK // 30 MIN, the title, "With …"
-    // and the note; FREE TIMES as one chip group across the days; YOUR DETAILS; one primary BOOK.
+    // The visitor's page (ADR-0134): a card on the ground, led by the owner, not Vale; pick a day, then a
+    // time on it. A phone has one column and five days at a time.
     name: "calendar-booking-page",
     path: INTRO,
     scenario: "booking-links",
     sean: { kind: "undrawn", area: "booking", screen: "page" },
     assert: async (app) => {
       const { page } = app
-      const frame = page.locator('[data-slot="app-frame-focus-column"]')
-      const box = await frame.boundingBox()
-      ensure(Math.round(box.width) === (app.phone ? app.viewport.width : 432), `the column is ${Math.round(box.width)} wide`)
-      ensure(/^BOOK · 30 MIN$/i.test((await page.locator('[data-slot="page-head-overline"]').first().innerText()).trim()), "the head's overline is not BOOK · 30 MIN")
-      ensure((await page.getByRole("heading", { level: 1 }).innerText()).trim() === "Intro call", "the head does not name the link")
-      ensure(await page.getByText(/^With /).isVisible(), "the page does not say who it is with")
-      // Vale 56: the page leads with the owner's name, not Vale's lockup; a phone shows three days, then MORE DAYS.
+      ensure((await page.getByRole("heading", { level: 1 }).innerText()).trim() === "Intro call", "the page does not name the link")
       ensure(!(await page.locator('[data-slot^="app-lockup"]').count()), "the visitor's page shows Vale's lockup")
-      const host = page.locator('[data-slot="booking-host"]')
-      ensure((await host.count()) === 1, "the page does not lead with the owner's name")
       // The owner's name, not an account's label ("Personal", "Work") or a stand-in ("Me").
-      ensure((await host.innerText()).trim() === "Alex Rivera", `the page leads with "${(await host.innerText()).trim()}", not the owner's name`)
-      ensure(await page.getByText("With Alex Rivera", { exact: true }).isVisible(), "the page does not say it is with the owner")
-      const days = page.locator('[data-slot="booking-day"]')
-      const more = page.getByRole("button", { name: "More days", exact: true })
-      if (app.phone) {
-        ensure((await days.count()) === 3, `a phone shows ${await days.count()} days, not three`)
-        ensure(await more.isVisible(), "a phone has no MORE DAYS")
-      } else ensure(!(await more.count()), "a desktop has MORE DAYS")
-      ensure(await page.getByText(/^Times are in your time zone \(.+\)\.$/).isVisible(), "the page does not name the visitor's zone")
-      ensure((await page.getByRole("radiogroup", { name: "Free times" }).count()) === 1, "the free times are not one chip group")
-      ensure((await page.getByRole("radiogroup", { name: "Free times" }).getByRole("radio").count()) > 4, "the page offers almost no times")
-      for (const name of ["Name", "Email", "Note"]) ensure(await page.getByRole("textbox", { name }).isVisible(), `YOUR DETAILS has no ${name}`)
-      ensure((await page.getByRole("button", { name: "Book", exact: true }).count()) === 1, "the page has no BOOK")
+      const host = (await page.locator('[data-slot="booking-host"]').innerText()).trim()
+      ensure(host === "Alex Rivera", `the page leads with "${host}", not the owner's name`)
+      const card = await page.locator(".booking-card").boundingBox()
+      ensure(Math.round(card.width) === (app.phone ? app.viewport.width : 920), `the card is ${Math.round(card.width)} wide`)
+      ensure(await page.getByText(/, yours$/).isVisible(), "the page does not name the visitor's zone")
+      const days = await bookingDays(page).count()
+      ensure(days <= (app.phone ? 5 : 7) && days > 2, `the page shows ${days} days`)
+      ensure((await slots(page).count()) > 4, "the page offers almost no times")
+      ensure(!(await page.getByRole("textbox").count()), "the page asks for details before a time is picked")
     },
   },
   {
-    // BOOK stays on (ADR-0131): pressed with nothing filled in, the times, NAME and EMAIL each say what is
-    // missing, and focus goes to the first time.
+    // Book it stays on (ADR-0131): pressed with nothing filled in, each field says what is missing. Change
+    // goes back to the times and keeps what was typed.
     name: "booking-page-missing",
     path: INTRO,
     scenario: "booking-links",
     run: async (app) => {
       const { page } = app
-      await press(app, page.getByRole("button", { name: "Book", exact: true }))
-      for (const words of ["Pick a time.", "Add your name.", "Add your email address."]) ensure(await page.getByText(words, { exact: true }).isVisible(), `BOOK does not say “${words}”`)
-      const times = page.getByRole("radiogroup", { name: "Free times" }).getByRole("radio")
-      ensure(await times.first().evaluate((el) => el === document.activeElement), "focus is not on the first time")
-      await press(app, times.first())
-      ensure(!(await page.getByText("Pick a time.", { exact: true }).count()), "the times stay marked once one is picked")
-      await ensureMarks(app, page, page.getByRole("button", { name: "Book", exact: true }), page.getByRole("textbox", { name: "Name" }), "Add your name.")
+      await firstTime(app, page)
+      const go = page.getByRole("button", { name: "Book it", exact: true })
+      await press(app, go)
+      for (const words of ["Add your name.", "Add your email address."]) ensure(await page.getByText(words, { exact: true }).isVisible(), `Book it does not say “${words}”`)
+      await ensureMarks(app, page, go, page.getByRole("textbox", { name: "Your name" }), "Add your name.")
+      await page.getByRole("textbox", { name: "Email" }).fill("ines@duarte")
+      await press(app, page.getByRole("button", { name: "Change", exact: true }))
+      await press(app, slots(page).nth(1))
+      ensure((await page.getByRole("textbox", { name: "Email" }).inputValue()) === "ines@duarte", "Change lost what was typed")
+      await press(app, go)
+      await page.mouse.move(0, 0)
     },
   },
   {
-    // Booked (brief C7): BOOKED, "You're booked.", the time, the host's-calendar line, and CHANGE OR
-    // CANCEL with the private link and COPY LINK.
+    // Booked: the time, changing it, canceling it, and the private link. The address becomes the booking's own.
     name: "booking-booked",
     path: INTRO,
     scenario: "booking-links",
     sean: { kind: "undrawn", area: "booking", screen: "booked" },
     run: async (app) => {
       await book(app, app.page, "Ines Duarte", "ines.duarte@example.com")
+      await app.page.getByRole("heading", { name: "You're booked" }).waitFor()
     },
     assert: async ({ page }) => {
-      ensure(await page.getByText("You're booked.").isVisible(), "booking did not confirm")
-      const row = rowIn(page, "Change or cancel")
-      ensure(await row.getByRole("button", { name: "Copy link" }).isVisible(), "the private link has no COPY LINK")
-      ensure(await row.getByText("Keep it. It's only for you.").isVisible(), "the private link has no warning")
+      for (const name of ["Change the time", "Cancel booking"]) ensure(await page.getByRole("button", { name }).isVisible(), `the booked page has no ${name}`)
+      ensure(await page.getByText(/private link/).isVisible(), "the page does not say how to change it later")
+      ensure(/\/book\/[^/]+\/b\/[^/]+$/.test(new URL(page.url()).pathname), "the address is not the booking's own")
     },
   },
   {
-    // The booker's change page (brief C7, C): BOOKING, the title, WHEN in their zone, BOOKED BY; PICK A NEW
-    // TIME and CANCEL BOOKING.
+    // The booker's page, opened later by its private link.
     name: "booking-change",
     path: CHANGE,
     scenario: "booking-booked",
     sean: { kind: "undrawn", area: "booking", screen: "change" },
     assert: async ({ page }) => {
-      ensure(/^BOOKING$/i.test((await page.locator('[data-slot="page-head-overline"]').first().innerText()).trim()), "the head's overline is not BOOKING")
-      ensure((await rowIn(page, "Booked by").textContent()).includes("Rui Costa"), "BOOKED BY does not name the booker")
-      ensure(await rowIn(page, "When").getByText(/^In your time zone \(.+\)$/).isVisible(), "WHEN does not name the zone")
-      ensure(await page.getByRole("button", { name: "Pick a new time" }).isEnabled(), "the booking cannot move")
+      ensure(await page.getByRole("heading", { name: "You're booked" }).isVisible(), "the page does not say it is booked")
+      ensure(await page.getByRole("button", { name: "Change the time" }).isEnabled(), "the booking cannot move")
       ensure(await page.getByRole("button", { name: "Cancel booking" }).isVisible(), "the booking cannot be canceled")
     },
   },
@@ -1234,60 +1227,72 @@ export const scenes = [
     path: CHANGE,
     scenario: "booking-booked",
     run: async (app) => {
-      await press(app, app.page.getByRole("button", { name: "Pick a new time" }))
-      await press(app, app.page.getByRole("radiogroup", { name: "New times" }).getByRole("radio").first())
+      await press(app, app.page.getByRole("button", { name: "Change the time" }))
+      await press(app, slots(app.page).first())
+      await app.page.mouse.move(0, 0)
     },
-    assert: async ({ page }) => ensure(await page.getByRole("button", { name: "Move", exact: true }).isEnabled(), "MOVE cannot be used with a time picked"),
+    assert: async ({ page }) => {
+      ensure(await page.getByRole("button", { name: /^Move to .+[AP]M$/ }).isEnabled(), "the button does not say the new time")
+      ensure(await page.getByRole("button", { name: "Keep the old time" }).isVisible(), "there is no way to keep the old time")
+    },
   },
   {
-    // A link that is off, deleted, or was never one: the critical empty state.
+    // A link that is off, deleted, or was never one.
     name: "booking-link-off",
     path: "/book/00000000000000000000000000000000",
-    assert: async ({ page }) => ensure(await page.getByText("This link isn't active.").isVisible(), "an unknown link does not say it isn't active"),
+    assert: async ({ page }) => ensure(await page.getByText("This link isn't active").isVisible(), "an unknown link does not say it isn't active"),
   },
   {
     name: "booking-no-times",
     path: INTRO,
     scenario: "booking-no-times",
     assert: async ({ page }) => {
-      ensure(await page.getByText("No free times right now.").isVisible(), "a link with no times does not say so")
-      ensure(!(await page.getByRole("button", { name: "Book", exact: true }).count()), "BOOK shows with nothing to book")
+      ensure(await page.getByText("No free times right now").isVisible(), "a link with no times does not say so")
+      ensure(!(await page.getByRole("radio").count()), "there are days to pick with nothing to book")
     },
   },
   {
-    // Asserting: someone else took the time first. The page says so in a compact critical banner, and
-    // the times load again without it.
+    // Asserting: someone else took the time first. Back to the times, which say so and load again without it.
     name: "booking-just-taken",
     path: INTRO,
     scenario: "booking-just-taken",
     run: async (app) => {
       const { page } = app
-      const first = page.getByRole("radiogroup", { name: "Free times" }).getByRole("radio").first()
-      const gone = await first.getAttribute("aria-label")
+      const gone = await slots(page).first().getAttribute("aria-label")
       await book(app, page, "Ines Duarte", "ines.duarte@example.com")
-      await page.getByText("That time was just taken. Pick another.").waitFor()
+      await page.getByText(/^Someone just took \d+:\d\d [AP]M\. Pick another time\.$/).waitFor()
       await app.settle()
-      ensure(!(await page.getByRole("radio", { name: gone, exact: true }).count()), "the times did not reload without the taken one")
-      ensure(!(await page.getByRole("radiogroup", { name: "Free times" }).getByRole("radio", { checked: true }).count()), "a time is still picked")
+      ensure(!(await page.getByRole("radio", { name: gone, exact: true }).count()), "the taken time is still offered")
+      ensure(!(await page.getByRole("radiogroup", { name: "Time" }).getByRole("radio", { checked: true }).count()), "a time is still picked")
       await page.mouse.move(0, 0)
     },
   },
   { name: "booking-loading", path: INTRO, scenario: "booking-loading", loading: true, assert: async ({ page }) => ensure(await page.getByRole("status").filter({ hasText: "Loading free times…" }).count(), "the loading page says nothing to a screen reader") },
   {
+    // Canceling asks first, and says which booking and who will see it.
+    name: "booking-cancel",
+    path: CHANGE,
+    scenario: "booking-booked",
+    run: async (app) => {
+      await press(app, app.page.getByRole("button", { name: "Cancel booking" }))
+    },
+    assert: async ({ page }) => ensure(await page.getByRole("dialog", { name: "Cancel this booking?" }).getByText(/ at \d+:\d\d [AP]M\. Alex Rivera will see it's off\.$/).isVisible(), "the question does not say which booking"),
+  },
+  {
     name: "booking-canceled",
     path: CHANGE,
     scenario: "booking-canceled",
     assert: async ({ page }) => {
-      ensure(await page.getByText("This booking is canceled.").isVisible(), "a canceled booking does not say so")
-      ensure(await rowIn(page, "Was").count(), "a canceled booking does not say when it was")
-      ensure(!(await page.getByRole("button", { name: "Pick a new time" }).count()), "a canceled booking can still move")
+      ensure(await page.getByRole("heading", { name: "This booking is canceled" }).isVisible(), "a canceled booking does not say so")
+      ensure(/^Was: /.test((await page.locator('[data-slot="booking-time"]').innerText()).trim()), "a canceled booking does not say when it was")
+      ensure(!(await page.getByRole("button", { name: "Change the time" }).count()), "a canceled booking can still move")
     },
   },
   {
     name: "booking-started",
     path: CHANGE,
     scenario: "booking-started",
-    assert: async ({ page }) => ensure(await page.getByText("This booking has started, so it can't be changed here.").isVisible(), "a started booking does not say it can't change"),
+    assert: async ({ page }) => ensure(await page.getByText("It can't be changed here. Write to Alex Rivera instead.").isVisible(), "a started booking does not say it can't change"),
   },
   {
     name: "booking-moved-out",
@@ -1299,13 +1304,13 @@ export const scenes = [
     },
   },
   {
-    // The desktop app has no public address (ADR-0026): Booking links says the pages need the gateway.
+    // The desktop app has no public address (ADR-0026): Booking links says they need a server.
     name: "booking-desktop-app",
     scenario: "booking-desktop",
     run: (app) => bookingLinks(app),
     assert: async ({ page }) => {
-      ensure(await page.getByText("Booking pages need the gateway.").isVisible(), "the desktop app does not say booking pages need the gateway")
-      ensure(!(await button(page, "New link").count()), "the desktop app offers NEW LINK")
+      ensure(await page.getByText("Booking links need a server.").isVisible(), "the desktop app does not say booking links need a server")
+      ensure(!(await button(page, "New booking link").count()), "the desktop app offers a new booking link")
     },
   },
   {

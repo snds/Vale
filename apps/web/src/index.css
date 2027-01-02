@@ -16,7 +16,10 @@
 @import "./styles/calendar.css";
 @import "./styles/contacts.css";
 @import "./styles/notes.css";
+@import "./styles/booking.css";
+@import "./styles/focus.css";
 @import "./styles/settings.css";
+@import "./styles/look.css";
 
 /* What only Vale adds to the base layer; unicron's sets borders, outlines, and the body colors. */
 @layer base {

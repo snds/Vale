@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"
 
-import { type IconName, Button, Field, FieldLabel, FieldRow, FieldRowAction, NativeSelect, NativeSelectOption, NavItem, SectionHeader, Skeleton, TextField, toast, useAppFrame } from "@unicron/ui"
+import { type IconName, Button, Field, FieldLabel, Icon, NativeSelect, NativeSelectOption, SegmentedToggle, SegmentedToggleItem, Skeleton, StatusOrb, TextField, toast, useAppFrame } from "@unicron/ui"
 import { usePushedScreen } from "@/app/places"
 import { gatewayMe, getCoreClient, isDesktopApp, isMember, signOutOfGateway } from "@/core/client"
 import { useAccounts, useCore } from "@/core/queries"
 import type { Account, AccountConfig, DavConfig, JmapConfig, OAuthIssuer, Provider, Security, ServerConfig } from "@/core/types"
+import { ACCOUNT_SWATCHES } from "@/features/mail/account-swatches"
 import { useConfirm } from "@/lib/confirm"
 import { NOT_EMAIL, NOT_WEB_ADDRESS, focusFirstProblem, isEmail, isWebAddress, useFieldCheck } from "@/lib/field-check"
 import { fullTime } from "@/lib/when"
@@ -13,13 +14,23 @@ import { fullTime } from "@/lib/when"
 import { OAuthSignIn } from "./oauth-sign-in"
 import { AccountFormEnd, AccountFormTop, AddPlaceProvider, FormFailed } from "./onboarding/add-form"
 import { useAddPlace, type AddPlace } from "./onboarding/add-place"
+import { useStorageLine } from "./onboarding/storage-line"
 import { AccountScreenHead } from "./settings/account-screen-head"
 import { setAccountStep, useAccountStep } from "./settings/account-step"
-import { SaveFailed } from "./settings/save-failed"
+import { RowAction, SettingCard, SettingCards, SettingRow, SettingValue } from "./settings/setting-card"
+
+/** What a secret is and where to make one, above its field. */
+interface HelpLine {
+  text: string
+  link: string
+  href: string
+}
 
 interface Preset {
   id: string
   label: string
+  /** One line under it in Settings. */
+  hint?: string
   /** What step 2's title adds: "Add Gmail", "Add IMAP account". */
   name: string
   icon: IconName
@@ -35,23 +46,29 @@ interface Preset {
   /** Which server fields the form asks for. */
   custom?: "imap" | "jmap"
   passwordLabel: string
-  passwordHelp?: { text: string; href: string }
+  passwordHelp?: HelpLine
+  /** One line under the form's title. */
+  sub?: string
+  /** What to say when the provider turns the password down. */
+  refused?: string
   /** Calendars and contacts. `ask` lets people enter their own servers. */
   dav?: DavConfig | "ask"
   /** Help for a separate calendar app password (`dav.separateSecret`). */
-  davPasswordHelp?: { text: string; href: string }
+  davPasswordHelp?: HelpLine
 }
 
 // In the order first run lists them (brief X8).
 const PRESETS: Preset[] = [
   { id: "google", label: "Gmail", name: "Gmail", icon: "email", provider: "google", passwordLabel: "", oauth: "google" },
-  { id: "microsoft", label: "Outlook / Microsoft 365", name: "Outlook", icon: "email", provider: "microsoft", passwordLabel: "", oauth: "microsoft" },
+  { id: "microsoft", label: "Outlook or Microsoft 365", name: "Outlook", icon: "email", provider: "microsoft", passwordLabel: "", oauth: "microsoft" },
   {
     id: "icloud", label: "iCloud", name: "iCloud", icon: "cloud", provider: "i_cloud",
     imap: { host: "imap.mail.me.com", port: 993, security: "tls" },
     smtp: { host: "smtp.mail.me.com", port: 587, security: "start_tls" },
-    passwordLabel: "App-specific password",
-    passwordHelp: { text: "Create one at account.apple.com → Sign-In and Security.", href: "https://support.apple.com/102654" },
+    sub: "Calendars and contacts come with it.",
+    passwordLabel: "App password",
+    passwordHelp: { text: "Apple needs a password made just for Vale.", link: "Make one on Apple's site", href: "https://support.apple.com/102654" },
+    refused: "Apple didn't accept that password. Use one made for apps, not your Apple password.",
     // The same app-specific password covers iCloud Calendar and Contacts.
     dav: { calendarUrl: "https://caldav.icloud.com/", contactsUrl: "https://contacts.icloud.com/" },
   },
@@ -60,20 +77,21 @@ const PRESETS: Preset[] = [
     // Fastmail is the JMAP reference server: faster sync, no IMAP/SMTP.
     jmap: { sessionUrl: "https://api.fastmail.com/jmap/session", bearer: true },
     passwordLabel: "API token",
-    passwordHelp: { text: "In Fastmail: Settings → Privacy & Security → Connected apps & API tokens. Choose JMAP and allow Email and Email submission. (Not available on Basic plans.)", href: "https://www.fastmail.help/hc/en-us/articles/5254602856719" },
+    passwordHelp: { text: "In Fastmail's settings, under Privacy & Security, make an API token for JMAP with Email and Email submission. Basic plans don't have them.", link: "Show me how", href: "https://www.fastmail.help/hc/en-us/articles/5254602856719" },
     // API tokens can't do CalDAV, so calendars need a separate app password.
     dav: { calendarUrl: "https://caldav.fastmail.com/", contactsUrl: "https://carddav.fastmail.com/", separateSecret: true },
-    davPasswordHelp: { text: "Optional. In Fastmail: Settings → Privacy & Security → App passwords, with access to calendars and contacts.", href: "https://www.fastmail.help/hc/en-us/articles/1500000278342" },
+    refused: "Fastmail didn't accept that token. Check that it allows Email and Email submission.",
+    davPasswordHelp: { text: "Calendars and contacts need an app password of their own, made on the same page.", link: "Show me how", href: "https://www.fastmail.help/hc/en-us/articles/1500000278342" },
   },
   {
-    id: "other", label: "Other (IMAP)", name: "IMAP account", icon: "bare-metal-server", provider: "generic", custom: "imap",
+    id: "other", label: "Another provider", hint: "IMAP or JMAP", name: "another provider", icon: "bare-metal-server", provider: "generic", custom: "imap",
     imap: { host: "", port: 993, security: "tls" },
     smtp: { host: "", port: 465, security: "tls" },
     passwordLabel: "Password",
     dav: "ask",
   },
   {
-    id: "jmap", label: "Other (JMAP)", name: "JMAP account", icon: "api", provider: "jmap", custom: "jmap",
+    id: "jmap", label: "Another provider", name: "another provider", icon: "api", provider: "jmap", custom: "jmap",
     jmap: { sessionUrl: "", bearer: false },
     passwordLabel: "Password",
     dav: "ask",
@@ -110,20 +128,15 @@ function isFastmail(url: string | undefined) {
 /** An OAuth account whose sync failed signs in again in the browser (ADR-0046): its row offers SIGN IN. */
 const needsSignIn = (a: Account) => !!a.oauth && !!a.lastError
 
-/** What is wrong or under way, after the provider's name: "Gmail · sign-in needed". Nothing when all is well. */
-function accountState(a: Account): string | null {
-  if (needsSignIn(a)) return "sign-in needed"
-  if (a.lastError) return "not syncing"
-  if (a.lastSync === null) return "first sync"
-  return null
-}
-
-/** "Synced Thu 9:16 AM": the day and the clock; the date once it is a week old. */
-function synced(secs: number, now = new Date()) {
+/** "Synced Thu 9:16 AM" without its first word: "A minute ago" while it is fresh, then the day and the clock; the date once it is a week old. */
+function syncedAt(secs: number, now = new Date()) {
   const at = new Date(secs * 1000)
-  if (now.getTime() - at.getTime() > 6 * 86_400_000) return `Synced ${at.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`
-  const day = at.toLocaleDateString(undefined, { weekday: "short" })
-  return `Synced ${day} ${fullTime(at)}`
+  const minutes = Math.floor((now.getTime() - at.getTime()) / 60_000)
+  if (minutes < 1) return "Just now"
+  if (minutes === 1) return "A minute ago"
+  if (minutes < 60) return `${minutes} minutes ago`
+  if (minutes > 6 * 1440) return at.toLocaleDateString(undefined, { month: "short", day: "numeric" })
+  return `${at.toLocaleDateString(undefined, { weekday: "short" })} ${fullTime(at)}`
 }
 
 /** Signs an OAuth account in again, in the browser; SIGN IN shows its loading state meanwhile. */
@@ -172,77 +185,17 @@ function SkeletonRows() {
   )
 }
 
-/** Where mail and passwords are kept, by build: one line (brief T1). Kept in full: it is about privacy. First run's step 1 says it too (brief X8). */
-export function StorageLine({ bare = false }: { bare?: boolean }) {
-  const { data: core } = useCore()
-  const line =
-    core?.kind === "demo" && !isDesktopApp()
-      ? "You're using the web preview with sample mail. Connecting real accounts needs the desktop app for now."
-      : core?.remote
-        ? "Mail is kept on your gateway. Passwords are sealed there with its key."
-        : "Mail stays on this device. Passwords are kept in your system keychain."
-  return <p className={bare ? "type-body text-text-secondary" : "type-body pb-6 text-text-secondary"}>{line}</p>
-}
+/** An account's color, the same dot the sidebar gives it. */
+const dot = (i: number) => <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: `var(--swatch-${String(ACCOUNT_SWATCHES[i % ACCOUNT_SWATCHES.length]).padStart(2, "0")})` }} />
 
-/**
- * The ACCOUNTS group: one Field Row per account, as drawn. Settings' phone
- * screen shows it above the list of sections too (Mobile / 16), where
- * MANAGE opens the account inside Accounts.
- */
-export function AccountRows({ onManage }: { onManage?: (a: Account) => void }) {
-  const { data: accounts = [] } = useAccounts()
-  const phone = useAppFrame().phone
-  const signIn = useSignInAgain()
-  if (!accounts.length) return null
-  return (
-    <section aria-label="Accounts">
-      <SectionHeader title="Accounts" count={accounts.length} level={3} />
-      {accounts.map((a) => {
-        const state = accountState(a)
-        const failed = signIn.isError && signIn.variables === a.id ? signIn.error.message : null
-        return (
-          <div key={a.id}>
-            <FieldRow
-              size={phone ? "stacked" : "default"}
-              label={a.displayName}
-              // The address, then when it last synced, or what went wrong (the value already says "first sync").
-              description={
-                <>
-                  {a.address}
-                  {a.lastError ? (
-                    <>
-                      {" · "}
-                      <span className="text-critical-text">{a.lastError}</span>
-                    </>
-                  ) : (
-                    a.lastSync !== null && ` · ${synced(a.lastSync)}`
-                  )}
-                </>
-              }
-              action={
-                needsSignIn(a) ? (
-                  <FieldRowAction loading={signIn.isPending && signIn.variables === a.id} onClick={() => signIn.mutate(a.id)}>
-                    Sign in
-                  </FieldRowAction>
-                ) : (
-                  <FieldRowAction onClick={() => (onManage ?? manage)(a)}>Manage</FieldRowAction>
-                )
-              }
-            >
-              {state ? `${providerName(a)} · ${state}` : providerName(a)}
-            </FieldRow>
-            <SaveFailed message={failed} />
-          </div>
-        )
-      })}
-    </section>
-  )
-}
-
-const manage = (a: Account) => setAccountStep({ kind: "manage", id: a.id })
+/** What is wrong with an account, in words that end with what it means for the mail. */
+const wrong = (a: Account) => (needsSignIn(a) ? `Signed out by ${a.provider === "microsoft" ? "Microsoft" : a.provider === "google" ? "Google" : providerName(a)}. New mail has stopped.` : a.lastError)
 
 function AccountList() {
   const { data: core } = useCore()
+  const { data: accounts = [] } = useAccounts()
+  const signIn = useSignInAgain()
+  const storage = useStorageLine()
   const owner = !!core?.remote && !isMember()
   const focusAdd = useAccountStep((s) => s.focusAdd)
   const add = useRef<HTMLElement>(null)
@@ -255,36 +208,55 @@ function AccountList() {
   }, [focusAdd])
 
   return (
-    <div className="flex flex-col gap-8">
-      <div>
-        <StorageLine />
-        <AccountRows />
-      </div>
-
-      <section ref={add} aria-label="Add an account">
-        <SectionHeader title="Add an account" level={3} />
-        <div className="pt-2">
-          <ProviderList onPick={(preset) => setAccountStep({ kind: "add", preset })} />
-        </div>
-      </section>
-
-      {/* Signing out of the gateway, for its owner, last (brief T1; it was a button under the section list). */}
-      {owner && (
-        <section aria-label="Gateway">
-          <SectionHeader title="Gateway" level={3} />
-          <FieldRow label="Signed in" action={<FieldRowAction onClick={() => void signOutOfGateway().then(() => location.reload())}>Sign out</FieldRowAction>}>
-            This gateway
-          </FieldRow>
-        </section>
+    <SettingCards>
+      {accounts.length > 0 && (
+        <SettingCard title="Your accounts">
+          {accounts.map((a, i) => {
+            const manage = () => setAccountStep({ kind: "manage", id: a.id })
+            const hint = `${a.address} · ${providerName(a)}${a.lastSync === null && !a.lastError ? " · first sync" : ""}`
+            const failed = (signIn.isError && signIn.variables === a.id ? signIn.error.message : null) ?? wrong(a)
+            if (!needsSignIn(a)) return <SettingRow key={a.id} lead={dot(i)} label={a.displayName} hint={hint} failed={failed} onOpen={manage} />
+            return (
+              <SettingRow key={a.id} lead={dot(i)} label={a.displayName} hint={hint} failed={failed}>
+                <RowAction variant="default" loading={signIn.isPending && signIn.variables === a.id} onClick={() => signIn.mutate(a.id)}>
+                  Sign in
+                </RowAction>
+                <Button variant="ghost" size="icon-sm" aria-label={`Open ${a.displayName}`} onClick={manage}>
+                  <Icon name="chevron--right" />
+                </Button>
+              </SettingRow>
+            )
+          })}
+        </SettingCard>
       )}
-    </div>
+
+      <SettingCard ref={add} title="Add an account" foot={storage}>
+        <ProviderRows onPick={(preset) => setAccountStep({ kind: "add", preset })} />
+      </SettingCard>
+
+      {/* Signing out of the gateway, for its owner, last (brief T1). */}
+      {owner && (
+        <SettingCard title="Server">
+          <SettingRow label="Signed in" hint="This server">
+            <RowAction onClick={() => void signOutOfGateway().then(() => location.reload())}>Sign out</RowAction>
+          </SettingRow>
+        </SettingCard>
+      )}
+    </SettingCards>
   )
 }
 
-/** One account, pushed in the column (brief T1): its facts, its calendars, and removing it. */
+/** The providers as Settings lists them: a row each. One this build cannot add is off and says why. */
+function ProviderRows({ onPick }: { onPick: (preset: string) => void }) {
+  const unavailable = useUnavailable()
+  return LISTED.map((preset) => (
+    <SettingRow key={preset.id} lead={<Icon name={preset.icon} tone="muted" />} label={preset.label} hint={preset.hint} off={unavailable(preset)} onOpen={() => onPick(preset.id)} />
+  ))
+}
+
+/** One account, pushed over the list (ADR-0133): its facts, whether each half of it is in sync, and removing it. */
 function ManageAccount({ account: a, onBack }: { account: Account; onBack: () => void }) {
   const phone = useAppFrame().phone
-  const size = phone ? "stacked" : "default"
   const qc = useQueryClient()
   const signIn = useSignInAgain()
   const confirm = useConfirm()
@@ -304,46 +276,46 @@ function ManageAccount({ account: a, onBack }: { account: Account; onBack: () =>
     toast.success(`Removed ${a.address}`)
   }
   return (
-    <div className="flex flex-col">
+    <SettingCards>
       <AccountScreenHead title={a.displayName} onBack={onBack} />
-      <FieldRow size={size} label="Address">
-        {a.address}
-      </FieldRow>
-      <FieldRow size={size} label="Provider">
-        {providerName(a)}
-      </FieldRow>
-      <FieldRow
-        size={size}
-        label="Mail"
-        description={a.lastError ? <span className="text-critical-text">{a.lastError}</span> : undefined}
-        action={
-          needsSignIn(a) ? (
-            <FieldRowAction loading={signIn.isPending} onClick={() => signIn.mutate(a.id)}>
+      <SettingCard label="Account">
+        <SettingRow label="Name" hint="Shown in lists and on the sidebar.">
+          <SettingValue>{a.displayName}</SettingValue>
+        </SettingRow>
+        <SettingRow label="Address">
+          <SettingValue>{a.address}</SettingValue>
+        </SettingRow>
+        <SettingRow label="Provider">
+          <SettingValue>{providerName(a)}</SettingValue>
+        </SettingRow>
+      </SettingCard>
+      <SettingCard title="Sync">
+        <SettingRow label="Mail" hint={a.lastSync !== null ? syncedAt(a.lastSync) : "First sync"} failed={(signIn.isError ? signIn.error.message : null) ?? wrong(a)}>
+          {needsSignIn(a) ? (
+            <RowAction variant="default" loading={signIn.isPending} onClick={() => signIn.mutate(a.id)}>
               Sign in
-            </FieldRowAction>
-          ) : undefined
-        }
-      >
-        {a.lastError ? "Not syncing" : a.lastSync !== null ? synced(a.lastSync) : "First sync"}
-      </FieldRow>
-      <SaveFailed message={signIn.isError ? signIn.error.message : null} />
-      <FieldRow
-        size={size}
-        label="Calendars and contacts"
-        rule="both"
-        description={a.dav ? (a.davError ? <span className="text-critical-text">{a.davError}</span> : a.davLastSync !== null ? synced(a.davLastSync) : "Connecting") : undefined}
-        action={a.dav ? undefined : <FieldRowAction onClick={() => setAccountStep({ kind: "connect", id: a.id })}>Connect</FieldRowAction>}
-      >
-        {a.dav ? (a.davError ? "Not syncing" : "Connected") : "Not connected"}
-      </FieldRow>
-      <div className="pt-8">
+            </RowAction>
+          ) : (
+            <StatusOrb state={a.lastError ? "failed" : a.lastSync === null ? "working" : "done"} label={a.lastError ? "Not syncing" : a.lastSync === null ? "Syncing" : "In sync"} />
+          )}
+        </SettingRow>
+        <SettingRow label="Calendars and contacts" hint={a.dav ? (a.davLastSync !== null ? syncedAt(a.davLastSync) : "First sync") : "Not connected"} failed={a.dav ? a.davError : null}>
+          {a.dav ? (
+            <StatusOrb state={a.davError ? "failed" : a.davLastSync === null ? "working" : "done"} label={a.davError ? "Not syncing" : a.davLastSync === null ? "Syncing" : "In sync"} />
+          ) : (
+            <RowAction onClick={() => setAccountStep({ kind: "connect", id: a.id })}>Connect</RowAction>
+          )}
+        </SettingRow>
+      </SettingCard>
+      <div className="flex flex-col items-start gap-2">
         {/* The web demo cannot remove an account: the button says why rather than letting it fail (Vale 60, cross-app §14). */}
-        <Button variant="ghost-destructive" disabled={webDemo} disabledReason={webDemo ? "Not in the demo" : undefined} onClick={() => void remove()}>
+        <Button variant="ghost-destructive" block={phone} disabled={webDemo} disabledReason={webDemo ? "Not in the demo" : undefined} onClick={() => void remove()}>
           Remove account
         </Button>
+        <p className="type-meta text-muted-foreground">Takes it off {core?.remote ? "this server" : "this device"}. Nothing changes at {["IMAP", "JMAP"].includes(providerName(a)) ? "your mail provider" : providerName(a)}.</p>
       </div>
       {confirm.question()}
-    </div>
+    </SettingCards>
   )
 }
 
@@ -351,33 +323,29 @@ function ManageAccount({ account: a, onBack }: { account: Account; onBack: () =>
 function MemberBlock() {
   const me = gatewayMe()
   return (
-    <div className="flex flex-col items-start gap-6">
-      <p className="type-body text-text-body">{`You're signed in as ${me?.name} on a shared inbox. Its accounts belong to the owner.`}</p>
-      <Button variant="secondary" onClick={() => void signOutOfGateway().then(() => location.reload())}>
-        Sign out
-      </Button>
-    </div>
+    <SettingCard title="Shared inbox" foot="Its accounts belong to the owner.">
+      <SettingRow label={me?.name ?? "Signed in"} hint="You're signed in to this server.">
+        <RowAction onClick={() => void signOutOfGateway().then(() => location.reload())}>Sign out</RowAction>
+      </SettingRow>
+    </SettingCard>
   )
 }
 
-/**
- * The six providers, in the order first run lists them (brief X8): step 1's
- * rows and Settings' ADD AN ACCOUNT (brief T1). One this build cannot add is
- * off, with its reason as a visible line, and stays in the tab order (#37).
- */
-export function ProviderList({ onPick }: { onPick: (preset: string) => void }) {
+/** What the lists show: another provider is one row, and its form asks which way it connects. */
+const LISTED = PRESETS.filter((p) => p.id !== "jmap")
+
+/** Why this build cannot add a provider, if it can't. */
+function useUnavailable() {
   const { data: core } = useCore()
+  return (preset: Preset) => (core?.remote && preset.oauth && !SAME_COMPUTER ? OAUTH_REMOTE : core?.kind === "demo" && !isDesktopApp() && !preset.oauth ? DEMO_ONLY : preset.unavailable)
+}
+
+/** The providers as first run lists them: the same rows Settings has. */
+export function ProviderCard({ onPick }: { onPick: (preset: string) => void }) {
   return (
-    <ul role="list" aria-label="Providers" className="flex flex-col gap-1">
-      {PRESETS.map((preset) => {
-        const unavailable = core?.remote && preset.oauth && !SAME_COMPUTER ? OAUTH_REMOTE : core?.kind === "demo" && !isDesktopApp() && !preset.oauth ? DEMO_ONLY : preset.unavailable
-        return (
-          <li key={preset.id}>
-            <NavItem label={preset.label} icon={preset.icon} disabled={!!unavailable} description={unavailable} onClick={() => !unavailable && onPick(preset.id)} />
-          </li>
-        )
-      })}
-    </ul>
+    <SettingCard label="Providers">
+      <ProviderRows onPick={onPick} />
+    </SettingCard>
   )
 }
 
@@ -387,11 +355,12 @@ export function ProviderList({ onPick }: { onPick: (preset: string) => void }) {
  * new account; the place says it was added (a toast, or the Inbox's).
  */
 export function AddAccountStep({ preset: id, where, onBack, onAdded }: { preset: string; where: AddPlace; onBack: () => void; onAdded: (a: Account) => void }) {
-  const preset = PRESETS.find((p) => p.id === id)
+  const [way, setWay] = useState(id)
+  const preset = PRESETS.find((p) => p.id === (id === "other" ? way : id))
   if (!preset) return null
   return (
     <AddPlaceProvider where={where} onBack={onBack}>
-      {preset.oauth ? <OAuthSignIn issuer={preset.oauth} title={`Add ${preset.name}`} onAdded={onAdded} /> : <AddAccountForm preset={preset} onAdded={onAdded} />}
+      {preset.oauth ? <OAuthSignIn issuer={preset.oauth} title={`Add ${preset.name}`} onAdded={onAdded} /> : <AddAccountForm key={preset.id} preset={preset} onWay={preset.custom && setWay} onAdded={onAdded} />}
     </AddPlaceProvider>
   )
 }
@@ -405,7 +374,7 @@ const DEMO_ONLY = "Needs the desktop app"
  * a gateway that's the server, so it only works when the browser is there too.
  */
 const SAME_COMPUTER = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
-const OAUTH_REMOTE = "Sign in from the desktop app, or open the gateway on its own computer"
+const OAUTH_REMOTE = "Sign in from the desktop app, or open this page on the server itself"
 
 /** JMAP accounts carry no IMAP/SMTP settings. */
 const UNUSED: ServerConfig = { host: "", port: 0, security: "tls" }
@@ -416,50 +385,57 @@ const SECURITY: { value: Security; label: string }[] = [
   { value: "plain", label: "None (this computer only)" },
 ]
 
-/** A server's three fields, under its header: SERVER · PORT · SECURITY (brief X8). */
+/** A server's three fields, under its name. */
 function ServerFields({ label, value, onChange, idPrefix, hostError, portError }: { label: string; value: ServerConfig; onChange: (v: ServerConfig) => void; idPrefix: string; hostError?: string; portError?: string }) {
   return (
-    <section aria-label={label} className="flex flex-col gap-4">
-      <SectionHeader title={label} level={3} />
-      <div className="grid grid-cols-[1fr_6rem] gap-4">
+    <section aria-label={label} className="flex flex-col gap-2.5">
+      <h2 className="type-meta text-text-secondary">{label}</h2>
+      <div className="server-fields">
         <TextField label="Server" placeholder="mail.example.com" value={value.host} onChange={(e) => onChange({ ...value, host: e.target.value.trim() })} id={`${idPrefix}-host`} error={hostError} autoCapitalize="none" autoComplete="off" />
         <TextField label="Port" inputMode="numeric" value={value.port} onChange={(e) => onChange({ ...value, port: Number(e.target.value.replace(/\D/g, "")) || 0 })} id={`${idPrefix}-port`} error={portError} />
+        <Field>
+          <FieldLabel htmlFor={`${idPrefix}-security`}>Security</FieldLabel>
+          <NativeSelect id={`${idPrefix}-security`} value={value.security} onChange={(e) => onChange({ ...value, security: e.target.value as Security })}>
+            {SECURITY.map((s) => (
+              <NativeSelectOption key={s.value} value={s.value}>
+                {s.label}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Field>
       </div>
-      <Field>
-        <FieldLabel htmlFor={`${idPrefix}-security`}>Security</FieldLabel>
-        <NativeSelect id={`${idPrefix}-security`} value={value.security} onChange={(e) => onChange({ ...value, security: e.target.value as Security })}>
-          {SECURITY.map((s) => (
-            <NativeSelectOption key={s.value} value={s.value}>
-              {s.label}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </Field>
     </section>
   )
 }
 
-/** A help line with its link, as the provider writes it. */
-function Help({ text, href }: { text: string; href: string }) {
+/** A secret's field, with what it is and where to make one above it, read before it is typed. */
+function PasswordWithHelp({ id, label, help, value, onChange, error, autoComplete }: { id: string; label: string; help?: HelpLine; value: string; onChange: (v: string) => void; error?: string; autoComplete: string }) {
   return (
-    <>
-      {text}{" "}
-      <a href={href} target="_blank" rel="noreferrer" className="underline underline-offset-2">
-        How
-      </a>
-    </>
+    <div className="flex flex-col gap-2">
+      {help && (
+        <p className="type-ui text-text-secondary">
+          {help.text}{" "}
+          <a href={help.href} target="_blank" rel="noreferrer" className="text-primary-text underline underline-offset-2">
+            {help.link}
+          </a>
+        </p>
+      )}
+      <TextField id={id} label={label} type="password" error={error} autoComplete={autoComplete} value={value} onChange={(e) => onChange(e.target.value)} />
+    </div>
   )
 }
 
+/** A server that turned the sign-in down, in any of the ways they say it. */
+const REFUSED = /AUTHENTICATIONFAILED|authentication fail|invalid (credentials|login)|\b401\b|\b535\b/i
+
 /**
- * Step 2 for a provider that takes a password (brief X8): EMAIL ADDRESS,
- * NAME ON SENT MAIL and the provider's secret; Other adds its servers, JMAP
- * its session; calendars and contacts only where the preset asks. ADD
- * ACCOUNT checks with the server before it saves; what the server says when
- * it refuses stays in a compact critical Banner above it.
+ * The form for a provider that takes a password (ADR-0135): your address,
+ * your name and the secret; another provider adds its servers, and its
+ * calendar and contacts servers if it has them. Add account checks with the
+ * server before it saves. When that fails, what to do stands under the title.
  */
-function AddAccountForm({ preset, onAdded }: { preset: Preset; onAdded: (a: Account) => void }) {
-  const { block } = useAddPlace()
+function AddAccountForm({ preset, onWay, onAdded }: { preset: Preset; /** Another provider: changes between IMAP and JMAP. */ onWay?: (id: string) => void; onAdded: (a: Account) => void }) {
+  const { block, size } = useAddPlace()
   const [address, setAddress] = useState("")
   const [displayName, setDisplayName] = useState("")
   const [password, setPassword] = useState("")
@@ -505,73 +481,64 @@ function AddAccountForm({ preset, onAdded }: { preset: Preset; onAdded: (a: Acco
     smtpPort: servers && !smtp.port && "Enter it.",
     ...davProblems(calendarUrl, contactsUrl),
   })
+  const said = add.error ? errorText(add.error) : null
+  const failed = said && REFUSED.test(said) ? (preset.refused ?? "The server didn't accept that email and password.") : said
+  const email = <TextField id="acct-address" label="Email" type="email" error={fields.error("address")} autoComplete="email" autoCapitalize="none" value={address} onChange={(e) => setAddress(e.target.value)} />
+  const name = <TextField id="acct-name" label="Name on mail you send" autoComplete="name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+  const secret = <PasswordWithHelp id="acct-password" label={preset.passwordLabel} help={preset.passwordHelp} error={fields.error("password")} autoComplete="current-password" value={password} onChange={setPassword} />
 
   return (
     <form
       aria-label={title}
+      data-wide-form={custom ? "" : undefined}
       noValidate
       onSubmit={(e) => {
         e.preventDefault()
         if (fields.check()) add.mutate()
         else focusFirstProblem(e.currentTarget)
       }}
-      className="flex flex-1 flex-col gap-8"
+      className="flex flex-col gap-5"
     >
-      <AccountFormTop title={title} />
-      <div className="flex flex-col gap-4">
-        <TextField id="acct-address" label="Email address" type="email" error={fields.error("address")} autoComplete="email" autoCapitalize="none" value={address} onChange={(e) => setAddress(e.target.value)} />
-        <TextField id="acct-name" label="Name on sent mail" placeholder="Your name" autoComplete="name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
-        {custom === "jmap" && (
-          <TextField id="acct-session" label="Session URL" type="url" error={fields.error("session")} placeholder="https://mail.example.com/jmap/session" helper="Often https://your-server/.well-known/jmap" autoCapitalize="none" value={sessionUrl} onChange={(e) => setSessionUrl(e.target.value)} />
-        )}
-        {custom && <TextField id="acct-user" label="Username" placeholder="Usually your email address" autoCapitalize="none" value={username} onChange={(e) => setUsername(e.target.value)} />}
-        <TextField
-          id="acct-password"
-          label={preset.passwordLabel}
-          type="password"
-          error={fields.error("password")}
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          helper={preset.passwordHelp && <Help {...preset.passwordHelp} />}
-        />
-      </div>
-      {custom === "imap" && (
+      <AccountFormTop title={title} sub={preset.sub} />
+      <FormFailed message={failed} />
+      {onWay && (
+        <SegmentedToggle aria-label="How it connects" value={preset.id} onValueChange={(v) => onWay(String(v))}>
+          <SegmentedToggleItem value="other">IMAP</SegmentedToggleItem>
+          <SegmentedToggleItem value="jmap">JMAP</SegmentedToggleItem>
+        </SegmentedToggle>
+      )}
+      {custom ? (
+        <div className="field-pair">
+          {email}
+          {secret}
+          {name}
+          <TextField id="acct-user" label="Username (optional)" placeholder="If it isn't your email" autoCapitalize="none" value={username} onChange={(e) => setUsername(e.target.value)} />
+        </div>
+      ) : (
         <>
-          <ServerFields label="Incoming (IMAP)" value={imap} onChange={setImap} idPrefix="imap" hostError={fields.error("imapHost")} portError={fields.error("imapPort")} />
-          <ServerFields label="Outgoing (SMTP)" value={smtp} onChange={setSmtp} idPrefix="smtp" hostError={fields.error("smtpHost")} portError={fields.error("smtpPort")} />
+          {email}
+          {name}
+          {secret}
         </>
       )}
-      {(separateDav || preset.dav === "ask") && (
-        <section aria-label="Calendars and contacts" className="flex flex-col gap-4">
-          <SectionHeader title="Calendars and contacts" level={3} />
-          {separateDav ? (
-            <TextField
-              id="acct-dav-password"
-              label="App password for calendars and contacts"
-              type="password"
-              autoComplete="off"
-              value={davPassword}
-              onChange={(e) => setDavPassword(e.target.value)}
-              helper={preset.davPasswordHelp && <Help {...preset.davPasswordHelp} />}
-            />
-          ) : (
-            <DavUrlFields calendarUrl={calendarUrl} setCalendarUrl={setCalendarUrl} contactsUrl={contactsUrl} setContactsUrl={setContactsUrl} calendarError={fields.error("calendarUrl")} contactsError={fields.error("contactsUrl")} />
-          )}
-        </section>
+      {custom === "jmap" && (
+        <TextField id="acct-session" label="Session address" type="url" error={fields.error("session")} placeholder="https://mail.example.com/jmap/session" helper="Often https://your-server/.well-known/jmap" autoCapitalize="none" value={sessionUrl} onChange={(e) => setSessionUrl(e.target.value)} />
       )}
-      {typeof preset.dav === "object" && !preset.dav.separateSecret && <p className="type-caption text-text-secondary">Calendars and contacts connect with the same password.</p>}
-
-      <FormFailed message={add.error ? errorText(add.error) : null} />
+      {custom === "imap" && (
+        <>
+          <ServerFields label="Incoming" value={imap} onChange={setImap} idPrefix="imap" hostError={fields.error("imapHost")} portError={fields.error("imapPort")} />
+          <ServerFields label="Outgoing" value={smtp} onChange={setSmtp} idPrefix="smtp" hostError={fields.error("smtpHost")} portError={fields.error("smtpPort")} />
+        </>
+      )}
+      {separateDav && <PasswordWithHelp id="acct-dav-password" label="App password (optional)" help={preset.davPasswordHelp} autoComplete="off" value={davPassword} onChange={setDavPassword} />}
+      {preset.dav === "ask" && <DavUrlFields optional calendarUrl={calendarUrl} setCalendarUrl={setCalendarUrl} contactsUrl={contactsUrl} setContactsUrl={setContactsUrl} calendarError={fields.error("calendarUrl")} contactsError={fields.error("contactsUrl")} />}
       <AccountFormEnd
         primary={
-          <Button type="submit" block={block} loading={add.isPending}>
+          <Button type="submit" size={size} block={block} loading={add.isPending}>
             Add account
           </Button>
         }
-      >
-        <p className="type-caption text-text-secondary">Checked before saving.</p>
-      </AccountFormEnd>
+      />
     </form>
   )
 }
@@ -595,6 +562,7 @@ const davProblems = (calendarUrl: string, contactsUrl: string) => ({
 })
 
 function DavUrlFields({
+  optional = false,
   calendarUrl,
   setCalendarUrl,
   contactsUrl,
@@ -602,6 +570,8 @@ function DavUrlFields({
   calendarError,
   contactsError,
 }: {
+  /** They may both stay empty. */
+  optional?: boolean
   calendarUrl: string
   setCalendarUrl: (v: string) => void
   contactsUrl: string
@@ -613,16 +583,15 @@ function DavUrlFields({
     <>
       <TextField
         id="acct-caldav"
-        label="Calendar server (CalDAV)"
+        label={optional ? "Calendar server (optional)" : "Calendar server"}
         type="url"
         placeholder="https://dav.example.com/"
-        helper="Optional. The server address is enough; we find your calendars from there."
         error={calendarError}
         autoCapitalize="none"
         value={calendarUrl}
         onChange={(e) => setCalendarUrl(e.target.value)}
       />
-      <TextField id="acct-carddav" error={contactsError} label="Contacts server (CardDAV)" type="url" placeholder="https://dav.example.com/" autoCapitalize="none" value={contactsUrl} onChange={(e) => setContactsUrl(e.target.value)} />
+      <TextField id="acct-carddav" error={contactsError} label={optional ? "Contacts server (optional)" : "Contacts server"} type="url" placeholder="https://dav.example.com/" autoCapitalize="none" value={contactsUrl} onChange={(e) => setContactsUrl(e.target.value)} />
     </>
   )
 }
@@ -663,7 +632,7 @@ function ConnectDavForm({ account, onBack }: { account: Account; onBack: () => v
         if (fields.check()) connect.mutate()
         else focusFirstProblem(e.currentTarget)
       }}
-      className="flex flex-col gap-8"
+      className="flex flex-col gap-5"
     >
       <AccountScreenHead title={`Calendars and contacts · ${account.displayName}`} onBack={onBack} />
       <div className="flex flex-col gap-4">

@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react"
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger, FloatButton, Icon, useAppFrame } from "@unicron/ui"
-import { isMember } from "@/core/client"
+import { isDesktopApp, isMember } from "@/core/client"
+import { newBookingLink } from "@/features/calendar/booking-store"
 
 import { useUi } from "./ui-store"
 import { VERTICALS, type Vertical, type VerticalId } from "./verticals"
@@ -44,11 +45,13 @@ function QuickCreateRows({ handlers }: { handlers: CreateHandlers }) {
  * The phone's create button (ADR-0083, ADR-0122), on the page title's line. A tap makes the
  * open section's item. A long press opens quick create under it, over the
  * menu scrim; Shift+Enter, the Menu key and a right-click do the same, so it
- * is never gesture-only. While the menu is open the button shows close.
+ * is never gesture-only. While the menu is open the button shows close. In
+ * Booking links it makes a link (ADR-0134).
  */
 export function QuickCreateButton({ section, onCreate, handlers }: { section: Vertical; onCreate: () => void; handlers: CreateHandlers }) {
   const [open, setOpen] = useState(false)
   const frame = useAppFrame()
+  const booking = useUi((s) => s.calendarPlace === "booking") && section.id === "calendar" && !isDesktopApp()
   return (
     <DropdownMenu
       open={open}
@@ -58,9 +61,9 @@ export function QuickCreateButton({ section, onCreate, handlers }: { section: Ve
       <DropdownMenuTrigger
         render={
           <FloatButton
-            label={open ? "Close quick create" : section.create.label}
+            label={open ? "Close quick create" : booking ? "New booking link" : section.create.label}
             icon={open ? "close" : section.create.icon}
-            onClick={open ? undefined : onCreate}
+            onClick={open ? undefined : booking ? newBookingLink : onCreate}
             onLongPress={() => setOpen(true)}
             longPressLabel="Quick create"
           />

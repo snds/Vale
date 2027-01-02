@@ -2,6 +2,7 @@
 
 - **Status:** Proposed (DC1 of the undrawn-areas design: it replaces [ADR-0075](0075-settings-page-and-shortcuts.md)'s page). Built so Sean can judge it on screen; ADR-0075's page stands as the record until he says yes. The question for him is at the end.
 - **Date:** 2026-11-14
+- **Changed by:** [ADR-0133](0133-settings-cards-and-appearance.md): a phone's sections are cards with you first, and Find a setting is gone.
 - **Changed by:** [ADR-0128](0128-settings-in-the-window.md): a desktop's sections take the sidebar's place, in one list, and the open one is a page.
 - **Builds on:** [ADR-0075](0075-settings-page-and-shortcuts.md) (Settings as a page), [ADR-0085](0085-search-place.md) (one list of settings sections), [ADR-0082](0082-unicron-1-0.md) (the Theme row), [ADR-0083](0083-shell.md) (the shell, Settings pushed on a phone), [ADR-0084](0084-places.md) (places and history), [ADR-0087](0087-forms-and-questions.md) (the confirm question), [ADR-0063](0063-shared-inbox.md) (a team member), [ADR-0077](0077-gateway-updates.md) (the gateway's updates).
 - **Design:** Desktop / 12 Settings (`36:2839`) and Mobile / 16 Settings (`34:1400`); briefs T0, T1 and T9 of the undrawn-areas design; cross-app decisions §5, §9, §10 and §12.

@@ -6,24 +6,24 @@ import { DecidedSenders } from "@/features/screener-settings"
 import { CHECK_MINUTES, everyMinutes } from "./check-minutes"
 import { useSettingSave } from "./save"
 import { useScreenerSwitch } from "./screener-switch"
-import { SettingCard, SettingSelect, SettingSwitch } from "./setting-card"
+import { SettingCard, SettingCards, SettingOneOf, SettingSwitch, type SettingOption } from "./setting-card"
 
-const IMAGES: { value: MailPrefs["images"]; label: string }[] = [
-  { value: "ask", label: "Ask each time" },
-  { value: "contacts", label: "From contacts" },
-  { value: "always", label: "Always" },
+const IMAGES: SettingOption<MailPrefs["images"]>[] = [
+  { value: "ask", label: "Ask each time", hint: "Nothing loads until you say so." },
+  { value: "contacts", label: "From contacts", hint: "People you know load. Others ask." },
+  { value: "always", label: "Always", hint: "Senders can see when you open mail." },
 ]
 
-const MARK_READ: { value: MailPrefs["markRead"]; label: string }[] = [
+const MARK_READ: SettingOption<MailPrefs["markRead"]>[] = [
   { value: "open", label: "When opened" },
-  { value: "delay", label: "After 3 seconds" },
-  { value: "manual", label: "Manually" },
+  { value: "delay", label: "After 3 seconds", hint: "A glance doesn't count." },
+  { value: "manual", label: "Manually", hint: "Only Mark read, its swipe, or its key." },
 ]
 
 /**
- * Settings › Mail on a desktop and at medium width (ADR-0128), as the canvas draws it: Reading, Inbox
- * and Sending, then what Vale has and the canvas does not name, in the same rows. Every row saves at
- * once; a save that fails leaves the control on its stored value and says why (ADR-0104).
+ * Settings › Mail (ADR-0128, ADR-0133), as the canvas draws it at every size: Reading, Inbox and
+ * Sending, then what Vale has and the canvas does not name, in the same rows. Every row saves at once; a
+ * save that fails leaves the control on its stored value and says why (ADR-0104).
  */
 export function MailPage() {
   const { data: prefs } = useMailPrefs()
@@ -37,10 +37,10 @@ export function MailPage() {
   const from = accounts.find((a) => a.id === choices.accountId) ?? accounts[0]
 
   return (
-    <div className="flex flex-col gap-6">
+    <SettingCards>
       <SettingCard title="Reading">
-        <SettingSelect label="Mark as read" value={prefs.markRead} options={MARK_READ} onChange={(markRead) => change({ markRead })} failed={save.failed("markRead")} />
-        <SettingSelect label="Load remote images" hint="Senders can track when images load." value={prefs.images} options={IMAGES} onChange={(images) => change({ images })} failed={save.failed("images")} />
+        <SettingOneOf label="Mark as read" value={prefs.markRead} options={MARK_READ} onChange={(markRead) => change({ markRead })} failed={save.failed("markRead")} />
+        <SettingOneOf label="Load remote images" hint="Senders can track when images load." value={prefs.images} options={IMAGES} onChange={(images) => change({ images })} failed={save.failed("images")} />
       </SettingCard>
 
       <SettingCard title="Inbox">
@@ -52,7 +52,7 @@ export function MailPage() {
       </SettingCard>
 
       <SettingCard title="Sending">
-        <SettingSelect
+        <SettingOneOf
           label="Undo send"
           hint="Time to take a message back."
           value={String(choices.undoSeconds)}
@@ -60,7 +60,7 @@ export function MailPage() {
           onChange={(v) => setMailChoice({ undoSeconds: Number(v) })}
         />
         {from && accounts.length > 1 && (
-          <SettingSelect label="Default account" value={from.id} options={accounts.map((a) => ({ value: a.id, label: a.displayName }))} onChange={(accountId) => setMailChoice({ accountId })} />
+          <SettingOneOf label="Default account" value={from.id} options={accounts.map((a) => ({ value: a.id, label: a.displayName, hint: a.address }))} onChange={(accountId) => setMailChoice({ accountId })} />
         )}
         <SettingSwitch label="Ask for read receipts" hint="You can change it for each message." checked={prefs.requestReceipts} onChange={(requestReceipts) => change({ requestReceipts })} failed={save.failed("requestReceipts")} />
       </SettingCard>
@@ -78,9 +78,9 @@ export function MailPage() {
       </SettingCard>
 
       <SettingCard title="Checking">
-        <SettingSelect
+        <SettingOneOf
           label="Check for new mail"
-          hint="For accounts without push."
+          hint="For accounts that can't push it."
           value={String(prefs.checkMinutes)}
           options={CHECK_MINUTES.map((m) => ({ value: String(m), label: everyMinutes(m) }))}
           onChange={(v) => change({ checkMinutes: Number(v) })}
@@ -89,6 +89,6 @@ export function MailPage() {
       </SettingCard>
 
       <DecidedSenders />
-    </div>
+    </SettingCards>
   )
 }

@@ -10,6 +10,7 @@ import {
   getCoreClient,
   joinGateway,
   onGateway,
+  openInvitation,
   peekGatewayUpdates,
   reinviteTeamMember,
   reloadGateway,
@@ -35,6 +36,8 @@ export interface GatewayClient {
   /** The gateway's session, or `null` when no gateway serves this page. */
   session(): Promise<GatewaySession | null>
   signIn(password: string, email?: string): Promise<void>
+  /** Who an unused invitation is from and for. */
+  invitation(code: string): Promise<{ host: string; email: string }>
   join(code: string, password: string): Promise<void>
   members(): Promise<GatewayMember[]>
   addMember(name: string, email: string): Promise<Invitation>
@@ -52,6 +55,7 @@ export interface GatewayClient {
 const REAL: GatewayClient = {
   session: gatewaySession,
   signIn: signInToGateway,
+  invitation: openInvitation,
   join: joinGateway,
   members: teamMembers,
   addMember: addTeamMember,

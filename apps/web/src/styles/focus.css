@@ -1,0 +1,54 @@
+/*
+ * First run and the server's door (ADR-0135), in unicron's focus frame (see
+ * shell.css for the rules). This file only turns the frame's knobs.
+ */
+.focus-title {
+  font-weight: 600;
+  font-size: 1.5rem;
+  line-height: 2rem;
+}
+/* The mark alone, larger than in the sidebar. */
+.focus-mark {
+  --c-app-lockup-mark: calc(var(--spacing) * 10);
+  display: flex;
+  margin-block-end: calc(var(--spacing) * 4);
+}
+/* Another provider's servers stand three fields to a row. */
+[data-slot="app-frame-focus"]:has([data-wide-form]) {
+  --c-app-frame-focus: 520px;
+}
+/* A server's address, its port, and its security in one row; the address on its own where there is no room. */
+.server-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5rem 8rem;
+  gap: calc(var(--spacing) * 3);
+  @media (width < 600px) {
+    grid-template-columns: 6rem minmax(0, 1fr);
+    & > :first-child {
+      grid-column: 1 / -1;
+    }
+  }
+}
+.field-pair {
+  display: grid;
+  gap: calc(var(--spacing) * 4) calc(var(--spacing) * 3);
+  @media (width >= 600px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* The wait for the browser, in the button's place. */
+.browser-wait {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 3);
+  padding: calc(var(--spacing) * 2) calc(var(--spacing) * 2) calc(var(--spacing) * 2) calc(var(--spacing) * 4);
+  border: var(--stroke-rule) solid var(--line-rule);
+  border-radius: calc(var(--spacing) * 3);
+  background: var(--surface-raised);
+}
+/* A phone's screen starts at the top, as every other one does. */
+@media (width < 600px) {
+  [data-slot="app-frame-focus-column"]:not(:has(> [data-slot="empty-state"])) {
+    justify-content: flex-start;
+  }
+}

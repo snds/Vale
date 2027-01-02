@@ -403,6 +403,7 @@ pub fn router(gw: Gw) -> Router {
         .route("/api/members", get(list_members).post(add_member))
         .route("/api/members/{id}", axum::routing::delete(remove_member))
         .route("/api/members/{id}/invite", post(reinvite_member))
+        .route("/api/invitation", post(invitation))
         .route("/api/join", post(join))
         .route("/api/here", post(here))
         // Update checks (ADR-0077), for the owner: the status, Check now, the switch.
@@ -915,6 +916,29 @@ async fn remove_member(State(gw): State<Gw>, UrlPath(id): UrlPath<String>, heade
 struct Join {
     code: String,
     password: String,
+}
+
+#[derive(Deserialize)]
+struct Invited {
+    code: String,
+}
+
+/// Who an invitation is from and for, before it is used. Only its unguessable code opens it, and a
+/// wrong one counts as a failed try, like a wrong password.
+async fn invitation(State(gw): State<Gw>, headers: HeaderMap, Json(body): Json<Invited>) -> Response {
+    if !csrf_ok(&headers) {
+        return err(StatusCode::FORBIDDEN, "missing the X-Vale header");
+    }
+    if locked_out(&gw) {
+        return err(StatusCode::TOO_MANY_REQUESTS, "too many tries — wait a few minutes");
+    }
+    match gw.config.members.invited(&body.code) {
+        Some(m) => Json(json!({ "host": gw.owner().name, "email": m.email })).into_response(),
+        None => {
+            failed(&gw).await;
+            err(StatusCode::BAD_REQUEST, "this invitation doesn't work any more. Ask for a new one.")
+        }
+    }
 }
 
 /// Opening an invitation: they choose a password and are signed in.

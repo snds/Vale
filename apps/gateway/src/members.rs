@@ -155,6 +155,13 @@ impl Members {
         Ok(m)
     }
 
+    /// Who an unused invitation is for, so the page that opens it can say so. The code stays good.
+    pub fn invited(&self, code: &str) -> Option<Member> {
+        let h = code_hash(code.trim());
+        let list = self.list.lock().expect("members lock");
+        list.iter().find(|m| m.invite.as_deref().is_some_and(|i| crate::same(i, &h)) && m.invite_expires.is_some_and(|e| e > now())).cloned()
+    }
+
     /// Opening an invitation: they choose a password, and the code is spent.
     pub fn accept(&self, code: &str, password: &str) -> Result<Member, String> {
         if password.chars().count() < MIN_PASSWORD {
@@ -208,9 +215,12 @@ mod tests {
         assert!(team.add("Ana again", "ana@example.com").is_err(), "one person per address");
         assert!(team.add("", "x@example.com").is_err() && team.add("X", "not-an-address").is_err());
         assert!(team.check("ana@example.com", "anything at all").is_none(), "no password yet");
+        assert_eq!(team.invited(&code).map(|m| m.email), Some("ana@example.com".into()), "the invitation says who it is for");
+        assert!(team.invited("not-the-code").is_none());
         assert!(team.accept(&code, "short").is_err(), "too short");
         team.accept(&code, "a long enough password").unwrap();
         assert!(team.accept(&code, "a long enough password").is_err(), "the code is spent");
+        assert!(team.invited(&code).is_none(), "a spent invitation is for nobody");
         assert_eq!(team.check("ANA@example.com", "a long enough password").map(|m| m.id), Some(ana.id.clone()));
         assert!(team.check("ana@example.com", "the wrong password").is_none());
         // Reloaded from disk, with no plain password or code in it.

@@ -1,6 +1,6 @@
 // The shell: its chrome (sidebar, rail, top and bottom rows, tab bar), the scrolled state, quick
 // create, the limited shells (a team member, the demo), and the ways around the app.
-import { dialogWidth, area, button, closeForm, ensure, groups, headSays, headTitle, liveEnd, oneCurrent, press, settingsButton, sidebar, switcher, switcherLayer, tabBar } from "./helpers.mjs"
+import { backButton, dialogWidth, area, button, closeForm, ensure, groups, headSays, headTitle, liveEnd, oneCurrent, press, settingsButton, sidebar, switcher, switcherLayer, tabBar } from "./helpers.mjs"
 import { send } from "./mail.mjs"
 import { noteAction } from "./notes.mjs"
 
@@ -179,7 +179,7 @@ export const scenes = [
       const notice = page.locator('[data-role="demo-bar"]:visible')
       await press(app, listOf(page, "Mail").getByRole("button", { name: /Token audit/ }).first())
       ensure((await notice.count()) === 1, "the demo's notice is not on an open conversation")
-      if (await button(page, "Back").count()) await press(app, button(page, "Back"))
+      if (await backButton(page).count()) await press(app, backButton(page))
     },
     assert: async ({ page }) => {
       const notice = page.locator('[data-role="demo-bar"]:visible')
@@ -198,7 +198,7 @@ export const scenes = [
       ensure((await sidebar(page).getAttribute("data-state")) === "rail", "the sidebar is not its rail at medium width")
       await press(app, listOf(page, "Mail").getByRole("button", { name: /Token audit/ }).first())
       ensure(!(await listOf(page, "Mail").isVisible()), "an open conversation did not push over the list at medium width")
-      await press(app, page.locator('[data-slot="title-row"], [data-slot="column-head"]').getByRole("button", { name: "Back" }))
+      await press(app, page.locator('[data-slot="title-row"], [data-slot="column-head"]').getByRole("button", { name: /^Back( to |$)/ }))
       ensure(await listOf(page, "Mail").isVisible(), "the status line's back button did not return to the list")
     },
   },
@@ -432,7 +432,7 @@ export const scenes = [
         ensure(await strip(page).isVisible(), "the sending strip does not show on Settings")
         const box = await strip(page).boundingBox()
         ensure(Math.round(box.x) === 16 && Math.round(box.x + box.width) === app.viewport.width - 16, `alone at the foot the strip spans ${Math.round(box.x)} to ${Math.round(box.x + box.width)}`)
-        await press(app, button(page, "Back"))
+        await press(app, backButton(page))
         // Its text area opens the Outbox, where the message waits (ADR-0095).
         await press(app, strip(page).locator('[data-slot="accessory-open"]'))
         ensure((await smallOrHead(page)) === "Outbox", "the sending strip did not open the Outbox")

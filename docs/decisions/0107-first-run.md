@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-14
+- **Changed by:** [ADR-0135](0135-first-run-and-the-door.md): no step numbers, the providers as a card, and new words in every form.
 - **Builds on:** [ADR-0083](0083-shell.md) (the first-run gate, `startFirstRun()` and `startAddAccount()`), [ADR-0104](0104-settings-frame.md) (Settings › Accounts and its ADD AN ACCOUNT rows), [ADR-0086](0086-status.md) (the FIRST SYNC strip, the toaster), [ADR-0013](0013-google.md) (signing in on the provider's page), [ADR-0081](0081-harness-and-scenarios.md) (scenes and demo scenarios).
 - **Design:** brief X8 of the undrawn-areas design (no Figma frame); cross-app decisions §4 (the focus frame, "Not now"), §9 (errors), §12 (words), §14 (disabled with a visible reason).
 

@@ -8,8 +8,7 @@ import { isMember } from "@/core/client"
 import { useCore } from "@/core/queries"
 import { startAddAccount } from "@/features/onboarding/start-add-account"
 
-import type { SwatchNumber } from "@/lib/swatches"
-
+import { ACCOUNT_SWATCHES } from "./account-swatches"
 import { FILTERS, LANES, type MailTab } from "./lanes"
 import { useFailedSends } from "./outbox"
 import { useMailPlace } from "./use-mail-place"
@@ -26,8 +25,6 @@ const ICONS: Record<MailTab, IconName> = {
   mine: "user",
   team: "user--multiple",
 }
-/** An account's dot, by its place in the list: teal first, then colors that stand apart from it. */
-const ACCOUNT_SWATCHES: SwatchNumber[] = [7, 3, 10, 5, 12, 1]
 const lane = (id: MailTab) => LANES.find((l) => l.id === id)!
 
 /**

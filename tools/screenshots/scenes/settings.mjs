@@ -1,8 +1,8 @@
-// Settings (ADR-0104): the page on unicron's SettingsFrame, each section the demo shows, Accounts.
-import { area, button, ensure, ensureMarks, formatBar, formLayer, formPrimary, press, settingsButton, sidebar, toastGone } from "./helpers.mjs"
+// Settings (ADR-0128, ADR-0133): a desktop's page beside its sections, a phone's cards, and every section the demo shows.
+import { area, backButton, button, ensure, ensureMarks, formatBar, formLayer, formPrimary, press, settingsButton, sidebar, toastGone } from "./helpers.mjs"
 import { calendarHours, calendarView } from "./calendar.mjs"
 
-/** The list of sections: the frame's own nav. */
+/** The list of sections: a desktop's in the sidebar's place, or a phone's cards. */
 const sectionList = (page) => page.getByRole("navigation", { name: "Settings sections" })
 
 /** A desktop shows the sections in the sidebar's place and the open one as a page (ADR-0128). */
@@ -12,32 +12,41 @@ const inWindow = (app) => app.size === "desktop"
 export const settings = async (app, section) => {
   // On a desktop Settings is the whole window, with no second way in while it is open (ADR-0128).
   if (!(inWindow(app) && (await sectionList(app.page).count()))) await press(app, settingsButton(app.page))
-  // A section's name, or its name and then its mark's words ("About, Server update available").
+  // A section's name, or its name and then more ("About, Server update available"; "Accounts, Robin Ash" on a phone).
   if (section) await press(app, sectionList(app.page).getByRole("button", { name: new RegExp(`^${section}( ?, |$)`) }))
 }
 
-/** The way back from a pushed section: the phone's top bar, or the status line's leading slot at medium width. */
-const back = (app) => press(app, app.page.getByRole("button", { name: "Back", exact: true }).first())
+/** The way back from a pushed section: a phone's top bar names where it goes. */
+const back = (app) => press(app, backButton(app.page).first())
 
-/** The open section's column: named by the section, headed by its title (cross-app decisions §5). */
-const sectionShows = async (page, name) => (await page.getByRole("region", { name, exact: true }).count()) > 0 && (await page.getByRole("heading", { name, exact: true }).first().isVisible())
+/** The open section: its page, headed by its name. */
+const sectionShows = async (page, name) => (await page.getByRole("region", { name, exact: true }).count()) > 0 && (await page.getByRole("heading", { name, exact: true, level: 1 }).first().isVisible())
 
-/** The section list's names, in order. */
-const listed = (page) => sectionList(page).getByRole("button").evaluateAll((els) => els.map((el) => el.textContent.trim()).filter((name) => !name.startsWith("Back to ")))
+/** The section list's names, in order, without what a mark or your name adds after the comma. */
+export const listed = (page) =>
+  sectionList(page)
+    .getByRole("button")
+    .evaluateAll((els) =>
+      els
+        .map((el) => (el.getAttribute("aria-labelledby") ? document.getElementById(el.getAttribute("aria-labelledby")) : el))
+        .map((el) => (el.querySelector(".sr-only") ?? el).textContent.trim())
+        .filter((name) => !name.startsWith("Back to "))
+        .map((name) => name.split(",")[0]),
+    )
 
-/** A group of the open section, by its overline (ADR-0110's SettingBlock). */
+/** A card of the open section, by its heading. */
 const region = (page, name) => page.getByRole("region", { name, exact: true })
+/** A row that holds its own control, by its name. A row that opens something is a button. */
+const row = (page, name) => page.getByRole("group", { name, exact: true })
 
-/** Picks a value from a row's list on a desktop (ADR-0128). */
-const choose = async (app, row, value) => {
-  await press(app, app.page.getByRole("combobox", { name: row, exact: true }))
-  await press(app, app.page.getByRole("option", { name: value, exact: true }))
-}
-
-/** Picks a value from a row's sheet on a phone. */
-const change = async (app, row, value) => {
-  await press(app, app.page.getByRole("group", { name: row, exact: true }).getByRole("button", { name: "Change", exact: true }))
-  await press(app, app.page.getByRole("radio", { name: value, exact: true }).last())
+/** A row's select: a small one on a desktop, the value as a button on a phone. */
+const select = (app, name) => (app.phone ? row(app.page, name).getByRole("button") : app.page.getByRole("combobox", { name, exact: true }))
+/** What a row's select says now. */
+export const value = async (app, name) => (await select(app, name).innerText()).trim()
+/** Picks a value for a row: from its list, or on a phone from the sheet it opens. */
+export const choose = async (app, name, to) => {
+  await press(app, select(app, name))
+  await press(app, app.phone ? app.page.getByRole("dialog", { name, exact: true }).getByText(to, { exact: true }) : app.page.getByRole("option", { name: to, exact: true }))
 }
 
 /** A reload, as a browser that kept this tab's storage: the app starts again on what it saved. */
@@ -47,23 +56,25 @@ const reload = async (app) => {
   await app.settle()
 }
 
-/** About, from the list: its item carries the update mark's words when one waits ("About, Update ready"). */
-const about = async (app) => {
-  await press(app, settingsButton(app.page))
-  await press(app, sectionList(app.page).getByRole("button", { name: /^About\b/ }))
+/** Nothing pointed at and nothing focused, for the picture. */
+const rest = async ({ page }) => {
+  await page.mouse.move(0, 0)
+  await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur())
 }
 
 /** The Manage screen of the account named `name`, from Settings › Accounts. */
 const manage = async (app, name) => {
   await settings(app, "Accounts")
-  await press(app, app.page.getByRole("group", { name }).getByRole("button", { name: "Manage", exact: true }))
+  await press(app, region(app.page, "Your accounts").getByRole("button", { name, exact: true }))
 }
+
+const silent = async (page, what) => ensure(!(await page.locator("[data-sonner-toast]").count()), `${what} raised a toast`)
 
 export const scenes = [
   {
-    // Desktop / 12 and Mobile / 16: Accounts beside the list on a desktop; on a phone and at medium
-    // width the drawn ACCOUNTS rows, then every section. The work account has lost its Google sign-in,
-    // as drawn. On the way, every section is reached from the list and comes back (brief T0).
+    // A desktop's Accounts beside the sections; on a phone and at medium width, you and then the sections in
+    // cards. The work account has lost its Google sign-in, as drawn. On the way, every section is reached from
+    // the list and comes back.
     name: "settings",
     scenario: "sign-in-needed",
     sizes: ["desktop", "phone", "medium"],
@@ -72,16 +83,17 @@ export const scenes = [
       const { page } = app
       await settings(app)
       const names = await listed(page)
-      ensure(names.length === 9, `the demo lists ${names.length} sections: ${names.join(", ")}`)
+      ensure(names.length === 10, `the demo lists ${names.length} sections: ${names.join(", ")}`)
       const split = inWindow(app)
       for (const name of names) {
-        await press(app, sectionList(page).getByRole("button", { name, exact: true }))
+        await press(app, sectionList(page).getByRole("button", { name: new RegExp(`^${name}(, |$)`) }))
         ensure(await sectionShows(page, name), `${name} did not open from the list of sections`)
         if (split) {
           const current = sectionList(page).locator("[aria-current]")
           ensure((await current.count()) === 1 && (await current.getAttribute("aria-label")) === name, `the list does not mark ${name}, alone, as the open section`)
         } else {
           // Pushed: Back returns to the list, which marks nothing.
+          if (app.phone) ensure(await button(page, "Back to Settings").isVisible(), `${name}'s Back does not say Settings`)
           await back(app)
           ensure(await sectionList(page).isVisible(), `Back from ${name} did not return to the list of sections`)
           ensure(!(await sectionList(page).locator("[aria-current]").count()), "a pushed section's list marks one current")
@@ -96,58 +108,36 @@ export const scenes = [
         await settings(app)
       }
       // The pointer leaves the last row it pressed, and the page is at its top again.
-      await page.mouse.move(0, 0)
+      await rest(app)
       await page.evaluate(() => document.querySelectorAll("[data-scroll-root], main, [data-slot]").forEach((el) => el.scrollTop && (el.scrollTop = 0)))
       await app.settle()
     },
     assert: async (app) => {
       const { page } = app
-      if (inWindow(app)) ensure(/^\s*Settings\s*$/.test(await page.locator('[data-slot="settings-label"]').innerText()) && (await page.getByRole("heading", { name: "Accounts", level: 1 }).isVisible()), "the header does not read Settings, then Accounts")
-      else ensure(await page.getByRole("heading", { name: "Settings", level: 1 }).isVisible(), "the page head does not say Settings")
-      // A phone names Settings in its top row (Mobile / 16); the page head and its overline are the desktop's and medium's.
-      if (app.phone) ensure((await page.locator('[data-slot="top-bar-title"]').first().innerText()).trim() === "Settings", "the phone's top row does not say Settings")
-      else if (!inWindow(app)) ensure(/Settings · Personal \+ Work/i.test(await page.locator('[data-slot="page-head-overline"]:visible').first().innerText()), "the page head's overline does not name the accounts")
-      const work = page.getByRole("group", { name: "Work" }).first()
-      ensure(/Gmail · sign-in needed/.test(await work.textContent()), "the work account does not read Gmail · sign-in needed")
-      ensure(await work.getByRole("button", { name: "Sign in", exact: true }).isVisible(), "the work account has no SIGN IN")
-      ensure(!(await page.getByRole("searchbox", { name: "Find a setting" }).count()), "Find a setting shows with fewer than ten sections")
+      if (inWindow(app)) {
+        ensure(/^\s*Settings\s*$/.test(await page.locator('[data-slot="settings-label"]').innerText()) && (await page.getByRole("heading", { name: "Accounts", level: 1 }).isVisible()), "the header does not read Settings, then Accounts")
+        const work = row(page, "Work")
+        ensure(/Signed out by Google\. New mail has stopped\./.test(await work.textContent()), "the work account does not say what signing out means for the mail")
+        ensure(await work.getByRole("button", { name: "Sign in", exact: true }).isVisible(), "the work account has no Sign in")
+        return
+      }
+      ensure(await page.getByRole("heading", { name: "Settings", level: 1 }).isVisible(), "the page head does not say Settings")
+      const you = sectionList(page).getByRole("button", { name: /^Accounts, / })
+      ensure(/2 accounts/.test(await you.textContent()) && /1 needs sign-in/.test(await you.textContent()), "your row does not count the accounts and say that one needs you")
     },
   },
   {
-    // The phone's Settings below the drawn rows: ALL SETTINGS // 09 and the sections in their four groups.
+    // A phone's Settings with nothing wrong: you, then the sections in three cards, and nothing above them.
     name: "settings-phone-index",
     sizes: ["phone"],
     run: async (app) => {
-      const { page } = app
       await settings(app)
-      const all = page.getByRole("heading", { name: /All settings/i })
-      ensure(/\b9\b/.test(await all.innerText()), "the list's header does not count 9 sections")
-      // Scrolled to the header, so the whole list shows under the top row.
-      await all.evaluate((el) => el.scrollIntoView({ block: "start" }))
-      await app.settle()
+      await rest(app)
     },
     assert: async ({ page }) => {
-      for (const group of ["Accounts", "Mail", "Calendar and notes", "Vale"]) ensure(await sectionList(page).getByRole("region", { name: new RegExp(`^${group}$`, "i") }).count(), `the list has no ${group} group`)
-    },
-  },
-  {
-    // "Find a setting" shows from ten sections up (cross-app decisions §5). The demo has nine, a team
-    // member three, so it is not there; once a person has ten, typing narrows the list.
-    name: "settings-find",
-    sizes: ["desktop", "phone"],
-    run: async (app) => {
-      const { page } = app
-      await settings(app)
-      const field = page.getByRole("searchbox", { name: "Find a setting" })
-      const count = (await listed(page)).length
-      if (count < 10) {
-        ensure(!(await field.count()), `Find a setting shows with ${count} sections`)
-        return
-      }
-      await field.fill("theme")
-      await app.settle()
-      ensure(JSON.stringify(await listed(page)) === JSON.stringify(["Appearance"]), "Find a setting did not narrow the list to Appearance")
-      ensure(await field.isVisible(), "Find a setting went away while it narrowed the list")
+      const cards = await sectionList(page).locator('[data-slot="setting-card"]').evaluateAll((els) => els.map((el) => el.querySelectorAll("button").length))
+      ensure(cards.join() === "1,4,2,3", `the cards hold ${cards.join(", ")} rows, not 1, 4, 2 and 3`)
+      ensure(!(await sectionList(page).getByText(/needs sign-in|not syncing/).count()), "your row is marked with nothing wrong")
     },
   },
   { name: "settings-accounts", sizes: ["desktop", "phone", "medium"], sean: { kind: "undrawn", area: "settings", screen: "accounts" }, run: (app) => settings(app, "Accounts") },
@@ -164,15 +154,14 @@ export const scenes = [
       await press(app, page.getByRole("region", { name: "Add an account", exact: true }).getByRole("button", { name: "iCloud", exact: true }))
       ensure(!(await page.getByRole("main", { name: "First run" }).count()), "ADD AN ACCOUNT opened the focus frame")
       ensure(await page.getByRole("heading", { name: "Add iCloud" }).isVisible(), "the Settings column does not show Add iCloud")
-      await page.getByRole("textbox", { name: "Email address" }).fill("robin.ash@icloud.com")
-      await page.getByRole("textbox", { name: "Name on sent mail" }).fill("Robin Ash")
-      await page.getByLabel("App-specific password").fill("abcd-efgh-ijkl-mnop")
+      await page.getByRole("textbox", { name: "Email" }).fill("robin.ash@icloud.com")
+      await page.getByRole("textbox", { name: "Name on mail you send" }).fill("Robin Ash")
+      await page.getByLabel("App password").fill("abcd-efgh-ijkl-mnop")
       await page.mouse.move(0, 0)
       await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur())
     },
     assert: async ({ page }) => {
       ensure(await page.getByRole("button", { name: "Add account", exact: true }).isVisible(), "the form has no ADD ACCOUNT")
-      ensure(await page.getByText("Checked before saving.").isVisible(), "ADD ACCOUNT has no Checked before saving.")
     },
   },
   {
@@ -184,11 +173,11 @@ export const scenes = [
       const { page } = app
       await settings(app, "Accounts")
       await press(app, page.getByRole("region", { name: "Add an account", exact: true }).getByRole("button", { name: "iCloud", exact: true }))
-      await page.getByRole("textbox", { name: "Email address" }).fill("robin.ash@icloud.com")
-      await page.getByLabel("App-specific password").fill("abcd-efgh-ijkl-mnop")
+      await page.getByRole("textbox", { name: "Email" }).fill("robin.ash@icloud.com")
+      await page.getByLabel("App password").fill("abcd-efgh-ijkl-mnop")
       await press(app, page.getByRole("button", { name: "Add account", exact: true }))
       ensure(/Added robin\.ash@icloud\.com/.test(await page.locator("[data-sonner-toast]").first().innerText()), "the toast does not read Added robin.ash@icloud.com")
-      ensure(/iCloud · first sync/.test(await page.getByRole("group", { name: "robin.ash" }).first().textContent()), "the new account's row does not read iCloud · first sync")
+      ensure(/iCloud · first sync/.test(await region(page, "Your accounts").getByRole("button", { name: "robin.ash", exact: true }).textContent()), "the new account's row does not read iCloud · first sync")
       await page.mouse.move(0, 0)
     },
   },
@@ -199,8 +188,8 @@ export const scenes = [
     sean: { kind: "undrawn", area: "settings", screen: "manage-account" },
     run: (app) => manage(app, "Personal"),
     assert: async ({ page }) => {
-      for (const label of ["Address", "Provider", "Mail", "Calendars and contacts"]) ensure(await page.getByRole("group", { name: label, exact: true }).count(), `Manage has no ${label} row`)
-      ensure(/me@personal\.example/.test(await page.getByRole("group", { name: "Address", exact: true }).textContent()), "Manage does not show the account's address")
+      for (const label of ["Name", "Address", "Provider", "Mail", "Calendars and contacts"]) ensure(await page.getByRole("group", { name: label, exact: true }).count(), `Manage has no ${label} row`)
+      ensure(/me@personal\.example/.test(await row(page, "Address").textContent()), "Manage does not show the account's address")
       ensure(await button(page, "Remove account").isVisible(), "Manage has no REMOVE ACCOUNT")
       // The web demo cannot remove an account: REMOVE ACCOUNT is off and says why (Vale 60).
       const remove = button(page, "Remove account")
@@ -247,7 +236,7 @@ export const scenes = [
     },
   },
   {
-    // A team member: Accounts, Appearance, and Shortcuts and gestures; no groups and no Find a setting (brief T0).
+    // A team member: Accounts, Appearance, and Shortcuts and gestures.
     name: "settings-member",
     scenario: "member",
     sizes: ["desktop", "phone", "medium"],
@@ -256,12 +245,11 @@ export const scenes = [
       await settings(app)
       const names = await listed(page)
       ensure(JSON.stringify(names) === JSON.stringify(["Accounts", "Appearance", "Shortcuts and gestures"]), `the member's sections are: ${names.join(", ")}`)
-      await press(app, sectionList(page).getByRole("button", { name: "Accounts", exact: true }))
+      await press(app, sectionList(page).getByRole("button", { name: /^Accounts(, |$)/ }))
     },
     assert: async ({ page }) => {
-      ensure(/You're signed in as Noor Haddad on a shared inbox\. Its accounts belong to the owner\./.test(await page.getByRole("region", { name: "Accounts", exact: true }).innerText()), "the member's block is not there")
+      ensure(/Noor Haddad/.test(await region(page, "Shared inbox").innerText()) && (await page.getByText("Its accounts belong to the owner.").isVisible()), "the member's card does not say whose accounts these are")
       ensure(await button(page, "Sign out").isVisible(), "the member has no SIGN OUT")
-      ensure(!(await page.getByRole("searchbox", { name: "Find a setting" }).count()), "a member gets Find a setting")
     },
   },
   {
@@ -275,43 +263,31 @@ export const scenes = [
       await press(app, sectionList(app.page).getByRole("button", { name: "Accounts", exact: true }))
     },
     assert: async ({ page }) => {
-      const row = page.getByRole("group", { name: "Signed in", exact: true })
-      ensure(/This gateway/.test(await row.textContent()), "the gateway's row does not say This gateway")
-      ensure(await row.getByRole("button", { name: "Sign out", exact: true }).isVisible(), "the gateway's row has no SIGN OUT")
+      const signedIn = row(page, "Signed in")
+      ensure(/This server/.test(await signedIn.textContent()), "the gateway's row does not say This server")
+      ensure(await signedIn.getByRole("button", { name: "Sign out", exact: true }).isVisible(), "the gateway's row has no SIGN OUT")
     },
   },
   {
-    // Signatures (brief T3; Vale 3: the short name, its description carries templates): a row per account with its signature's first line and EDIT;
-    // TEMPLATES with a count, NEW TEMPLATE, and a row per template.
+    // Signatures and templates: a row per account with its signature's first line, and a row per template. Each opens its form.
     name: "settings-signatures",
     sizes: ["desktop", "phone", "medium"],
     sean: { kind: "undrawn", area: "settings", screen: "signatures" },
     run: (app) => settings(app, "Signatures and templates"),
-    assert: async (app) => {
-      const { page } = app
-      const signatures = region(page, "Signatures")
-      for (const name of ["Personal", "Work"]) {
-        const row = signatures.getByRole("group", { name, exact: true })
-        ensure(/No signature/.test(await row.textContent()), `${name}'s signature row does not say No signature`)
-        ensure(await row.getByRole("button", { name: "Edit", exact: true }).isVisible(), `${name}'s signature row has no EDIT`)
-      }
+    assert: async ({ page }) => {
+      for (const name of ["Personal", "Work"]) ensure(/No signature/.test(await region(page, "Signatures").getByRole("button", { name, exact: true }).textContent()), `${name}'s signature row does not say No signature`)
       const templates = region(page, "Templates")
-      ensure(/\b1\b/.test(await templates.getByRole("heading").innerText()), "TEMPLATES does not count 1")
-      ensure(await templates.getByRole("button", { name: "New template", exact: true }).isVisible(), "TEMPLATES has no NEW TEMPLATE")
+      ensure(await templates.getByRole("button", { name: "New template", exact: true }).isVisible(), "Templates has no New template")
       ensure(await templates.getByRole("button", { name: "Thanks, will reply soon", exact: true }).isVisible(), "the demo's template has no row")
-      // Vale 3: the two long names were cut at 204 px; the short ones fit whole, and the description keeps the rest.
+      // Vale 3: the long name fits whole in the section list.
       if (await sectionList(page).isVisible()) {
-        for (const name of ["Signatures and templates", "AI"]) {
-          const item = sectionList(page).getByRole("button", { name, exact: true })
-          ensure(await item.isVisible(), `the section list has no ${name}`)
-          ensure(!(await item.evaluate((el) => [el, ...el.querySelectorAll("*")].some((e) => e.scrollWidth > e.clientWidth + 1))), `${name} is cut in the section list`)
-        }
+        const item = sectionList(page).getByRole("button", { name: "Signatures and templates", exact: true })
+        ensure(!(await item.evaluate((el) => [el, ...el.querySelectorAll("*")].some((e) => e.scrollWidth > e.clientWidth + 1))), "Signatures and templates is cut in the section list")
       }
-      if (!inWindow(app)) ensure(await page.getByText("What goes under your messages, and templates of text you reuse.").first().isVisible(), "Signatures' description does not carry templates")
     },
   },
   {
-    // EDIT opens the form layer with the rich-text field and its format bar; SAVE keeps it, and the row
+    // A row opens the form layer with the rich-text field and its format bar; SAVE keeps it, and the row
     // shows its first line. Opened again, the form holds what was saved (the picture).
     name: "settings-signature-edit",
     sizes: ["desktop", "phone", "medium"],
@@ -319,9 +295,9 @@ export const scenes = [
     run: async (app) => {
       const { page } = app
       await settings(app, "Signatures and templates")
-      const row = () => region(page, "Signatures").getByRole("group", { name: "Personal", exact: true })
+      const personal = () => region(page, "Signatures").getByRole("button", { name: "Personal", exact: true })
       const open = async () => {
-        await press(app, row().getByRole("button", { name: "Edit", exact: true }))
+        await press(app, personal())
         return page.getByRole("dialog", { name: /Signature/ })
       }
       let form = await open()
@@ -335,15 +311,15 @@ export const scenes = [
       await press(app, formPrimary(form, "Save"))
       await form.waitFor({ state: "detached" })
       await app.settle()
-      ensure(/Robin Ash/.test(await row().textContent()), "the row does not show the signature's first line")
-      ensure(!/Studio/.test(await row().textContent()), "the row shows more than the first line")
+      ensure(/Robin Ash/.test(await personal().textContent()), "the row does not show the signature's first line")
+      ensure(!/Studio/.test(await personal().textContent()), "the row shows more than the first line")
       form = await open()
       ensure(/Ash and Oak Studio/.test(await form.innerText()), "the form does not hold the saved signature")
       await page.mouse.move(0, 0)
     },
   },
   {
-    // A template's form (brief T3): NAME, SUBJECT ("Fills an empty subject."), the text, SAVE TEMPLATE.
+    // A template's form (brief T3): NAME, SUBJECT ("Fills in when the message has none."), the text, SAVE.
     name: "settings-template-form",
     sizes: ["desktop", "phone", "medium"],
     sean: { kind: "undrawn", area: "settings", screen: "template-form" },
@@ -352,19 +328,18 @@ export const scenes = [
       await settings(app, "Signatures and templates")
       await press(app, region(page, "Templates").getByRole("button", { name: "New template", exact: true }))
       const form = page.getByRole("dialog", { name: /New template/ })
-      ensure(await form.getByText("Fills an empty subject.").isVisible(), "SUBJECT has no helper")
-      await ensureMarks(app, form, formPrimary(form, "Save template"), form.getByRole("textbox", { name: "Name" }), "Give the template a name.")
+      ensure(await form.getByText("Fills in when the message has none.").isVisible(), "SUBJECT has no helper")
+      await ensureMarks(app, form, formPrimary(form, "Save"), form.getByRole("textbox", { name: "Name" }), "Add a name so you can find it.")
       await form.getByRole("textbox", { name: "Name" }).fill("Invoice reminder")
-      await form.getByRole("textbox", { name: "Subject" }).fill("Invoice 0142 is due Friday")
+      await form.getByRole("textbox", { name: "Subject (optional)" }).fill("Invoice 0142 is due Friday")
       await form.getByRole("textbox", { name: "Template text" }).click()
       await page.keyboard.type("Hi, a quick note that invoice 0142 is due on Friday. Thanks for sorting it.")
-      ensure(!(await form.getByText("Give the template a name.").count()), "NAME stays marked with a name in it")
+      ensure(!(await form.getByText("Add a name so you can find it.").count()), "NAME stays marked with a name in it")
       await page.mouse.move(0, 0)
     },
   },
   {
-    // A template saved from its form shows in the list with its subject; its menu's DELETE raises
-    // "Deleted {name}" with UNDO, and UNDO brings it back (cross-app decisions §10).
+    // A saved template shows in the list with its subject. Delete is in its form; the toast's Undo brings it back.
     name: "settings-template-delete",
     run: async (app) => {
       const { page } = app
@@ -373,30 +348,29 @@ export const scenes = [
       await press(app, templates.getByRole("button", { name: "New template", exact: true }))
       const form = page.getByRole("dialog", { name: /New template/ })
       await form.getByRole("textbox", { name: "Name" }).fill("Invoice reminder")
-      await form.getByRole("textbox", { name: "Subject" }).fill("Invoice 0142 is due Friday")
+      await form.getByRole("textbox", { name: "Subject (optional)" }).fill("Invoice 0142 is due Friday")
       await form.getByRole("textbox", { name: "Template text" }).click()
       await page.keyboard.type("Hi, a quick note that invoice 0142 is due on Friday.")
-      await press(app, formPrimary(form, "Save template"))
+      await press(app, formPrimary(form, "Save"))
       await form.waitFor({ state: "detached" })
       await app.settle()
-      const row = () => templates.getByRole("button", { name: "Invoice reminder", exact: true })
-      ensure(await row().isVisible(), "the saved template has no row")
-      ensure(/Invoice 0142 is due Friday/.test(await templates.innerText()), "the row does not show the subject")
-      ensure(/\b2\b/.test(await templates.getByRole("heading").innerText()), "TEMPLATES does not count 2")
-      await press(app, templates.getByRole("button", { name: /More actions.*Invoice reminder/ }))
-      await press(app, page.getByRole("menuitem", { name: "Delete", exact: true }))
-      ensure(!(await row().count()), "DELETE left the row")
+      const saved = () => templates.getByRole("button", { name: "Invoice reminder", exact: true })
+      ensure(/Invoice 0142 is due Friday/.test(await saved().textContent()), "the saved template's row does not show its subject")
+      await press(app, saved())
+      await press(app, page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }))
+      await page.getByRole("dialog").waitFor({ state: "detached" })
+      await app.settle()
+      ensure(!(await saved().count()), "Delete left the row")
       const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Deleted Invoice reminder" })
-      ensure(await toast.isVisible(), "no toast Deleted Invoice reminder")
       await press(app, toast.getByRole("button", { name: "Undo", exact: true }))
-      await row().waitFor()
-      ensure(/Invoice 0142 is due Friday/.test(await templates.innerText()), "UNDO did not bring the template back with its subject")
+      await saved().waitFor()
+      ensure(/Invoice 0142 is due Friday/.test(await saved().textContent()), "Undo did not bring the template back with its subject")
       await page.mouse.move(0, 0)
     },
   },
   {
-    // Mail (ADR-0128). A desktop and medium width draw the canvas's cards; a phone keeps its rows. Undo
-    // send is a choice of four, and Default account shows with more than one account.
+    // Mail (ADR-0128, ADR-0133): the same cards at every size. Undo send is a choice of four, and Default
+    // account shows with more than one account.
     name: "settings-mail",
     sizes: ["desktop", "phone", "medium"],
     sean: { kind: "drawn", area: "settings", screen: "mail" },
@@ -404,22 +378,14 @@ export const scenes = [
     assert: async (app) => {
       const { page } = app
       for (const group of ["Reading", "Inbox", "Sending", "Replying", "Checking"]) ensure(await region(page, group).count(), `Mail has no ${group} group`)
-      if (app.phone) {
-        const images = page.getByRole("radiogroup", { name: "Remote images" })
-        ensure((await images.getByRole("radio").count()) === 3 && (await images.getByRole("radio", { name: "Ask" }).isChecked()), "Remote images is not three choices on Ask")
-        ensure(await page.getByRole("radiogroup", { name: "Mark as read" }).getByRole("radio", { name: "On open" }).isChecked(), "Mark as read is not on On open")
-        ensure(/10 seconds/.test(await region(page, "Sending").getByRole("group", { name: "Undo send" }).textContent()), "Undo send does not read 10 seconds")
-      } else {
-        for (const [name, value] of Object.entries({ "Mark as read": "When opened", "Load remote images": "Ask each time", "Undo send": "10 seconds", "Default account": "Personal", "Check for new mail": "Every 2 minutes" })) {
-          const text = (await page.getByRole("combobox", { name, exact: true }).innerText()).trim()
-          ensure(text === value, `${name} reads “${text}”, not ${value}`)
-        }
+      for (const [name, is] of Object.entries({ "Mark as read": "When opened", "Load remote images": "Ask each time", "Undo send": "10 seconds", "Default account": "Personal", "Check for new mail": "Every 2 minutes" })) ensure((await value(app, name)) === is, `${name} reads “${await value(app, name)}”, not ${is}`)
+      if (inWindow(app)) {
         const card = await page.locator(".setting-card").first().boundingBox()
-        ensure(!inWindow(app) || card.width <= 616, `a card is ${card.width} wide, more than the page's 680 less its margins`)
+        ensure(card.width <= 616, `a card is ${card.width} wide, more than the page's 680 less its margins`)
       }
       for (const name of ["Bundle newsletters", "No reply yet"]) ensure(await page.getByRole("switch", { name, exact: true }).isChecked(), `${name} is not on`)
       ensure(!(await page.getByText(/Notify for|Summaries/).count()), "Mail shows a row it has no setting for")
-      ensure(!(await page.locator("[data-sonner-toast]").count()), "Mail raised a toast")
+      await silent(page, "Mail")
     },
   },
   {
@@ -431,20 +397,7 @@ export const scenes = [
     run: async (app) => {
       const { page } = app
       await settings(app, "Mail")
-      if (app.phone) {
-        await press(app, page.getByRole("radiogroup", { name: "Remote images" }).getByRole("radio", { name: "From contacts" }))
-        await press(app, page.getByRole("radiogroup", { name: "Mark as read" }).getByRole("radio", { name: "After 3 s" }))
-        ensure(/A glance doesn't count\./.test(await page.getByRole("group", { name: "Mark as read" }).textContent()), "After 3 s does not show its line")
-        await change(app, "Check for new mail", "Every 15 minutes")
-        await change(app, "Undo send", "20 seconds")
-        await change(app, "Default account", "Work")
-      } else {
-        await choose(app, "Load remote images", "From contacts")
-        await choose(app, "Mark as read", "After 3 seconds")
-        await choose(app, "Check for new mail", "Every 15 minutes")
-        await choose(app, "Undo send", "20 seconds")
-        await choose(app, "Default account", "Work")
-      }
+      for (const [name, to] of [["Load remote images", "From contacts"], ["Mark as read", "After 3 seconds"], ["Check for new mail", "Every 15 minutes"], ["Undo send", "20 seconds"], ["Default account", "Work"]]) await choose(app, name, to)
       for (const name of ["Write below the quote", "Ask for read receipts", "Screener", "Bundle newsletters", "No reply yet"]) await press(app, page.getByRole("switch", { name, exact: true }))
       // Quote off turns Write below the quote off, with its reason.
       await press(app, page.getByRole("switch", { name: "Quote the message" }))
@@ -457,19 +410,13 @@ export const scenes = [
     },
     assert: async (app) => {
       const { page } = app
-      if (app.phone) {
-        ensure(await page.getByRole("radiogroup", { name: "Remote images" }).getByRole("radio", { name: "From contacts" }).isChecked(), "Remote images did not survive a reload")
-        ensure(await page.getByRole("radiogroup", { name: "Mark as read" }).getByRole("radio", { name: "After 3 s" }).isChecked(), "Mark as read did not survive a reload")
-        for (const [name, value] of [["Check for new mail", "Every 15 minutes"], ["Undo send", "20 seconds"], ["Default account", "Work"]]) ensure((await page.getByRole("group", { name, exact: true }).textContent()).includes(value), `${name} did not survive a reload`)
-      } else {
-        for (const [name, value] of [["Load remote images", "From contacts"], ["Mark as read", "After 3 seconds"], ["Check for new mail", "Every 15 minutes"], ["Undo send", "20 seconds"], ["Default account", "Work"]]) ensure((await page.getByRole("combobox", { name, exact: true }).innerText()).trim() === value, `${name} did not survive a reload`)
-      }
+      for (const [name, is] of [["Load remote images", "From contacts"], ["Mark as read", "After 3 seconds"], ["Check for new mail", "Every 15 minutes"], ["Undo send", "20 seconds"], ["Default account", "Work"]]) ensure((await value(app, name)) === is, `${name} did not survive a reload`)
       for (const [name, on] of [["Quote the message", false], ["Ask for read receipts", true], ["Screener", true], ["Bundle newsletters", false], ["No reply yet", false]]) ensure((await page.getByRole("switch", { name, exact: true }).isChecked()) === on, `${name} did not survive a reload`)
     },
   },
   {
-    // SENDERS YOU DECIDED (brief T2): a count; one or two tags; the trailing way back; a second decision
-    // in the row's menu. LET IN AGAIN takes the row away and the count follows.
+    // Senders you decided: each says what was decided, with the way back. A second decision is in the row's
+    // menu. Let in takes the row away.
     name: "settings-senders-decided",
     scenario: "senders-decided",
     sizes: ["desktop", "phone", "medium"],
@@ -478,58 +425,54 @@ export const scenes = [
       const { page } = app
       await settings(app, "Mail")
       const list = region(page, "Senders you decided")
-      ensure(/\b4\b/.test(await list.getByRole("heading").innerText()), "SENDERS YOU DECIDED does not count 4")
+      ensure((await list.getByRole("group").count()) === 4, `Senders you decided lists ${await list.getByRole("group").count()}, not four`)
       const text = await list.innerText()
-      for (const tag of ["Screened out", "Blocked", "Always in People", "Always in Updates"]) ensure(new RegExp(tag, "i").test(text), `no sender is tagged ${tag}`)
-      ensure(await list.getByRole("button", { name: /^Unblock, / }).isVisible(), "the blocked sender has no UNBLOCK")
-      ensure(await list.getByRole("button", { name: /^Reset category, / }).isVisible(), "the sender in People has no RESET CATEGORY")
-      // The sender with two decisions: LET IN AGAIN, and RESET CATEGORY in its menu.
+      for (const says of ["Kept out", "Blocked", "Always in People", "Always in Updates"]) ensure(text.includes(says), `no sender says ${says}`)
+      ensure(await list.getByRole("button", { name: /^Unblock, / }).isVisible(), "the blocked sender has no Unblock")
+      ensure(await list.getByRole("button", { name: /^Reset category, / }).isVisible(), "the sender in People has no Reset category")
       await press(app, list.getByRole("button", { name: /More actions.*Design Systems Weekly/ }))
-      ensure(await page.getByRole("menuitem", { name: "Reset category", exact: true }).isVisible(), "the second decision is not in the row's menu")
+      const second = page.getByRole(app.phone ? "button" : "menuitem", { name: "Reset category", exact: true })
+      ensure(await second.first().isVisible(), "the second decision is not in the row's menu")
       await page.keyboard.press("Escape")
       await app.settle()
-      await press(app, list.getByRole("button", { name: /^Let in again, (Riley Growth|hi@growth\.example)/ }))
+      await press(app, list.getByRole("button", { name: /^Let in, (Riley Growth|hi@growth\.example)/ }))
       await page.waitForFunction(() => !document.querySelector('[aria-label="Senders you decided"]')?.textContent?.includes("hi@growth.example"))
       await app.settle()
-      ensure(/\b3\b/.test(await list.getByRole("heading").innerText()), "the count did not follow LET IN AGAIN")
-      await page.mouse.move(0, 0)
+      ensure((await list.getByRole("group").count()) === 3, "Let in left the row")
+      await list.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      await rest(app)
     },
   },
   {
-    // Calendar (brief T4): CALLS, MENU BAR (not on a gateway) and TIME, with WEEK STARTS a fact from the
-    // device's region (Sunday in en-US). No week numbers and no default alert (W4).
+    // Calendar: Time, Calls and, on a computer, Menu bar. Weeks start on Sunday until Monday is picked. No
+    // week numbers and no default alert (W4).
     name: "settings-calendar",
     sizes: ["desktop", "phone", "medium"],
     sean: { kind: "undrawn", area: "settings", screen: "calendar" },
     run: (app) => settings(app, "Calendar"),
-    assert: async ({ page }) => {
-      for (const group of ["Calls", "Menu bar", "Time"]) ensure(await region(page, group).count(), `Calendar has no ${group} group`)
-      ensure(await page.getByRole("switch", { name: "Calls open in their apps" }).isChecked(), "Calls open in their apps is not on")
-      ensure(await page.getByRole("switch", { name: "Show what's next" }).isChecked(), "Show what's next is not on")
-      // WEEK STARTS (Vale 46): Sunday and Monday as chips, Sunday picked until changed; no description.
-      const week = page.getByRole("radiogroup", { name: "Week starts" })
-      ensure((await week.getByRole("radio").allInnerTexts()).map((t) => t.trim().toLowerCase()).join(",") === "sunday,monday", "WEEK STARTS is not the chips Sunday and Monday")
-      ensure((await week.getByRole("radio", { name: /Sunday/i }).getAttribute("aria-checked")) === "true", "Sunday is not picked")
-      ensure(!(await page.getByText("From your device's region.").count()), "WEEK STARTS still has its description")
+    assert: async (app) => {
+      const { page } = app
+      for (const group of ["Time", "Calls"]) ensure(await region(page, group).count(), `Calendar has no ${group} card`)
+      ensure((await region(page, "Menu bar").count()) === (app.phone ? 0 : 1), app.phone ? "a phone has a Menu bar card" : "Calendar has no Menu bar card")
+      ensure(await page.getByRole("switch", { name: "Open calls in their own apps" }).isChecked(), "Open calls in their own apps is not on")
+      if (!app.phone) ensure(await page.getByRole("switch", { name: "Show what's next" }).isChecked(), "Show what's next is not on")
+      ensure((await value(app, "Weeks start on")) === "Sunday", "weeks do not start on Sunday")
       ensure(!(await page.getByText(/Week numbers|Default alert/).count()), "Calendar shows a row it has no setting for")
     },
   },
   {
-    // WEEK STARTS (Vale 46): Monday is kept on this device, and the week and the month start on it at once and after a reload.
+    // Weeks start on (Vale 46): Monday is kept on this device, and outlives a reload.
     name: "settings-week-starts",
     sizes: ["desktop", "phone"],
     run: async (app) => {
-      const { page } = app
       await settings(app, "Calendar")
-      await press(app, page.getByRole("radiogroup", { name: "Week starts" }).getByRole("radio", { name: /Monday/i }))
-      await page.reload()
-      await page.waitForFunction(() => !!document.getElementById("root")?.innerText.trim())
-      await app.settle()
+      await choose(app, "Weeks start on", "Monday")
+      await reload(app)
       await settings(app, "Calendar")
     },
-    assert: async ({ page }) => {
-      ensure((await page.getByRole("radiogroup", { name: "Week starts" }).getByRole("radio", { name: /Monday/i }).getAttribute("aria-checked")) === "true", "Monday did not outlive a reload")
-      const first = await page.evaluate(() => localStorage.getItem("vale.calendar.weekStarts"))
+    assert: async (app) => {
+      ensure((await value(app, "Weeks start on")) === "Monday", "Monday did not outlive a reload")
+      const first = await app.page.evaluate(() => localStorage.getItem("vale.calendar.weekStarts"))
       ensure(first === "1", `the device keeps ${first}, not Monday`)
     },
   },
@@ -542,12 +485,12 @@ export const scenes = [
     run: async (app) => {
       const { page } = app
       await settings(app, "Calendar")
-      await press(app, page.getByRole("switch", { name: "Calls open in their apps" }))
+      await press(app, page.getByRole("switch", { name: "Open calls in their own apps" }))
       await press(app, page.getByRole("switch", { name: "Calendar in the menu bar" }))
       ensure(await page.getByText("Needs Calendar in the menu bar.").isVisible(), "Show what's next does not say why it is off")
       await reload(app)
       await settings(app, "Calendar")
-      ensure(!(await page.getByRole("switch", { name: "Calls open in their apps" }).isChecked()), "Calls open in their apps did not survive a reload")
+      ensure(!(await page.getByRole("switch", { name: "Open calls in their own apps" }).isChecked()), "Open calls in their own apps did not survive a reload")
       ensure(!(await page.getByRole("switch", { name: "Calendar in the menu bar" }).isChecked()), "Calendar in the menu bar did not survive a reload")
       await press(app, page.getByRole("switch", { name: "Calendar in the menu bar" }))
       ensure(await page.getByRole("switch", { name: "Show what's next" }).isChecked(), "Show what's next lost its own setting")
@@ -561,10 +504,10 @@ export const scenes = [
     run: async (app) => {
       const { page } = app
       await settings(app, "Calendar")
-      const calls = page.getByRole("switch", { name: "Calls open in their apps" })
+      const calls = page.getByRole("switch", { name: "Open calls in their own apps" })
       await press(app, calls)
-      ensure(await calls.isChecked(), "Calls open in their apps did not return to on")
-      ensure(/read-only on this computer/.test(await region(page, "Calls").locator('[data-slot="save-failed"]').innerText()), "no line under Calls open in their apps")
+      ensure(await calls.isChecked(), "Open calls in their own apps did not return to on")
+      ensure(/read-only on this computer/.test(await region(page, "Calls").locator('[data-slot="save-failed"]').innerText()), "no line under Open calls in their own apps")
       ensure(!(await page.locator("[data-sonner-toast]").count()), "a failed save raised a toast")
     },
   },
@@ -575,10 +518,9 @@ export const scenes = [
     run: async (app) => {
       const { page } = app
       await settings(app, "Calendar")
-      const row = page.getByRole("group", { name: "Second time zone" })
-      // (The row cuts a long value in the middle, in two parts: read the text, not the lines.)
-      ensure(/None/.test(await row.textContent()), "the row does not start at None")
-      await press(app, row.getByRole("button", { name: "Change" }))
+      const zone = row(page, "Second time zone")
+      ensure(/None/.test(await zone.textContent()), "the row does not start at None")
+      await press(app, zone.getByRole("button"))
       const picker = page.getByRole("dialog", { name: "Second time zone" })
       const options = picker.getByRole("option")
       ensure((await options.first().innerText()).trim().startsWith("None"), "the second zone's list does not start with None")
@@ -586,7 +528,7 @@ export const scenes = [
       await picker.getByRole("combobox", { name: "Search time zones" }).fill("lisbon")
       await app.settle()
       await press(app, options.first())
-      ensure(/Lisbon \(/.test(await row.textContent()), "the row does not show Lisbon")
+      ensure(/Lisbon \(/.test(await zone.textContent()), "the row does not show Lisbon")
       // The time grid's second gutter.
       // The Day as hours (ADR-0098: cards by default, an Hours switch).
       await calendarView(app, "Day")
@@ -638,48 +580,102 @@ export const scenes = [
     },
   },
   {
-    // Shortcuts and gestures (brief T6): the picture of the four tiles as set (no words, hidden from screen readers),
-    // a row per tile with CHANGE, KEYS IN MAIL and KEYS IN CALENDAR with a key button per command, THESE DON'T
-    // CHANGE as facts, and RESET KEYS off with its reason until a key differs.
+    // Appearance's other choices (ADR-0133): each changes the page's root at once and outlives a reload. Roomy,
+    // Large, two preview lines and photos show in the two sample messages.
+    name: "settings-appearance-choices",
+    sizes: ["desktop", "phone"],
+    sean: { kind: "drawn", area: "settings", screen: "appearance-choices" },
+    run: async (app) => {
+      const { page } = app
+      await settings(app, "Appearance")
+      const root = (name) => page.evaluate((n) => document.documentElement.getAttribute(n), name)
+      const size = () => page.evaluate(() => getComputedStyle(document.documentElement).fontSize)
+      ensure((await size()) === "16px" && (await root("data-density")) === null, "Appearance does not start at the standard size and density")
+      const slider = page.getByRole("slider", { name: "Text size" })
+      ensure((await slider.getAttribute("aria-valuetext")) === "Standard", "Text size does not start at Standard")
+      await slider.focus()
+      await page.keyboard.press("ArrowRight")
+      await app.settle()
+      ensure((await size()) === "18px" && (await slider.getAttribute("aria-valuetext")) === "Large", `one step up is ${await size()}, not 18px`)
+      await press(app, page.getByRole("radiogroup", { name: "Density" }).getByRole("radio", { name: "Roomy", exact: true }))
+      ensure((await root("data-density")) === "roomy", "Roomy did not reach the page")
+      await choose(app, "Preview lines", "2 lines")
+      await press(app, page.getByRole("switch", { name: "Sender photos" }))
+      await choose(app, "More contrast", "On")
+      ensure((await root("data-contrast")) === "more", "More contrast did not reach the page")
+      await choose(app, "Less motion", "On")
+      ensure((await root("data-motion")) === "reduced", "Less motion did not reach the page")
+      await press(app, page.getByRole("switch", { name: "Underline links" }))
+      await silent(page, "a choice of looks")
+      await reload(app)
+      ensure((await size()) === "18px" && (await root("data-density")) === "roomy" && (await root("data-contrast")) === "more" && (await root("data-motion")) === "reduced" && (await root("data-underline-links")) === "", "a choice did not outlive a reload")
+      await settings(app, "Appearance")
+      ensure((await value(app, "Preview lines")) === "2 lines", "Preview lines did not outlive a reload")
+      await rest(app)
+    },
+    assert: async ({ page }) => {
+      ensure(await page.getByRole("switch", { name: "Sender photos" }).isChecked(), "Sender photos did not outlive a reload")
+      ensure(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), "larger text makes the page scroll sideways")
+    },
+  },
+  {
+    // The Inbox with those choices: smallest text and Compact on one picture, Largest and Roomy on the other.
+    name: "settings-appearance-inbox-compact",
+    run: async (app) => {
+      await app.page.evaluate(() => localStorage.setItem("vale.look", JSON.stringify({ textSize: 0, density: "compact", previewLines: 0 })))
+      await reload(app)
+    },
+    assert: async ({ page }) => ensure((await page.evaluate(() => document.documentElement.dataset.density)) === "compact", "the Inbox is not Compact"),
+  },
+  {
+    name: "settings-appearance-inbox-large",
+    sizes: ["desktop", "phone", "medium"],
+    run: async (app) => {
+      await app.page.evaluate(() => localStorage.setItem("vale.look", JSON.stringify({ textSize: 5, density: "roomy", previewLines: 3, photos: true })))
+      await reload(app)
+    },
+    assert: async ({ page }) => {
+      ensure((await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)) === "22px", "the Inbox is not at the largest text")
+      ensure(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), "the largest text makes the Inbox scroll sideways")
+    },
+  },
+  {
+    // Shortcuts and gestures: the picture of the tiles as set (no words, hidden from screen readers), a select
+    // for each, the keys in Mail and Calendar as buttons, and the keys that stay the same. A phone has swipes alone.
     name: "settings-shortcuts",
     sizes: ["desktop", "phone", "medium"],
     sean: { kind: "undrawn", area: "settings", screen: "shortcuts" },
     run: (app) => settings(app, "Shortcuts and gestures"),
-    assert: async ({ page }) => {
+    assert: async (app) => {
+      const { page } = app
       const swipes = region(page, "Swipes in the mail list")
       const picture = swipes.locator("[inert]")
       ensure((await picture.getAttribute("aria-hidden")) === "true", "the swipe picture is not hidden from screen readers")
       ensure((await picture.locator('[data-slot="swipe-action"]').count()) === 2, "the picture does not show the demo's two tiles, Read and Archive")
-      for (const [label, value] of [["Leading", "Read / unread"], ["Trailing, outer", "Archive"], ["Trailing, middle", "Nothing"], ["Trailing, inner", "Nothing"]]) {
-        const row = swipes.getByRole("group", { name: label, exact: true })
-        ensure((await row.textContent()).includes(value), `${label} does not read ${value}`)
-        ensure(await row.getByRole("button", { name: "Change", exact: true }).isVisible(), `${label} has no CHANGE`)
-      }
-      ensure(/A full swipe runs it\./.test(await swipes.getByRole("group", { name: "Trailing, outer", exact: true }).textContent()), "the outer tile does not say a full swipe runs it")
-      ensure(await region(page, "Keys in Mail").getByRole("button", { name: "Change the key for Archive, or back to the inbox" }).isVisible(), "Archive has no key button")
-      ensure(await region(page, "Keys in Mail").getByRole("button", { name: "Add a key for Snooze until next week" }).isVisible(), "a command with no key has no ADD KEY")
-      ensure(await region(page, "Keys in Calendar").getByRole("button", { name: "Change the key for Go to today" }).isVisible(), "Go to today has no key button")
-      const facts = region(page, "These don't change")
-      ensure((await facts.getByRole("group").count()) === 7, `THESE DON'T CHANGE lists ${await facts.getByRole("group").count()} keys, not seven`)
+      for (const [name, is] of [["Swipe right", "Read or unread"], ["Swipe left", "Archive"], ["Swipe left, second button", "Nothing"], ["Swipe left, third button", "Nothing"]]) ensure((await value(app, name)) === is, `${name} does not read ${is}`)
+      ensure(await swipes.getByText("All the way runs it.").isVisible(), "Swipe left does not say that all the way runs it")
+      if (app.phone) return ensure(!(await region(page, "Keys in Mail").count()), "a phone lists keys")
+      ensure(await region(page, "Keys in Mail").getByRole("button", { name: "Change the key for Archive, or back to the inbox, E" }).isVisible(), "Archive has no key button")
+      ensure(await region(page, "Keys in Mail").getByRole("button", { name: "Add a key for Snooze until next week" }).isVisible(), "a command with no key has no Add")
+      ensure(await region(page, "Keys in Calendar").getByRole("button", { name: /^Change the key for Go to today, / }).isVisible(), "Go to today has no key button")
+      const facts = region(page, "These stay the same")
+      ensure((await facts.getByRole("group").count()) === 7, `These stay the same lists ${await facts.getByRole("group").count()} keys, not seven`)
       ensure(!(await facts.getByRole("button").count()), "a fixed key can be changed")
-      const reset = page.getByRole("button", { name: "Reset keys", exact: true })
-      ensure((await reset.getAttribute("aria-disabled")) === "true", "RESET KEYS is on with nothing changed")
-      ensure(await page.getByText("Nothing differs from the defaults.").isVisible(), "RESET KEYS does not say why it is off")
-      ensure(await page.getByText("Keys follow you to every device on your account.").isVisible(), "the caption is missing")
+      ensure(!(await button(page, "Reset keys").count()), "Reset keys shows with nothing changed")
     },
   },
   {
     // A key, remapped (brief T6): ARCHIVE to X saves silently; then S, Star's key, for Next conversation swaps the two,
-    // and the toast names the other command. RESET KEYS turns on. The picture: a key button waiting, "Press a key…".
+    // and the toast names the other command. Reset keys shows. The picture: a key button waiting, "Press a key".
     name: "settings-shortcuts-capture",
-    sizes: ["desktop", "phone"],
+    sizes: ["desktop", "medium"],
     sean: { kind: "undrawn", area: "settings", screen: "shortcuts-capture" },
     run: async (app) => {
       const { page } = app
       await settings(app, "Shortcuts and gestures")
       const mail = region(page, "Keys in Mail")
-      // The key button: the first control in the command's row (its menu, when it has a key, comes after).
-      const keyOf = (does) => mail.getByRole("group", { name: does, exact: true }).getByRole("button").first()
+      // The key button ends the command's row, after Use no key while it waits.
+      const keyOf = (does) => mail.getByRole("group", { name: does, exact: true }).locator(".key-box button")
       await press(app, keyOf("Archive, or back to the inbox"))
       ensure(/press a key/i.test(await keyOf("Archive, or back to the inbox").innerText()), "the key button does not wait for a key")
       await page.keyboard.press("x")
@@ -699,133 +695,128 @@ export const scenes = [
       await page.keyboard.press("Escape")
       await app.settle()
       ensure((await keyOf("Mark unread").innerText()).trim() === "U", "Esc did not keep Mark unread's key")
-      ensure(await page.getByRole("button", { name: "Reset keys", exact: true }).isEnabled(), "RESET KEYS stays off with keys changed")
+      ensure(await button(page, "Reset keys").isVisible(), "Reset keys does not show with keys changed")
       await press(app, keyOf("Snooze until tomorrow"))
       await page.mouse.move(0, 0)
     },
   },
   {
-    // Swipes and keys outlive a reload (scenario settings-kept): the inner tile set to Star from its menu, Archive on X,
-    // and the picture shows the new tile. REMOVE in a key row's menu leaves ADD KEY. RESET KEYS brings the defaults back.
+    // Swipes and keys outlive a reload (scenario settings-kept). Use no key takes a command's key away, and
+    // Reset keys brings the defaults back, with Undo.
     name: "settings-shortcuts-kept",
     scenario: "settings-kept",
     sizes: ["desktop", "phone"],
     run: async (app) => {
       const { page } = app
       await settings(app, "Shortcuts and gestures")
-      const swipes = region(page, "Swipes in the mail list")
-      await press(app, swipes.getByRole("group", { name: "Trailing, inner", exact: true }).getByRole("button", { name: "Change", exact: true }))
-      await press(app, page.getByRole(app.phone ? "radio" : "menuitemradio", { name: "Star", exact: true }).last())
-      const mail = region(page, "Keys in Mail")
-      await press(app, mail.getByRole("button", { name: "Change the key for Archive, or back to the inbox" }))
-      await page.keyboard.press("x")
-      await app.settle()
-      await press(app, mail.getByRole("group", { name: "Mark unread", exact: true }).getByRole("button", { name: /^More actions/ }))
-      await press(app, page.getByRole(app.phone ? "button" : "menuitem", { name: "Remove", exact: true }).last())
-      ensure(await mail.getByRole("button", { name: "Add a key for Mark unread" }).isVisible(), "REMOVE left a key on Mark unread")
-      ensure(!(await page.locator("[data-sonner-toast]").count()), "a change raised a toast")
+      await choose(app, "Swipe left, third button", "Star")
+      const keyOf = (does) => region(page, "Keys in Mail").getByRole("group", { name: does, exact: true }).locator(".key-box button")
+      const keyIs = async (does) => (await keyOf(does).innerText()).trim()
+      const archive = "Archive, or back to the inbox"
+      if (!app.phone) {
+        await press(app, keyOf(archive))
+        await page.keyboard.press("x")
+        await app.settle()
+        await press(app, keyOf("Mark unread"))
+        await press(app, button(page, "Use no key"))
+        ensure((await keyIs("Mark unread")) === "Add", "Use no key left a key on Mark unread")
+      }
+      await silent(page, "a change")
       await reload(app)
       await settings(app, "Shortcuts and gestures")
-      ensure((await region(page, "Swipes in the mail list").getByRole("group", { name: "Trailing, inner", exact: true }).textContent()).includes("Star"), "the inner tile did not survive a reload")
+      ensure((await value(app, "Swipe left, third button")) === "Star", "the third button did not survive a reload")
       ensure((await region(page, "Swipes in the mail list").locator('[inert] [data-slot="swipe-action"]').count()) === 3, "the picture does not show the third tile")
-      ensure((await region(page, "Keys in Mail").getByRole("button", { name: "Change the key for Archive, or back to the inbox" }).innerText()).trim() === "X", "Archive's key did not survive a reload")
-      ensure(await region(page, "Keys in Mail").getByRole("button", { name: "Add a key for Mark unread" }).isVisible(), "the removed key came back after a reload")
-      await press(app, page.getByRole("button", { name: "Reset keys", exact: true }))
+      if (app.phone) return
+      ensure((await keyIs(archive)) === "X", "Archive's key did not survive a reload")
+      ensure((await keyIs("Mark unread")) === "Add", "the removed key came back after a reload")
+      await press(app, button(page, "Reset keys"))
       const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Keys reset to the defaults" })
       await toast.waitFor()
-      ensure((await region(page, "Keys in Mail").getByRole("button", { name: "Change the key for Archive, or back to the inbox" }).innerText()).trim() === "E", "RESET KEYS did not bring E back")
+      ensure((await keyIs(archive)) === "E", "Reset keys did not bring E back")
       await press(app, toast.getByRole("button", { name: "Undo", exact: true }))
-      ensure((await region(page, "Keys in Mail").getByRole("button", { name: "Change the key for Archive, or back to the inbox" }).innerText()).trim() === "X", "UNDO did not bring the keys back")
+      ensure((await keyIs(archive)) === "X", "Undo did not bring the keys back")
       await page.mouse.move(0, 0)
     },
   },
   {
-    // AI (brief T7; Vale 3, once "AI summaries and replies"): the caption first, MODEL RUNS as four RadioRows, Off chosen; nothing else.
+    // AI: who answers, as four choices, Nobody chosen; nothing else until there is someone.
     name: "settings-ai",
     sizes: ["desktop", "phone", "medium"],
     sean: { kind: "undrawn", area: "settings", screen: "ai" },
     run: (app) => settings(app, "AI"),
     assert: async ({ page }) => {
-      ensure(await page.getByText("Off unless you turn it on. A conversation goes to the model only when you ask for its summary or replies.").isVisible(), "the caption is missing")
-      const runs = page.getByRole("radiogroup", { name: "Model runs" })
-      ensure((await runs.getByRole("radio").count()) === 4, "MODEL RUNS is not four choices")
-      ensure(await runs.getByRole("radio", { name: "Off" }).isChecked(), "Off is not chosen")
-      ensure(!(await page.getByRole("group", { name: "Connection" }).count()), "a connection row shows while AI is off")
+      const who = page.getByRole("radiogroup", { name: "Who answers" })
+      ensure((await who.getByRole("radio").count()) === 4, "Who answers is not four choices")
+      ensure(await who.getByRole("radio", { name: "Nobody" }).isChecked(), "Nobody is not chosen")
+      ensure(!(await row(page, "Connection").count()), "a connection row shows while AI is off")
       ensure(!(await page.getByRole("switch", { name: /Summaries/ }).count()), "the drawn Summaries switch is built (W6)")
     },
   },
   {
-    // Claude with your key (brief T7): API KEY is write-only with SAVE; saved, the row says where it is with REPLACE
-    // and REMOVE, MODEL is a menu of what the service lists, and the connection says Connected. No toast.
+    // Claude with your key: the key goes in once; saved, the row says where it is, with Replace and Remove. The
+    // model is a select of what the service lists. No toast.
     name: "settings-ai-key",
     sizes: ["desktop", "phone"],
     sean: { kind: "undrawn", area: "settings", screen: "ai-key" },
     run: async (app) => {
       const { page } = app
       await settings(app, "AI")
-      await press(app, page.getByRole("radiogroup", { name: "Model runs" }).getByRole("radio", { name: "Claude, with your API key" }))
-      const connection = () => page.getByRole("group", { name: "Connection" })
-      ensure(/Add your API key first\./i.test(await connection().textContent()), "the connection does not ask for the key first")
-      const key = page.getByRole("form", { name: "API key" })
-      await ensureMarks(app, key, key.getByRole("button", { name: "Save", exact: true }), key.getByLabel("API key"), "Paste the key first.")
-      await key.getByLabel("API key").fill("sk-ant-api03-demo-key-0042")
+      await press(app, page.getByRole("radio", { name: "Claude", exact: true }))
+      const key = page.getByRole("form", { name: "Key" })
+      await ensureMarks(app, key, key.getByRole("button", { name: "Save", exact: true }), key.getByLabel("Key"), "Paste the key first.")
+      await key.getByLabel("Key").fill("sk-ant-api03-demo-key-0042")
       await press(app, key.getByRole("button", { name: "Save", exact: true }))
-      const saved = page.getByRole("group", { name: "API key" })
-      ensure(/Saved in your system keychain/.test(await saved.textContent()), "the saved key's row does not say where it is")
+      const saved = row(page, "Key")
+      ensure(/In your system keychain\./.test(await saved.textContent()), "the saved key's row does not say where it is")
       for (const name of ["Replace", "Remove"]) ensure(await saved.getByRole("button", { name, exact: true }).isVisible(), `the saved key has no ${name}`)
       ensure(!(await page.getByText("sk-ant-api03-demo-key-0042").count()), "the key is shown back")
-      const model = page.getByRole("group", { name: "Model" })
-      ensure(/claude-opus-5-5/.test(await model.textContent()) && (await model.getByRole("button", { name: "Change", exact: true }).isVisible()), "MODEL is not the listed model with CHANGE")
-      ensure(/Connected\./.test(await connection().textContent()), "the connection does not say Connected.")
-      ensure(!(await page.locator("[data-sonner-toast]").count()), "saving the key raised a toast")
-      // REMOVE asks first, focus on Cancel.
+      await row(page, "Connection").getByText("Connected", { exact: true }).waitFor()
+      ensure((await value(app, "Model")) === "claude-opus-5-5", `Model reads ${await value(app, "Model")}`)
+      await silent(page, "saving the key")
+      // Remove asks first, focus on Cancel.
       await press(app, saved.getByRole("button", { name: "Remove", exact: true }))
-      ensure(await page.getByRole("dialog", { name: /Remove the API key\?/i }).isVisible(), "REMOVE did not ask")
+      ensure(await page.getByRole("dialog", { name: "Remove the key?" }).isVisible(), "Remove did not ask")
       ensure((await page.evaluate(() => document.activeElement?.textContent?.trim())) === "Cancel", "focus is not on Cancel")
       await page.keyboard.press("Escape")
       await app.settle()
-      await page.mouse.move(0, 0)
-      await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur())
+      await rest(app)
     },
   },
   {
-    // A model server on this computer (brief T7): SERVER ADDRESS with its helper, MODEL with what it lists, Connected.
-    // The choice outlives a reload (scenario settings-kept).
+    // A model on this computer: its address, the model from what it lists, Connected. It outlives a reload.
     name: "settings-ai-kept",
     scenario: "settings-kept",
     sizes: ["desktop"],
     run: async (app) => {
       const { page } = app
       await settings(app, "AI")
-      await press(app, page.getByRole("radiogroup", { name: "Model runs" }).getByRole("radio", { name: "On this computer" }))
-      ensure(await page.getByRole("textbox", { name: "Server address" }).isVisible(), "no SERVER ADDRESS")
-      await press(app, page.getByRole("group", { name: "Model" }).getByRole("button", { name: "Change", exact: true }))
-      await press(app, page.getByRole("menuitemradio", { name: "qwen3:8b" }))
+      await press(app, page.getByRole("radio", { name: "This computer", exact: true }))
+      ensure(await page.getByRole("textbox", { name: "Server address" }).isVisible(), "no Server address")
+      await choose(app, "Model", "qwen3:8b")
       await reload(app)
       await settings(app, "AI")
-      ensure(await page.getByRole("radiogroup", { name: "Model runs" }).getByRole("radio", { name: "On this computer" }).isChecked(), "the choice did not survive a reload")
-      ensure(/qwen3:8b/.test(await page.getByRole("group", { name: "Model" }).textContent()), "the model did not survive a reload")
-      ensure(/Connected\./.test(await page.getByRole("group", { name: "Connection" }).textContent()), "the connection does not say Connected.")
+      ensure(await page.getByRole("radio", { name: "This computer", exact: true }).isChecked(), "the choice did not survive a reload")
+      await row(page, "Connection").getByText("Connected", { exact: true }).waitFor()
+      ensure((await value(app, "Model")) === "qwen3:8b", "the model did not survive a reload")
       await page.mouse.move(0, 0)
     },
   },
   {
-    // Settings › Notes (brief T5): SYNC (Off, SET UP; encryption Off with its reason), READING's two switches, MOVING's
-    // IMPORT and EXPORT. Everything the Notes More menu held. A team member has no Notes section (settings-member).
+    // Notes: Sync (encryption off until there is one), Reading's two switches, and moving notes in and out. A team
+    // member has no Notes section (settings-member).
     name: "settings-notes",
     sizes: ["desktop", "phone", "medium"],
     sean: { kind: "undrawn", area: "settings", screen: "notes" },
     run: (app) => settings(app, "Notes"),
     assert: async ({ page }) => {
-      const sync = region(page, "Sync")
-      const row = (name) => page.getByRole("group", { name, exact: true })
-      ensure(/Off/.test(await row("Sync between devices").textContent()) && (await row("Sync between devices").getByRole("button", { name: "Set up", exact: true }).isVisible()), "SYNC BETWEEN DEVICES is not Off with SET UP")
-      ensure(/Off/.test(await sync.getByRole("group", { name: "End-to-end encryption" }).textContent()), "END-TO-END ENCRYPTION is not Off")
-      ensure(await page.getByText("Needs sync between devices.").isVisible(), "TURN ON does not say why it is off")
-      ensure(await page.getByRole("switch", { name: "Find text in images" }).isChecked() && (await page.getByText("Read on this device.").isVisible()), "Find text in images is not on with its line")
+      const sync = row(page, "Sync between devices")
+      ensure(/Through a small server you run\./.test(await sync.textContent()) && (await sync.getByRole("button", { name: "Set up", exact: true }).isVisible()), "Sync between devices is not off with Set up")
+      const sealed = page.getByRole("switch", { name: "End-to-end encryption" })
+      ensure(!(await sealed.isChecked()) && (await sealed.getAttribute("aria-disabled")) === "true" && (await page.getByText("Needs sync between devices.").isVisible()), "End-to-end encryption is not off with its reason")
+      ensure((await page.getByRole("switch", { name: "Find text in images" }).isChecked()) && (await page.getByText("Read on this device.").isVisible()), "Find text in images is not on with its line")
       ensure(await page.getByRole("switch", { name: "Move checked items down" }).isChecked(), "Move checked items down is not on")
-      ensure(/Apple Notes, Google Keep, Markdown/.test(await row("Import").textContent()), "IMPORT does not name its sources")
-      ensure(/All notes as Markdown/.test(await row("Export").textContent()), "EXPORT does not say what it saves")
+      ensure(/Apple Notes, Google Keep, or Markdown/.test(await row(page, "Import").textContent()), "Import does not name its sources")
+      ensure(/Every note as Markdown/.test(await row(page, "Export").textContent()), "Export does not say what it saves")
     },
   },
   {
@@ -854,28 +845,28 @@ export const scenes = [
     run: async (app) => {
       const { page } = app
       await settings(app, "Notes")
-      const row = () => page.getByRole("group", { name: "Sync between devices", exact: true })
+      const sync = () => row(page, "Sync between devices")
       const open = async () => {
-        await press(app, row().getByRole("button", { name: /^(Set up|Change)$/ }))
+        await press(app, sync().getByRole("button", { name: /^(Set up|Change)$/ }))
         return page.getByRole("dialog", { name: /Sync between devices/ })
       }
       await formLayer(app, {
         open,
         write: async (form) => {
-          await form.getByRole("textbox", { name: "Relay address" }).fill("ws://localhost:1")
-          await form.getByLabel("Access token").fill("relay-token-from-the-demo-0042")
+          await form.getByRole("textbox", { name: "Server address" }).fill("ws://localhost:1")
+          await form.getByLabel("Token").fill("relay-token-from-the-demo-0042")
         },
         primary: "Turn on sync",
       })
-      ensure(/Connecting…/.test(await row().textContent()) && (await row().getByRole("button", { name: "Change", exact: true }).isVisible()), "the row does not read Connecting… with CHANGE")
-      ensure(await page.getByRole("group", { name: "End-to-end encryption" }).getByRole("button", { name: "Turn on", exact: true }).isEnabled(), "TURN ON stays off with sync on")
+      ensure(/Connecting…/.test(await sync().textContent()) && (await sync().getByRole("button", { name: "Change", exact: true }).isVisible()), "the row does not read Connecting… with CHANGE")
+      ensure((await page.getByRole("switch", { name: "End-to-end encryption" }).getAttribute("aria-disabled")) !== "true", "encryption stays off limits with sync on")
       await reload(app)
       await settings(app, "Notes")
-      ensure(await row().getByRole("button", { name: "Change", exact: true }).isVisible(), "sync did not survive a reload")
+      ensure(await sync().getByRole("button", { name: "Change", exact: true }).isVisible(), "sync did not survive a reload")
       const form = await open()
       ensure(await formPrimary(form, "Save").isVisible(), "the form has no SAVE once sync is on")
       ensure(await form.getByRole("button", { name: "Turn off sync", exact: true }).isVisible(), "the form has no TURN OFF SYNC")
-      ensure((await form.getByRole("textbox", { name: "Relay address" }).inputValue()) === "ws://localhost:1", "the form does not hold the relay")
+      ensure((await form.getByRole("textbox", { name: "Server address" }).inputValue()) === "ws://localhost:1", "the form does not hold the relay")
       await page.mouse.move(0, 0)
       await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur())
     },
@@ -890,8 +881,8 @@ export const scenes = [
       await area(app, "Notes")
       await press(app, page.locator('[data-slot="banner"]').filter({ hasText: "Notes didn't sync" }).getByRole("button", { name: "Open sync" }))
       ensure(await sectionShows(page, "Notes"), "OPEN SYNC did not open Settings › Notes")
-      const row = page.getByRole("group", { name: "Sync between devices", exact: true })
-      ensure(/The relay refused the token/.test(await row.textContent()), "the sync row does not give the relay's words")
+      const sync = row(page, "Sync between devices")
+      ensure(/The relay refused the token/.test(await sync.textContent()), "the sync row does not give the relay's words")
     },
   },
   {
@@ -905,7 +896,7 @@ export const scenes = [
       const { page } = app
       await settings(app, "Notes")
       ensure(/Up to date/.test(await page.getByRole("group", { name: "Sync between devices", exact: true }).textContent()), "sync is not Up to date")
-      await press(app, page.getByRole("group", { name: "End-to-end encryption" }).getByRole("button", { name: "Turn on", exact: true }))
+      await press(app, page.getByRole("switch", { name: "End-to-end encryption" }))
     },
     assert: async ({ page }) => {
       const question = page.getByRole("dialog", { name: /Turn on end-to-end encryption\?/ })
@@ -919,24 +910,27 @@ export const scenes = [
     },
   },
   {
-    // TURN ON runs: the row reads On and the KEY row shows, hold to show and COPY; after a reload too.
+    // Turned on, it stays on, and the key's row copies the key without showing it; after a reload too.
     name: "settings-encryption-on",
     scenario: "notes-synced",
     sizes: ["desktop", "phone"],
     run: async (app) => {
       const { page } = app
+      await page.context().grantPermissions(["clipboard-write", "clipboard-read"])
       await settings(app, "Notes")
-      await press(app, page.getByRole("group", { name: "End-to-end encryption" }).getByRole("button", { name: "Turn on", exact: true }))
+      const sealed = page.getByRole("switch", { name: "End-to-end encryption" })
+      await press(app, sealed)
       const question = page.getByRole("dialog", { name: /Turn on end-to-end encryption\?/ })
       await press(app, question.getByRole("button", { name: "Turn on", exact: true }))
       await question.waitFor({ state: "detached" })
       await app.settle()
-      ensure(/On/.test(await page.getByRole("group", { name: "End-to-end encryption" }).textContent()), "encryption does not read On")
-      ensure(!(await page.getByRole("group", { name: "End-to-end encryption" }).getByRole("button", { name: "Turn on", exact: true }).count()), "TURN ON stays once it is on")
-      ensure(await page.getByRole("button", { name: /^Hold to show Key/ }).isVisible() && (await page.getByRole("button", { name: /^Copy Key/ }).isVisible()), "the KEY row has no hold to show and COPY")
+      ensure(await sealed.isChecked(), "encryption is not on")
       await reload(app)
       await settings(app, "Notes")
-      ensure(await page.getByRole("button", { name: /^Copy Key/ }).isVisible(), "the key did not survive a reload")
+      const key = row(page, "Encryption key")
+      ensure(/Each new device asks for it once\./.test(await key.textContent()), "the key did not survive a reload")
+      await press(app, key.getByRole("button", { name: "Copy key", exact: true }))
+      ensure(/It leaves the clipboard after 90 seconds\./.test(await key.textContent()), "copying does not say when the key leaves the clipboard")
       await page.mouse.move(0, 0)
     },
   },
@@ -946,15 +940,14 @@ export const scenes = [
     name: "settings-phone",
     run: (app) => settings(app, "Notifications"),
     assert: async ({ page }) => {
-      const choices = page.getByRole("radiogroup", { name: "How new mail reaches this phone" })
-      ensure(await choices.getByRole("radio", { name: "On the phone's schedule" }).isChecked(), "the phone's schedule is not chosen")
+      const choices = page.getByRole("radiogroup", { name: "New mail on your phone" })
+      ensure(await choices.getByRole("radio", { name: "When the phone checks" }).isChecked(), "the phone's schedule is not chosen")
       ensure(!(await page.getByRole("button", { name: "Send a test" }).count()), "SEND A TEST shows without a relay")
     },
   },
   {
-    // Brief T8 with the relay: RELAY ADDRESS, RELAY TOKEN, UNIFIEDPUSH ADDRESS (this browser has no push
-    // service) and the primary CONNECT TO RELAY; then ACCOUNTS ON THE RELAY with their tags, SAVE, and
-    // SEND A TEST with its toast. The choice outlives a reload; the phone's schedule saves at once.
+    // Right away, through your own server: its address, its token and (this browser has no push service) a
+    // UnifiedPush address, then Connect; the accounts it watches, and Send a test. It outlives a reload.
     name: "settings-notifications-relay",
     scenario: "settings-kept",
     sizes: ["desktop", "phone", "medium"],
@@ -962,53 +955,49 @@ export const scenes = [
     run: async (app) => {
       const { page } = app
       await settings(app, "Notifications")
-      const choices = () => page.getByRole("radiogroup", { name: "How new mail reaches this phone" })
-      await press(app, choices().getByRole("radio", { name: "Instant, through your relay" }))
-      const form = page.getByRole("form", { name: "Relay" })
-      const connect = form.getByRole("button", { name: "Connect to relay", exact: true })
-      await ensureMarks(app, form, connect, form.getByRole("textbox", { name: "Relay address" }), "Enter the relay's address.")
-      ensure(await form.getByText("Enter the relay token.").isVisible(), "the empty token is not marked too")
-      await form.getByRole("textbox", { name: "Relay address" }).fill("https://push.ash-home.example")
-      await form.getByLabel("Relay token").fill("relay-token-from-the-demo-0042")
+      const right = () => page.getByRole("radio", { name: "Right away", exact: true })
+      await press(app, right())
+      const form = page.getByRole("form", { name: "Your server" })
+      await ensureMarks(app, form, form.getByRole("button", { name: "Connect", exact: true }), form.getByRole("textbox", { name: "Address", exact: true }), "Enter the server's address.")
+      ensure(await form.getByText("Enter the token.").isVisible(), "the empty token is not marked too")
+      await form.getByRole("textbox", { name: "Address", exact: true }).fill("https://push.ash-home.example")
+      await form.getByLabel("Token").fill("relay-token-from-the-demo-0042")
       await form.getByRole("textbox", { name: "UnifiedPush address" }).fill("https://ntfy.sh/vale-ash-7f3k")
-      await press(app, form.getByRole("button", { name: "Connect to relay", exact: true }))
-      await region(page, "Accounts on the relay").waitFor()
+      await press(app, form.getByRole("button", { name: "Connect", exact: true }))
+      await region(page, "Accounts").waitFor()
       ensure(await form.getByText("Saved. Leave empty to keep it.").isVisible(), "the token's helper does not say it is saved")
-      ensure(await form.getByRole("button", { name: "Save", exact: true }).isVisible(), "CONNECT TO RELAY did not become SAVE")
-      await press(app, page.getByRole("button", { name: "Send a test", exact: true }))
-      ensure(await page.locator("[data-sonner-toast]").filter({ hasText: "Test sent" }).isVisible(), "SEND A TEST raised no Test sent")
+      ensure(await form.getByRole("button", { name: "Save", exact: true }).isVisible(), "Connect did not become Save")
+      await press(app, button(page, "Send a test"))
+      ensure(await page.locator("[data-sonner-toast]").filter({ hasText: "Test sent" }).isVisible(), "Send a test raised no Test sent")
       await toastGone(app)
       await reload(app)
       await settings(app, "Notifications")
-      ensure(await choices().getByRole("radio", { name: "Instant, through your relay" }).isChecked(), "the relay did not survive a reload")
-      // The picture: the relay connected.
-      await page.mouse.move(0, 0)
-      await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur())
+      ensure(await right().isChecked(), "the server did not survive a reload")
+      await rest(app)
     },
     assert: async ({ page }) => {
-      const accounts = region(page, "Accounts on the relay")
-      ensure(/\b2\b/.test(await accounts.getByRole("heading").innerText()), "ACCOUNTS ON THE RELAY does not count 2")
-      ensure((await accounts.getByText("Instant", { exact: true }).count()) === 2, "the accounts are not both INSTANT")
-      ensure((await page.getByRole("button", { name: "Connect to relay" }).count()) === 0, "CONNECT TO RELAY shows once connected")
+      const accounts = region(page, "Accounts")
+      ensure((await accounts.getByRole("group").count()) === 2 && (await accounts.getByText("Right away", { exact: true }).count()) === 2, "the two accounts do not both say Right away")
+      ensure(!(await button(page, "Connect").count()), "Connect shows once connected")
     },
   },
   {
-    // Back to the phone's schedule: saved at once, the relay's rows go; a refused save returns the choice.
+    // Back to the phone's own checks: saved at once, and the server's cards go.
     name: "settings-notifications-schedule",
     scenario: "relay-connected",
     sizes: ["desktop"],
     run: async (app) => {
       const { page } = app
       await settings(app, "Notifications")
-      await region(page, "Accounts on the relay").waitFor()
-      await press(app, page.getByRole("radio", { name: "On the phone's schedule" }))
-      ensure(!(await region(page, "Accounts on the relay").count()), "the relay's rows stay on the phone's schedule")
-      ensure(!(await page.getByRole("form", { name: "Relay" }).count()), "the relay's form stays on the phone's schedule")
+      await region(page, "Accounts").waitFor()
+      await press(app, page.getByRole("radio", { name: "When the phone checks", exact: true }))
+      ensure(!(await region(page, "Accounts").count()), "the server's accounts stay with the phone's own checks")
+      ensure(!(await page.getByRole("form", { name: "Your server" }).count()), "the server's form stays with the phone's own checks")
     },
   },
   {
-    // Team members (brief T10): a row a person, the email in mono or "Owner (you)", NOT JOINED YET while
-    // an invitation is out, NEW LINK for a member, REMOVE in the row's menu, and ADD MEMBER (secondary).
+    // Team: a row a person with the email; Owner, or Invited while an invitation is out; a new link and Remove in
+    // each row's menu; Invite someone beside the heading.
     name: "settings-team-members",
     scenario: "gateway-owner",
     sizes: ["desktop", "phone", "medium"],
@@ -1016,49 +1005,59 @@ export const scenes = [
     run: async (app) => {
       await settings(app, "Team")
       await region(app.page, "People").waitFor()
-      await app.page.mouse.move(0, 0)
+      await rest(app)
     },
     assert: async ({ page }) => {
       const people = region(page, "People")
-      ensure((await people.getByRole("listitem").count()) === 4, "Team members does not list the four people")
+      ensure((await people.getByRole("group").count()) === 4, "Team does not list the four people")
       const owner = people.getByRole("group", { name: "Me", exact: true })
-      ensure(/Owner \(you\)/.test(await owner.textContent()), "the owner's row does not say Owner (you)")
-      ensure(!(await owner.getByRole("button", { name: "New link", exact: true }).count()), "the owner's row offers NEW LINK")
+      ensure(/Owner/.test(await owner.textContent()) && !(await owner.getByRole("button").count()), "the owner's row does not say Owner, alone")
       const priya = people.getByRole("group", { name: "Priya Raman", exact: true })
-      ensure(/priya@studio\.example/.test(await priya.textContent()) && /not joined yet/i.test(await priya.textContent()), "a pending member's row has no email or NOT JOINED YET")
-      ensure(await priya.getByRole("button", { name: "New link", exact: true }).isVisible(), "a member's row has no NEW LINK")
-      ensure(!/not joined yet/i.test(await people.getByRole("group", { name: "Sam Okafor", exact: true }).textContent()), "a joined member is tagged NOT JOINED YET")
-      const add = button(page, "Add member")
-      ensure((await add.getAttribute("data-variant")) === "secondary", "ADD MEMBER is not secondary")
-      ensure(!(await region(page, "Team").locator('[data-slot="button"][data-variant="default"]').count()), "Team members has a primary of its own")
+      ensure(/priya@studio\.example/.test(await priya.textContent()) && /Invited/.test(await priya.textContent()), "an invited person's row has no email or Invited")
+      ensure(!/Invited/.test(await people.getByRole("group", { name: "Sam Okafor", exact: true }).textContent()), "a person who joined still says Invited")
+      ensure(await people.getByRole("button", { name: "Invite someone", exact: true }).isVisible(), "People has no Invite someone")
     },
   },
   {
-    // ADD MEMBER: NAME · EMAIL · CREATE INVITATION in the form layer; then the link, once, with COPY LINK.
+    // Invite someone: one form for the name and email; Make a link shows the link in the same form, once.
     name: "settings-team-invite",
     scenario: "gateway-owner",
     sizes: ["desktop", "phone"],
     run: async (app) => {
       const { page } = app
       await settings(app, "Team")
-      await press(app, button(page, "Add member"))
-      const form = page.getByRole("dialog", { name: /Add member/ })
-      ensure(await form.isVisible(), "ADD MEMBER did not open the form")
+      await press(app, button(page, "Invite someone"))
+      const form = page.getByRole("dialog", { name: /Invite someone/ })
+      await ensureMarks(app, form, formPrimary(form, "Make a link"), form.getByRole("textbox", { name: "Name" }), "Enter their name.")
       await form.getByRole("textbox", { name: "Name" }).fill("Ana Duarte")
       await form.getByRole("textbox", { name: "Email" }).fill("ana@example.com")
-      await press(app, form.getByRole("button", { name: "Create invitation", exact: true }))
+      await press(app, formPrimary(form, "Make a link"))
+      await rest(app)
     },
     assert: async ({ page }) => {
-      const layer = page.getByRole("dialog", { name: /Ana Duarte/ })
-      ensure(await layer.isVisible(), "the invitation does not show once it is made")
-      const link = layer.getByRole("group", { name: "Invitation link", exact: true })
-      ensure(/\/join#demo-invitation-/.test(await link.textContent()), "INVITATION LINK does not show the link")
-      ensure(await link.getByRole("button", { name: "Copy link", exact: true }).isVisible(), "INVITATION LINK has no COPY LINK")
-      ensure(await layer.getByText("Works once, for 7 days. It won't show again.").isVisible(), "the link's caption is missing")
+      const form = page.getByRole("dialog", { name: /Invite someone/ })
+      const link = form.getByRole("group", { name: "Invitation link", exact: true })
+      ensure(/\/join#demo-invitation-/.test(await link.textContent()), "the form does not show the link")
+      ensure(await link.getByRole("button", { name: "Copy link", exact: true }).isVisible(), "the link has no Copy link")
+      ensure(await link.getByText("Send this to Ana. It works once, for 7 days, and won't show again.").isVisible(), "the link does not say what it is good for")
+      ensure(await formPrimary(form, "Done").isVisible(), "the form does not end with Done")
     },
   },
   {
-    // REMOVE asks first (decisions §10), with focus on Cancel; the yes removes the person.
+    // A new link for someone already on the team, from the row's menu.
+    name: "settings-team-new-link",
+    scenario: "gateway-owner",
+    sizes: ["desktop"],
+    run: async (app) => {
+      const { page } = app
+      await settings(app, "Team")
+      await press(app, button(page, "More actions for Priya Raman"))
+      await press(app, page.getByRole("menuitem", { name: "New link", exact: true }))
+    },
+    assert: async ({ page }) => ensure(await page.getByRole("dialog", { name: /Priya Raman/ }).getByRole("group", { name: "Invitation link", exact: true }).isVisible(), "New link did not show a link"),
+  },
+  {
+    // REMOVE asks first (decisions §10), with focus on the no; the yes removes the person.
     name: "settings-team-remove",
     scenario: "gateway-owner",
     sizes: ["desktop", "phone"],
@@ -1071,8 +1070,8 @@ export const scenes = [
     assert: async ({ page }) => {
       const question = page.getByRole("dialog").filter({ hasText: "Remove Sam Okafor?" })
       ensure(await question.isVisible(), "REMOVE did not ask")
-      ensure(/They're signed out now\. What's assigned to them goes back to nobody\./.test(await question.textContent()), "the question does not say what removing does")
-      ensure((await page.evaluate(() => document.activeElement?.textContent?.trim())) === "Cancel", "focus is not on Cancel")
+      ensure(/Sam is signed out right away\. Mail assigned to Sam goes back to nobody\./.test(await question.textContent()), "the question does not say what removing does")
+      ensure((await page.evaluate(() => document.activeElement?.textContent?.trim())) === "Keep Sam", "focus is not on Keep Sam")
       ensure(await question.getByRole("button", { name: "Remove", exact: true }).isVisible(), "the yes does not repeat the verb")
     },
   },
@@ -1091,33 +1090,59 @@ export const scenes = [
       await app.settle()
     },
     assert: async ({ page }) => {
-      ensure((await region(page, "People").getByRole("listitem").count()) === 3, "the removed member is still listed")
+      ensure((await region(page, "People").getByRole("group").count()) === 3, "the removed member is still listed")
       ensure(!(await page.getByRole("group", { name: "Sam Okafor", exact: true }).count()), "Sam Okafor is still on the team")
     },
   },
   {
-    // About › This app (brief T12), on the desktop app with an update downloaded: VERSION, "{version}
-    // is ready.", RESTART TO UPDATE in place of RELOAD APP, and the automatic check.
+    // About, on the desktop app with an update downloaded: the version, that the next one is ready, and Restart to
+    // update, the page's one filled button.
     name: "settings-about-app",
     scenario: "desktop-update-ready",
     sizes: ["desktop", "phone", "medium"],
     sean: { kind: "undrawn", area: "settings", screen: "about" },
     run: async (app) => {
-      await about(app)
+      await settings(app, "About")
       await region(app.page, "This app").waitFor()
-      await app.page.mouse.move(0, 0)
+      await rest(app)
     },
     assert: async ({ page }) => {
-      const group = region(page, "This app")
-      ensure(/Vale 0\.1\.0-main\.20261104171200 · main channel/.test(await group.textContent()), "VERSION does not say Vale {version} and the channel")
-      ensure(/0\.1\.0-main\.20261111090500 is ready\./.test(await group.textContent()), "the state line does not say the update is ready")
-      ensure(await group.getByRole("button", { name: "Restart to update", exact: true }).isVisible(), "a ready update has no RESTART TO UPDATE")
-      ensure(!(await group.getByRole("button", { name: "Reload app", exact: true }).count()), "RELOAD APP shows beside RESTART TO UPDATE")
-      ensure(await group.getByRole("button", { name: "Check for updates", exact: true }).isVisible(), "About has no CHECK FOR UPDATES")
-      ensure(await group.getByRole("switch", { name: "Check for updates automatically" }).isChecked(), "the automatic check is not on")
-      // Nothing else in About competes with it: no other primary (unicron's row draws its actions as text; a gap in ADR-0112).
-      ensure(!(await region(page, "About").locator('[data-slot="button"][data-variant="default"]').count()), "About has a primary beside RESTART TO UPDATE")
-      ensure(!(await page.locator("[data-sonner-toast]").count()), "an update that is ready raised a toast")
+      const card = region(page, "This app")
+      ensure(/Vale 0\.1\.0-main\.20261104171200/.test(await card.textContent()), "This app does not say its version")
+      ensure(/0\.1\.0-main\.20261111090500 is ready/.test(await card.textContent()), "the line does not say the update is ready")
+      ensure(await card.getByRole("button", { name: "Restart to update", exact: true }).isVisible(), "a ready update has no Restart to update")
+      ensure(!(await card.getByRole("button", { name: "Check now", exact: true }).count()), "Check now shows beside Restart to update")
+      ensure(await card.getByRole("switch", { name: "Update by itself" }).isChecked(), "Update by itself is not on")
+      ensure((await region(page, "About").locator('[data-slot="button"][data-variant="default"]').count()) === 1, "About has another filled button beside Restart to update")
+      await silent(page, "an update that is ready")
+    },
+  },
+  {
+    // Report a problem: what happened, and what goes with it in a field you can change. The button opens GitHub
+    // in your own browser with both filled in; nothing is sent from here.
+    name: "settings-report-problem",
+    sizes: ["desktop", "phone"],
+    sean: { kind: "drawn", area: "settings", screen: "report-problem" },
+    run: async (app) => {
+      const { page } = app
+      await page.evaluate(() => (window.open = (url) => ((window.opened = url), null)))
+      await settings(app, "About")
+      const open = async () => {
+        await press(app, button(page, "Report a problem"))
+        return page.getByRole("dialog", { name: /Report a problem/ })
+      }
+      let form = await open()
+      await ensureMarks(app, form, formPrimary(form, "Open on GitHub"), form.getByRole("textbox", { name: "What happened" }), "Say what happened.")
+      await form.getByRole("textbox", { name: "What happened" }).fill("The week view jumps back to today")
+      ensure(/^Vale /.test(await form.getByRole("textbox", { name: "Sent with it" }).inputValue()), "the details do not start with the version")
+      await press(app, formPrimary(form, "Open on GitHub"))
+      await form.waitFor({ state: "detached" })
+      const sent = new URL(await page.evaluate(() => window.opened))
+      ensure(sent.hostname === "github.com" && sent.searchParams.get("title") === "The week view jumps back to today", `the report opened ${sent}`)
+      ensure(!/@|Personal|Work/.test(sent.searchParams.get("body")), "the report holds an account or an address")
+      form = await open()
+      await form.getByRole("textbox", { name: "What happened" }).fill("The week view jumps back to today")
+      await rest(app)
     },
   },
   {
@@ -1150,19 +1175,19 @@ export const scenes = [
     scenario: "desktop-update-ready",
     sizes: ["desktop"],
     run: async (app) => {
-      await about(app)
+      await settings(app, "About")
       await press(app, region(app.page, "This app").getByRole("button", { name: "Restart to update", exact: true }))
     },
     assert: async ({ page }) => {
       const group = region(page, "This app")
-      ensure(/Up to date\./.test(await group.textContent()), "after the restart the line does not say Up to date.")
-      ensure(await group.getByRole("button", { name: "Reload app", exact: true }).isVisible(), "RELOAD APP does not come back")
+      ensure(/up to date/i.test(await group.textContent()), "after the restart the line does not say Up to date.")
+      ensure(await group.getByRole("button", { name: "Check now", exact: true }).isVisible(), "Check now does not come back")
       ensure((await sectionList(page).getByRole("button", { name: /^About(, |$)/ }).getAttribute("aria-label")) === "About", "the update mark stays after the restart")
     },
   },
   {
-    // About › Server (brief T12), for the gateway's owner with the host helper and a newer image out:
-    // UPDATE TO {version} is the one primary; RELOAD SERVER and CHECK FOR UPDATES are secondary.
+    // About for the server's owner, with the update helper and a newer version out: Update is the one filled
+    // button; the automatic check; Restart.
     name: "settings-about-server",
     scenario: "gateway-owner",
     sizes: ["desktop", "phone", "medium"],
@@ -1170,21 +1195,19 @@ export const scenes = [
     run: async (app) => {
       await settings(app, "About")
       await region(app.page, "Server").waitFor()
-      await app.page.mouse.move(0, 0)
+      await rest(app)
     },
     assert: async ({ page }) => {
       const server = region(page, "Server")
-      ensure(!(await region(page, "This app").count()), "a gateway's owner in a browser sees THIS APP")
-      const version = server.getByRole("group", { name: "Version", exact: true })
-      ensure(/0\.1\.0-main\.20261111090500 is out\./.test(await version.textContent()), "VERSION does not say the newer version is out")
-      const primary = region(page, "About").locator('[data-slot="button"][data-variant="default"]')
-      const words = await primary.evaluateAll((els) => els.map((el) => el.textContent.trim()))
-      ensure(words.length === 1 && words[0] === "Update to 0.1.0-main.20261111090500", `About's primaries are ${JSON.stringify(words)}, not UPDATE TO {version} alone`)
-      for (const name of ["Reload server", "Check for updates"]) ensure((await server.getByRole("button", { name, exact: true }).getAttribute("data-variant")) === "secondary", `${name} is not secondary`)
-      ensure(await server.getByRole("group", { name: "Last checked", exact: true }).isVisible(), "About has no LAST CHECKED")
-      ensure(await server.getByRole("switch", { name: "Check for updates automatically" }).isVisible(), "About has no automatic check")
-      ensure(await server.getByText("At start and every six hours. It only looks.").isVisible(), "the automatic check does not say it only looks")
-      ensure(!(await server.getByRole("group", { name: "Update command", exact: true }).count()), "UPDATE COMMAND shows with the host helper set up")
+      ensure(!(await region(page, "This app").count()), "a server's owner in a browser sees This app")
+      const version = server.getByRole("group", { name: /^Vale server / })
+      ensure(/0\.1\.0-main\.20261111090500 is ready\./.test(await version.textContent()), "the version's row does not say the newer one is ready")
+      const words = await region(page, "About").locator('[data-slot="button"][data-variant="default"]').evaluateAll((els) => els.map((el) => el.textContent.trim()))
+      ensure(words.join() === "Update", `About's filled buttons are ${JSON.stringify(words)}, not Update alone`)
+      ensure(await server.getByText("Your mail and settings stay as they are. Back up the server first.").isVisible(), "Update does not say what it leaves alone")
+      ensure(await server.getByRole("switch", { name: "Look for updates" }).isVisible() && (await server.getByText("It only looks. You decide when to update.").isVisible()), "Look for updates does not say it only looks")
+      ensure(await row(page, "Restart the server").getByRole("button", { name: "Restart", exact: true }).isVisible(), "the server cannot be restarted")
+      ensure(!(await server.getByRole("group", { name: "Update command", exact: true }).count()), "the command shows with the update helper set up")
     },
   },
   {
@@ -1199,12 +1222,12 @@ export const scenes = [
     },
     assert: async ({ page }) => {
       const server = region(page, "Server")
-      ensure(!(await server.getByRole("button", { name: /^Update to/ }).count()), "UPDATE TO shows without the host helper")
-      ensure(!(await server.getByRole("button", { name: "Reload server", exact: true }).count()), "RELOAD SERVER shows without the host helper")
+      ensure(!(await server.getByRole("button", { name: "Update", exact: true }).count()), "UPDATE TO shows without the host helper")
+      ensure(!(await server.getByRole("button", { name: "Restart", exact: true }).count()), "RELOAD SERVER shows without the host helper")
       const command = server.getByRole("group", { name: "Update command", exact: true })
       ensure(/docker compose pull/.test(await command.textContent()), "UPDATE COMMAND does not show the command")
       ensure(await command.getByRole("button", { name: "Copy", exact: true }).isVisible(), "UPDATE COMMAND has no COPY")
-      ensure(await server.getByRole("link", { name: "Its install steps" }).isVisible(), "About does not say where the host helper's steps are")
+      ensure(await server.getByRole("link", { name: "Show me how" }).isVisible(), "About does not say where the host helper's steps are")
     },
   },
   {
@@ -1216,14 +1239,13 @@ export const scenes = [
     run: async (app) => {
       const { page } = app
       await settings(app, "About")
-      await press(app, region(page, "Server").getByRole("button", { name: /^Update to/ }))
-      ensure(await page.getByText("The gateway goes away for a moment. Everyone signs in again.").isVisible(), "UPDATE TO does not say the gateway goes away")
+      await press(app, region(page, "Server").getByRole("button", { name: "Update", exact: true }))
       ensure(await page.getByText(/^updating server$/i).first().isVisible(), "the status does not say UPDATING SERVER")
       await page.getByRole("main", { name: "Sign in" }).waitFor({ timeout: 20_000 })
       await app.settle()
     },
     assert: async ({ page }) => {
-      ensure(await page.getByLabel("Gateway password", { exact: true }).isVisible(), "the gateway came back without its door")
+      ensure(await page.getByLabel("Password", { exact: true }).isVisible(), "the gateway came back without its door")
     },
   },
   {
